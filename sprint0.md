@@ -1,10 +1,3 @@
-Được. Nếu bạn muốn **Sprint 0 thật sự đủ chi tiết để làm tài liệu Scrum/Capstone**, mình sẽ mở rộng nó thành một file `.md` có **mục tiêu, phạm vi, task, deliverable, công cụ, cấu trúc source code, Git, database, AI, UI/UX, tiêu chí hoàn thành và phân công**.
-
-Bạn có thể copy toàn bộ nội dung dưới đây vào file:
-
-`SPRINT_0_PROJECT_INITIATION.md`
-
-````md
 # SPRINT 0 – PROJECT INITIATION & SETUP
 
 ## Dự án
