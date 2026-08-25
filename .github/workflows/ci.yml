@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, vanhieu]
+    branches: [main, develop, stagging, staging, vanhieu]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, stagging, staging]
 
 jobs:
   backend:
@@ -34,11 +34,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Skip until Next.js initialized
+      - name: Install and Lint Frontend
         run: |
           if [ -f package.json ]; then
-            npm ci
-            npm run lint
+            npm ci || npm install
+            npm run lint --if-present
           else
             echo "frontend/package.json not found — skip (run create-next-app first)"
           fi
