@@ -1,42 +1,48 @@
 # Frontend – Next.js + TypeScript + Tailwind + shadcn/ui
 
-Thư mục này sẵn sàng để khởi tạo Next.js App Router.
+## Stack
 
-## Cấu trúc dự kiến
+- Next.js 16 (App Router)
+- TypeScript
+- Tailwind CSS v4
+- shadcn/ui (base-nova)
 
-```text
-frontend/
-├── public/
-├── src/
-│   ├── app/           # App Router (pages & layouts)
-│   ├── components/    # UI components (incl. shadcn/ui)
-│   ├── features/      # Feature modules (triage, queue, beds)
-│   ├── layouts/       # Shared layouts
-│   ├── hooks/
-│   ├── services/      # API clients
-│   ├── types/
-│   ├── utils/
-│   └── assets/
-├── tests/
-├── package.json
-└── Dockerfile
-```
-
-## Khởi tạo (Sprint 0)
+## Chạy local
 
 ```bash
-# Từ thư mục gốc repo — nếu frontend chưa có package.json:
-npx create-next-app@latest frontend --typescript --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm
-
 cd frontend
-npx shadcn@latest init
-npx shadcn@latest add button card input form table
+npm install
 npm run dev
 ```
 
-> Nếu thư mục `frontend/` đã tồn tại, `create-next-app` có thể hỏi ghi đè — giữ cấu trúc `src/` hiện có và chỉ thêm file Next.js cần thiết.
+Mở http://localhost:3000
+
+## Thêm component shadcn
+
+```bash
+npx shadcn@latest add dialog select badge
+```
+
+## Cấu trúc
+
+```text
+frontend/
+├── src/
+│   ├── app/              # App Router
+│   ├── components/ui/    # shadcn components
+│   ├── features/
+│   ├── hooks/
+│   ├── layouts/
+│   ├── lib/utils.ts
+│   ├── services/
+│   └── types/
+├── components.json
+└── package.json
+```
 
 ## Env
+
+File `.env.local` (đã ignore bởi git):
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:8000
