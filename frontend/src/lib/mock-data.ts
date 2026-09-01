@@ -1,15 +1,19 @@
-import type { EsiLevel, UserRole } from "@/types";
+import type {
+  EdBedZone,
+  EdDisposition,
+  EdVisitStatus,
+  EsiLevel,
+  UserRole,
+} from "@/types";
 
-export type PatientStatus =
-  | "intake"
-  | "awaiting_review"
-  | "in_treatment"
-  | "discharged";
-
+export type PatientStatus = EdVisitStatus;
 export type BedStatus = "available" | "occupied";
 
 export interface PatientRecord {
+  /** Mã bệnh nhân (lâu dài) — `patients.patient_code` */
   id: string;
+  /** Mã lần vào ED — `emergency_visits.visit_code` */
+  visitId: string;
   name: string;
   age: number;
   sex: "M" | "F";
@@ -28,32 +32,43 @@ export interface PatientRecord {
   aiEsi: EsiLevel;
   aiConfidence: number;
   confirmedEsi?: EsiLevel;
-  status: PatientStatus;
+  status: EdVisitStatus;
+  /** Chỉ có khi `status === "completed"` — bệnh nhân đã rời Khoa Cấp cứu */
+  disposition?: EdDisposition;
+  departedAt?: string;
   shap: { feature: string; impact: number }[];
 }
 
 export interface BedRecord {
   id: string;
-  zone: "Resus" | "Acute" | "Observation";
+  zone: EdBedZone;
   status: BedStatus;
   patientId?: string;
   patientName?: string;
   esi?: EsiLevel;
 }
 
-const ZONES: BedRecord["zone"][] = ["Resus", "Acute", "Observation"];
+function bedZone(index: number): EdBedZone {
+  if (index < 4) return "Resus";
+  if (index < 14) return "Acute";
+  return "Observation";
+}
 
 function makeBeds(): BedRecord[] {
   return Array.from({ length: 20 }, (_, i) => {
     const num = String(i + 1).padStart(2, "0");
-    const zone = ZONES[Math.floor(i / 7)] ?? "Observation";
-    return { id: `G${num}`, zone, status: "available" };
+    return { id: `G${num}`, zone: bedZone(i), status: "available" };
   });
 }
 
 export const INITIAL_BEDS: BedRecord[] = (() => {
   const list = makeBeds();
-  const occupied: Array<{ bed: string; patientId: string; name: string; esi: EsiLevel }> = [
+  const occupied: Array<{
+    bed: string;
+    patientId: string;
+    name: string;
+    esi: EsiLevel;
+  }> = [
     { bed: "G01", patientId: "P-2401", name: "Nguyễn Văn A", esi: 1 },
     { bed: "G04", patientId: "P-2404", name: "Phạm Hữu D", esi: 2 },
     { bed: "G08", patientId: "P-2402", name: "Trần Thị B", esi: 3 },
@@ -74,6 +89,7 @@ export const INITIAL_BEDS: BedRecord[] = (() => {
 export const INITIAL_PATIENTS: PatientRecord[] = [
   {
     id: "P-2401",
+    visitId: "ED-240828-001",
     name: "Nguyễn Văn A",
     age: 67,
     sex: "M",
@@ -95,6 +111,7 @@ export const INITIAL_PATIENTS: PatientRecord[] = [
   },
   {
     id: "P-2402",
+    visitId: "ED-240828-002",
     name: "Trần Thị B",
     age: 34,
     sex: "F",
@@ -116,6 +133,7 @@ export const INITIAL_PATIENTS: PatientRecord[] = [
   },
   {
     id: "P-2403",
+    visitId: "ED-240828-003",
     name: "Lê Minh C",
     age: 22,
     sex: "M",
@@ -136,6 +154,7 @@ export const INITIAL_PATIENTS: PatientRecord[] = [
   },
   {
     id: "P-2404",
+    visitId: "ED-240828-004",
     name: "Phạm Hữu D",
     age: 55,
     sex: "M",
@@ -156,6 +175,7 @@ export const INITIAL_PATIENTS: PatientRecord[] = [
   },
   {
     id: "P-2405",
+    visitId: "ED-240828-005",
     name: "Hoàng Mai E",
     age: 41,
     sex: "F",
@@ -173,6 +193,7 @@ export const INITIAL_PATIENTS: PatientRecord[] = [
   },
   {
     id: "P-2406",
+    visitId: "ED-240828-006",
     name: "Võ Thanh F",
     age: 48,
     sex: "M",
@@ -193,22 +214,23 @@ export const roleMeta: Record<
 > = {
   admin: {
     label: "Admin",
-    description: "Quản lý toàn bộ roles, bệnh nhân, giường và xếp hạng ESI",
+    description:
+      "Quản trị hệ thống Khoa Cấp cứu: nhân sự, giường ED và giám sát ca trực",
     href: "/admin",
   },
   nurse: {
     label: "Điều dưỡng",
-    description: "Tiếp nhận bệnh nhân, nhập sinh hiệu, gửi triage AI",
+    description: "Tiếp nhận BN tại ED, nhập sinh hiệu và gửi triage AI",
     href: "/nurse",
   },
   doctor: {
     label: "Bác sĩ",
-    description: "Xem hàng đợi, xác nhận/override ESI, giải thích XAI",
+    description: "Xem hàng đợi ED, xác nhận/override ESI và giải thích XAI",
     href: "/doctor",
   },
   manager: {
-    label: "Quản lý phòng",
-    description: "Giám sát queue, giường cấp cứu và thống kê ca trực",
+    label: "Quản lý khoa Cấp cứu",
+    description: "Giám sát queue, giường ED và thống kê ca trực trong khoa",
     href: "/manager",
   },
 };

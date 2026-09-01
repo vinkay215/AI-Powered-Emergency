@@ -13,9 +13,9 @@ import { cn } from "@/lib/utils";
 import { Check, RotateCcw } from "lucide-react";
 
 export default function DoctorPage() {
-  const { patients, updateEsi, currentEsi } = useBeds();
-  const queue = patients
-    .filter((p) => p.status !== "discharged")
+  const { activePatients, patients, updateEsi, currentEsi } = useBeds();
+  const queue = activePatients
+    .slice()
     .sort(
       (a, b) =>
         currentEsi(a) - currentEsi(b) || b.waitMinutes - a.waitMinutes
@@ -44,7 +44,7 @@ export default function DoctorPage() {
     <AppShell
       role="doctor"
       title="Hàng đợi & xác nhận ESI"
-      subtitle="AI hỗ trợ quyết định — bác sĩ xác nhận / đổi giường / xếp hạng"
+      subtitle="Khoa Cấp cứu · AI hỗ trợ quyết định — bác sĩ xác nhận"
     >
       <div className="mb-4 sm:mb-6">
         <BedMap />
@@ -52,7 +52,7 @@ export default function DoctorPage() {
 
       <div className="mb-4 sm:mb-6">
         <PatientCarePanel
-          title="Bác sĩ · Đổi giường & xếp hạng ESI"
+          title="Bác sĩ · Giường ED & kết thúc lần cấp cứu"
           showMap={false}
         />
       </div>
@@ -62,7 +62,7 @@ export default function DoctorPage() {
           <header className="mb-3 flex items-end justify-between gap-2 sm:mb-4">
             <div className="min-w-0">
               <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-                Patient queue
+                Hàng đợi cấp cứu
               </h2>
               <p className="text-xs text-[var(--muted-ink)] sm:text-sm">
                 Sắp xếp theo ESI hiện tại + thời gian chờ
@@ -93,7 +93,7 @@ export default function DoctorPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-xs text-[var(--muted-ink)]">
-                        #{index + 1} · {p.id} · chờ {p.waitMinutes} phút
+                        #{index + 1} · {p.visitId} · chờ {p.waitMinutes} phút
                       </p>
                       <p className="font-medium text-[var(--ink)]">{p.name}</p>
                       <p className="mt-0.5 line-clamp-1 text-sm text-[var(--muted-ink)]">
@@ -119,8 +119,8 @@ export default function DoctorPage() {
                   {selected.name}
                 </h2>
                 <p className="text-sm text-[var(--muted-ink)]">
-                  {selected.id} · {selected.age} tuổi · {selected.sex} · đến{" "}
-                  {selected.arrivalAt}
+                  {selected.visitId} · {selected.id} · {selected.age} tuổi ·{" "}
+                  {selected.sex} · đến {selected.arrivalAt}
                 </p>
                 <div className="mt-2">
                   <BedBadge bedId={selected.bedId} />

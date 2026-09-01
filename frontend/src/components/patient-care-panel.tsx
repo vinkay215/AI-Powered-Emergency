@@ -8,26 +8,33 @@ import { BedMap } from "@/components/bed-map";
 import { BedBadge } from "@/components/bed-badge";
 import { EsiBadge } from "@/components/esi-badge";
 import { useBeds } from "@/lib/bed-store";
-import type { EsiLevel } from "@/types";
+import type { EdDisposition, EsiLevel } from "@/types";
+import { ED_DISPOSITION_LABELS } from "@/types";
 import { cn } from "@/lib/utils";
 
 export function PatientCarePanel({
-  title = "Điều phối giường & xếp hạng ESI",
+  title = "Điều phối giường ED & xếp hạng ESI",
   showMap = true,
+  showDisposition = true,
 }: {
   title?: string;
   showMap?: boolean;
+  showDisposition?: boolean;
 }) {
-  const { patients, beds, assignBed, releaseBed, updateEsi, currentEsi } =
-    useBeds();
-
-  const activePatients = useMemo(
-    () => patients.filter((p) => p.status !== "discharged"),
-    [patients]
-  );
+  const {
+    activePatients,
+    beds,
+    assignBed,
+    releaseBed,
+    updateEsi,
+    completeVisit,
+    currentEsi,
+  } = useBeds();
 
   const [patientId, setPatientId] = useState(activePatients[0]?.id ?? "");
   const [bedId, setBedId] = useState("");
+  const [disposition, setDisposition] =
+    useState<EdDisposition>("discharged_home");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +70,7 @@ export function PatientCarePanel({
       flashErr(result.error ?? "Không thể đổi giường");
       return;
     }
-    flashOk(`Đã xếp giường ${bedId.trim().toUpperCase()} cho bệnh nhân`);
+    flashOk(`Đã xếp giường ED ${bedId.trim().toUpperCase()} cho bệnh nhân`);
   }
 
   function onReleaseBed() {
@@ -74,7 +81,7 @@ export function PatientCarePanel({
       return;
     }
     setBedId("");
-    flashOk("Đã giải phóng giường của bệnh nhân");
+    flashOk("Đã giải phóng giường ED của bệnh nhân");
   }
 
   function onChangeEsi(level: EsiLevel) {
@@ -87,6 +94,27 @@ export function PatientCarePanel({
     flashOk(`Đã cập nhật xếp hạng ESI ${level} theo tình trạng bệnh`);
   }
 
+  function onCompleteVisit() {
+    if (!patientId || !selected) return;
+    const result = completeVisit(patientId, disposition);
+    if (!result.ok) {
+      flashErr(result.error ?? "Không thể kết thúc lần cấp cứu");
+      return;
+    }
+    flashOk(
+      `Đã kết thúc ${selected.visitId} — ${ED_DISPOSITION_LABELS[disposition]}`
+    );
+  }
+
+  const dispositionOptions = useMemo(
+    () =>
+      (Object.keys(ED_DISPOSITION_LABELS) as EdDisposition[]).map((key) => ({
+        value: key,
+        label: ED_DISPOSITION_LABELS[key],
+      })),
+    []
+  );
+
   return (
     <div className="space-y-4 sm:space-y-6">
       <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
@@ -94,11 +122,12 @@ export function PatientCarePanel({
           {title}
         </h2>
         <p className="mt-1 text-sm text-[var(--muted-ink)]">
-          Đổi giường hoặc cập nhật xếp hạng ESI dựa trên tình trạng bệnh nhân.
+          Điều phối trong phạm vi Khoa Cấp cứu — giường ED (G01–G20) và xếp
+          hạng ESI.
         </p>
 
         <div className="mt-4 space-y-1.5">
-          <Label htmlFor="care-patient">Bệnh nhân</Label>
+          <Label htmlFor="care-patient">Bệnh nhân đang trong ED</Label>
           <select
             id="care-patient"
             value={patientId}
@@ -106,11 +135,11 @@ export function PatientCarePanel({
             className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-base touch-manipulation sm:min-h-9 sm:text-sm"
           >
             {activePatients.length === 0 ? (
-              <option value="">Không có bệnh nhân</option>
+              <option value="">Không có BN đang trong ca</option>
             ) : (
               activePatients.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} · {p.id} · giường {p.bedId ?? "—"} · ESI{" "}
+                  {p.name} · {p.visitId} · giường {p.bedId ?? "—"} · ESI{" "}
                   {p.confirmedEsi ?? p.aiEsi}
                 </option>
               ))
@@ -126,7 +155,7 @@ export function PatientCarePanel({
               <BedBadge bedId={selected.bedId} compact />
             </div>
             <p className="mt-1 text-sm text-[var(--muted-ink)]">
-              {selected.chiefComplaint}
+              {selected.visitId} · {selected.chiefComplaint}
             </p>
             <p className="mt-1 text-xs text-[var(--muted-ink)]">
               AI gợi ý ESI {selected.aiEsi} (
@@ -140,7 +169,7 @@ export function PatientCarePanel({
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4">
           <div className="space-y-1.5">
-            <Label htmlFor="care-bed">Mã giường (G01–G20)</Label>
+            <Label htmlFor="care-bed">Mã giường ED (G01–G20)</Label>
             <Input
               id="care-bed"
               value={bedId}
@@ -209,6 +238,46 @@ export function PatientCarePanel({
             })}
           </div>
         </div>
+
+        {showDisposition ? (
+          <div className="mt-5 border-t border-[var(--line)] pt-4">
+            <p className="mb-2 text-sm font-medium text-[var(--ink)]">
+              Kết thúc lần cấp cứu (rời ED)
+            </p>
+            <p className="mb-3 text-xs text-[var(--muted-ink)]">
+              Chọn disposition khi bệnh nhân rời Khoa Cấp cứu. Nhập viện nội
+              trú chỉ ghi nhận kết thúc tại ED — không quản lý ngoài khoa.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div className="space-y-1.5">
+                <Label htmlFor="care-disposition">Disposition</Label>
+                <select
+                  id="care-disposition"
+                  value={disposition}
+                  onChange={(e) =>
+                    setDisposition(e.target.value as EdDisposition)
+                  }
+                  className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-base sm:min-h-9 sm:text-sm"
+                >
+                  {dispositionOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Button
+                size="lg"
+                variant="outline"
+                className="min-h-11 w-full touch-manipulation sm:w-auto"
+                onClick={onCompleteVisit}
+                disabled={!selected}
+              >
+                Hoàn tất & rời ED
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {error ? (
           <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-[var(--urgent)]">

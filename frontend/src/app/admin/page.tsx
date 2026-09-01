@@ -28,7 +28,7 @@ const ROLE_ICONS: Record<UserRole, typeof Shield> = {
 };
 
 export default function AdminPage() {
-  const { beds, patients, currentEsi } = useBeds();
+  const { beds, activePatients, patients, currentEsi } = useBeds();
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
 
   const staff = DEMO_USERS.filter((u) => u.role !== "admin");
@@ -37,8 +37,7 @@ export default function AdminPage() {
       ? staff
       : staff.filter((u) => u.role === roleFilter);
 
-  const activePatients = patients.filter((p) => p.status !== "discharged");
-  const occupied = beds.filter((b) => b.status === "occupied").length;
+  const completedToday = patients.filter((p) => p.status === "completed");
   const available = beds.filter((b) => b.status === "available").length;
   const unassigned = activePatients.filter((p) => !p.bedId).length;
 
@@ -56,23 +55,24 @@ export default function AdminPage() {
   return (
     <AppShell
       role="admin"
-      title="Admin Dashboard"
-      subtitle="Quản lý roles · bệnh nhân · giường · xếp hạng ESI"
+      title="Admin · Khoa Cấp cứu"
+      subtitle="Nhân sự ED · BN trong ca · giường cấp cứu · disposition"
     >
       <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-3 lg:grid-cols-5">
-        <Stat label="Nhân sự" value={String(staff.length)} />
-        <Stat label="Bệnh nhân" value={String(activePatients.length)} />
-        <Stat label="Chưa xếp giường" value={String(unassigned)} />
+        <Stat label="Nhân sự ED" value={String(staff.length)} />
+        <Stat label="BN trong ED" value={String(activePatients.length)} />
+        <Stat label="Đã rời ED" value={String(completedToday.length)} />
         <Stat label="Giường trống" value={String(available)} />
-        <Stat label="Giường đang dùng" value={String(occupied)} />
+        <Stat label="Chưa xếp giường" value={String(unassigned)} />
       </div>
 
       <section className="mb-4 rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:mb-6 sm:p-5">
         <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-          Workspace nhanh
+          Workspace Khoa Cấp cứu
         </h2>
         <p className="mt-1 text-sm text-[var(--muted-ink)]">
-          Admin có thể vào mọi khu vực để giám sát hoặc thao tác trực tiếp.
+          Admin giám sát toàn bộ luồng trong ED — không mở rộng ra nội trú hay
+          khoa khác.
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(["nurse", "doctor", "manager", "admin"] as UserRole[]).map((r) => {
@@ -98,11 +98,11 @@ export default function AdminPage() {
       <div className="mb-4 grid gap-4 sm:mb-6 sm:gap-6 xl:grid-cols-[0.85fr_1.15fr]">
         <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
           <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-            Quản lý roles / nhân sự
+            Nhân sự Khoa Cấp cứu
           </h2>
           <p className="mt-1 text-sm text-[var(--muted-ink)]">
             {roleCounts.nurse} điều dưỡng · {roleCounts.doctor} bác sĩ ·{" "}
-            {roleCounts.manager} quản lý phòng
+            {roleCounts.manager} quản lý khoa
           </p>
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -143,7 +143,7 @@ export default function AdminPage() {
 
         <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
           <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-            Tất cả bệnh nhân (xếp theo ESI)
+            BN đang trong ED (theo ESI)
           </h2>
           <ul className="mt-4 max-h-[22rem] divide-y divide-[var(--line)] overflow-y-auto">
             {activePatients
@@ -154,12 +154,12 @@ export default function AdminPage() {
               )
               .map((p, index) => (
                 <li
-                  key={p.id}
+                  key={p.visitId}
                   className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0">
                     <p className="text-xs text-[var(--muted-ink)]">
-                      #{index + 1} · {p.id} · chờ {p.waitMinutes} phút
+                      #{index + 1} · {p.visitId} · chờ {p.waitMinutes} phút
                     </p>
                     <p className="font-medium text-[var(--ink)]">{p.name}</p>
                     <p className="mt-0.5 line-clamp-2 text-xs text-[var(--muted-ink)]">
@@ -180,7 +180,7 @@ export default function AdminPage() {
         <BedMap />
       </div>
 
-      <PatientCarePanel title="Admin · Đổi giường & xếp hạng ESI" />
+      <PatientCarePanel title="Admin · Giường ED & kết thúc lần cấp cứu" />
     </AppShell>
   );
 }

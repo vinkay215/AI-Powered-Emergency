@@ -8,18 +8,19 @@ import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 import { PatientCarePanel } from "@/components/patient-care-panel";
 import { useBeds } from "@/lib/bed-store";
+import { INITIAL_PATIENTS } from "@/lib/mock-data";
 import { Plus } from "lucide-react";
 
 export default function NursePage() {
-  const { patients, currentEsi } = useBeds();
-  const recent = patients.filter((p) => p.status !== "discharged").slice(0, 6);
-  const preview = patients[0];
+  const { activePatients, currentEsi } = useBeds();
+  const recent = activePatients.slice(0, 6);
+  const preview = activePatients[0] ?? INITIAL_PATIENTS[0];
 
   return (
     <AppShell
       role="nurse"
-      title="Tiếp nhận bệnh nhân"
-      subtitle="Ca sáng · Khoa Cấp cứu"
+      title="Tiếp nhận bệnh nhân ED"
+      subtitle="Ca sáng · Khoa Cấp cứu · Tiếp nhận & triage"
       actions={
         <Button size="lg" className="min-h-11 touch-manipulation">
           <Plus data-icon="inline-start" />
@@ -78,7 +79,7 @@ export default function NursePage() {
             </div>
           </section>
 
-          <PatientCarePanel title="Điều dưỡng · Đổi giường & xếp hạng ESI" />
+          <PatientCarePanel title="Điều dưỡng · Giường ED & xếp hạng ESI" />
         </div>
 
         <div className="flex flex-col gap-4 sm:gap-6">
@@ -87,7 +88,7 @@ export default function NursePage() {
               Kết quả triage (mẫu)
             </h2>
             <p className="mt-1 text-sm text-[var(--muted-ink)]">
-              {preview.id} · {preview.name}
+              {preview.visitId} · {preview.name}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <EsiBadge level={currentEsi(preview)} />
@@ -103,7 +104,7 @@ export default function NursePage() {
 
           <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
             <h2 className="mb-3 font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-              Danh sách bệnh nhân
+              BN đang trong ED
             </h2>
             <ul className="divide-y divide-[var(--line)]">
               {recent.map((p) => (
@@ -114,7 +115,7 @@ export default function NursePage() {
                   <div className="min-w-0">
                     <p className="font-medium text-[var(--ink)]">{p.name}</p>
                     <p className="mt-0.5 line-clamp-2 text-xs text-[var(--muted-ink)]">
-                      {p.id} · {p.arrivalAt} · {p.chiefComplaint}
+                      {p.visitId} · {p.arrivalAt} · {p.chiefComplaint}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">

@@ -8,8 +8,8 @@ import { PatientCarePanel } from "@/components/patient-care-panel";
 import { useBeds } from "@/lib/bed-store";
 
 export default function ManagerPage() {
-  const { beds, patients, currentEsi } = useBeds();
-  const waiting = patients.filter(
+  const { beds, activePatients, currentEsi } = useBeds();
+  const waiting = activePatients.filter(
     (p) => p.status === "awaiting_review" || p.status === "intake"
   );
   const availableBeds = beds.filter((b) => b.status === "available").length;
@@ -21,25 +21,25 @@ export default function ManagerPage() {
 
   const esiCounts = [1, 2, 3, 4, 5].map((level) => ({
     level: level as 1 | 2 | 3 | 4 | 5,
-    count: patients.filter((p) => currentEsi(p) === level).length,
+    count: activePatients.filter((p) => currentEsi(p) === level).length,
   }));
   const maxEsi = Math.max(...esiCounts.map((e) => e.count), 1);
 
   return (
     <AppShell
       role="manager"
-      title="Giám sát điều phối"
-      subtitle="Queue · Giường · Xếp hạng ESI · Thống kê ca trực"
+      title="Giám sát điều phối ED"
+      subtitle="Queue · Giường cấp cứu · ESI · Thống kê ca trực trong khoa"
     >
       <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-3 lg:grid-cols-4">
         <Stat label="Chờ review" value={String(waiting.length)} />
         <Stat label="Chờ TB" value={`${avgWait} phút`} />
-        <Stat label="Giường trống" value={String(availableBeds)} />
-        <Stat label="Đang dùng" value={String(occupiedBeds)} />
+        <Stat label="Giường ED trống" value={String(availableBeds)} />
+        <Stat label="Giường đang dùng" value={String(occupiedBeds)} />
       </div>
 
       <div className="mb-4 sm:mb-6">
-        <PatientCarePanel title="Quản lý phòng · Đổi giường & xếp hạng ESI" />
+        <PatientCarePanel title="Quản lý khoa · Giường ED & disposition" />
       </div>
 
       <div className="mb-4 sm:mb-6">
@@ -49,15 +49,15 @@ export default function ManagerPage() {
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-[1fr_0.85fr]">
         <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
           <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-            Danh sách bệnh nhân & giường
+            BN đang trong ED
           </h2>
           <ul className="mt-4 divide-y divide-[var(--line)]">
-            {patients
-              .filter((p) => p.status !== "discharged")
+            {activePatients
+              .slice()
               .sort((a, b) => currentEsi(a) - currentEsi(b))
               .map((p) => (
                 <li
-                  key={p.id}
+                  key={p.visitId}
                   className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0">
@@ -65,7 +65,8 @@ export default function ManagerPage() {
                       {p.name}
                     </p>
                     <p className="text-xs text-[var(--muted-ink)]">
-                      {p.id} · chờ {p.waitMinutes} phút · {p.chiefComplaint}
+                      {p.visitId} · chờ {p.waitMinutes} phút ·{" "}
+                      {p.chiefComplaint}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
@@ -80,14 +81,14 @@ export default function ManagerPage() {
         <div className="flex flex-col gap-4 sm:gap-6">
           <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
             <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-              Queue monitoring
+              Hàng đợi cấp cứu
             </h2>
             <ul className="mt-4 divide-y divide-[var(--line)]">
               {waiting
                 .sort((a, b) => currentEsi(a) - currentEsi(b))
                 .map((p) => (
                   <li
-                    key={p.id}
+                    key={p.visitId}
                     className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0">
@@ -95,7 +96,8 @@ export default function ManagerPage() {
                         {p.name}
                       </p>
                       <p className="text-xs text-[var(--muted-ink)]">
-                        Chờ {p.waitMinutes} phút · {p.chiefComplaint}
+                        {p.visitId} · chờ {p.waitMinutes} phút ·{" "}
+                        {p.chiefComplaint}
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">

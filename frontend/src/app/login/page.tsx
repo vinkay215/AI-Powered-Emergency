@@ -48,8 +48,8 @@ export default function LoginPage() {
             Đăng nhập theo vai trò để vào đúng workspace.
           </h1>
           <p className="mt-2 max-w-md text-sm text-[var(--muted-ink)] sm:mt-3 sm:text-base">
-            Mỗi tài khoản chỉ truy cập được khu vực của mình: Điều dưỡng, Bác sĩ
-            hoặc Quản lý.
+            Mỗi tài khoản truy cập workspace Khoa Cấp cứu theo vai trò: Điều
+            dưỡng, Bác sĩ, Quản lý khoa hoặc Admin.
           </p>
         </section>
 

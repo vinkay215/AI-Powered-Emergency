@@ -9,7 +9,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { EsiLevel } from "@/types";
+import type { EdDisposition, EsiLevel } from "@/types";
+import { isActiveEdVisit } from "@/types";
 import {
   INITIAL_BEDS,
   INITIAL_PATIENTS,
@@ -17,7 +18,7 @@ import {
   type PatientRecord,
 } from "@/lib/mock-data";
 
-const STORAGE_KEY = "triageflow_beds_v2";
+const STORAGE_KEY = "triageflow_ed_v3";
 
 type BedState = {
   beds: BedRecord[];
@@ -29,9 +30,11 @@ type ActionResult = { ok: boolean; error?: string };
 type BedContextValue = {
   beds: BedRecord[];
   patients: PatientRecord[];
+  activePatients: PatientRecord[];
   assignBed: (patientId: string, bedId: string) => ActionResult;
   releaseBed: (patientIdOrBedId: string) => ActionResult;
   updateEsi: (patientId: string, esi: EsiLevel) => ActionResult;
+  completeVisit: (patientId: string, disposition: EdDisposition) => ActionResult;
   getPatientBed: (patientId: string) => BedRecord | undefined;
   getBedPatient: (bedId: string) => PatientRecord | undefined;
   currentEsi: (patient: PatientRecord) => EsiLevel;
@@ -39,16 +42,34 @@ type BedContextValue = {
 
 const BedContext = createContext<BedContextValue | null>(null);
 
+function normalizePatient(raw: PatientRecord): PatientRecord {
+  const legacyStatus = (raw as { status?: string }).status;
+  const status: PatientRecord["status"] =
+    legacyStatus === "discharged" ? "completed" : raw.status;
+
+  return {
+    ...raw,
+    visitId: raw.visitId ?? `ED-legacy-${raw.id}`,
+    status,
+    disposition:
+      raw.disposition ??
+      (status === "completed" ? "discharged_home" : undefined),
+  };
+}
+
 function loadState(): BedState {
   if (typeof window === "undefined") {
     return { beds: INITIAL_BEDS, patients: INITIAL_PATIENTS };
   }
   try {
-    const raw =
-      localStorage.getItem(STORAGE_KEY) ??
-      localStorage.getItem("triageflow_beds_v1");
+    const keys = [STORAGE_KEY, "triageflow_beds_v2", "triageflow_beds_v1"];
+    const raw = keys.map((k) => localStorage.getItem(k)).find(Boolean);
     if (!raw) return { beds: INITIAL_BEDS, patients: INITIAL_PATIENTS };
-    return JSON.parse(raw) as BedState;
+    const parsed = JSON.parse(raw) as BedState;
+    return {
+      beds: parsed.beds ?? INITIAL_BEDS,
+      patients: (parsed.patients ?? INITIAL_PATIENTS).map(normalizePatient),
+    };
   } catch {
     return { beds: INITIAL_BEDS, patients: INITIAL_PATIENTS };
   }
@@ -58,12 +79,24 @@ function resolveEsi(patient: PatientRecord): EsiLevel {
   return patient.confirmedEsi ?? patient.aiEsi;
 }
 
+function nowTimeLabel() {
+  return new Date().toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function BedProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BedState>(() => loadState());
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
+
+  const activePatients = useMemo(
+    () => state.patients.filter((p) => isActiveEdVisit(p.status)),
+    [state.patients]
+  );
 
   const assignBed = useCallback((patientId: string, bedId: string) => {
     const normalized = bedId.trim().toUpperCase();
@@ -89,7 +122,13 @@ export function BedProvider({ children }: { children: ReactNode }) {
         result = { ok: false, error: "Không tìm thấy bệnh nhân" };
         return prev;
       }
-
+      if (!isActiveEdVisit(patient.status)) {
+        result = {
+          ok: false,
+          error: "Bệnh nhân đã rời ED — không thể gán giường",
+        };
+        return prev;
+      }
       if (patient.bedId === normalized) {
         result = { ok: false, error: "Bệnh nhân đã ở giường này" };
         return prev;
@@ -184,6 +223,13 @@ export function BedProvider({ children }: { children: ReactNode }) {
         result = { ok: false, error: "Không tìm thấy bệnh nhân" };
         return prev;
       }
+      if (!isActiveEdVisit(patient.status)) {
+        result = {
+          ok: false,
+          error: "Bệnh nhân đã rời ED — không thể đổi ESI",
+        };
+        return prev;
+      }
 
       const patients = prev.patients.map((p) =>
         p.id === patientId
@@ -208,6 +254,53 @@ export function BedProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  const completeVisit = useCallback(
+    (patientId: string, disposition: EdDisposition) => {
+      let result: ActionResult = { ok: true };
+
+      setState((prev) => {
+        const patient = prev.patients.find((p) => p.id === patientId);
+        if (!patient) {
+          result = { ok: false, error: "Không tìm thấy bệnh nhân" };
+          return prev;
+        }
+        if (!isActiveEdVisit(patient.status)) {
+          result = { ok: false, error: "Lần cấp cứu này đã kết thúc" };
+          return prev;
+        }
+
+        const beds = prev.beds.map((b) =>
+          b.patientId === patientId
+            ? {
+                ...b,
+                status: "available" as const,
+                patientId: undefined,
+                patientName: undefined,
+                esi: undefined,
+              }
+            : b
+        );
+
+        const patients = prev.patients.map((p) =>
+          p.id === patientId
+            ? {
+                ...p,
+                status: "completed" as const,
+                disposition,
+                departedAt: nowTimeLabel(),
+                bedId: undefined,
+              }
+            : p
+        );
+
+        return { beds, patients };
+      });
+
+      return result;
+    },
+    []
+  );
+
   const getPatientBed = useCallback(
     (patientId: string) => {
       const patient = state.patients.find((p) => p.id === patientId);
@@ -230,14 +323,25 @@ export function BedProvider({ children }: { children: ReactNode }) {
     () => ({
       beds: state.beds,
       patients: state.patients,
+      activePatients,
       assignBed,
       releaseBed,
       updateEsi,
+      completeVisit,
       getPatientBed,
       getBedPatient,
       currentEsi: resolveEsi,
     }),
-    [state, assignBed, releaseBed, updateEsi, getPatientBed, getBedPatient]
+    [
+      state,
+      activePatients,
+      assignBed,
+      releaseBed,
+      updateEsi,
+      completeVisit,
+      getPatientBed,
+      getBedPatient,
+    ]
   );
 
   return <BedContext.Provider value={value}>{children}</BedContext.Provider>;
@@ -250,7 +354,7 @@ export function useBeds() {
 }
 
 export function formatBedLabel(bedId?: string) {
-  return bedId ? `Giường ${bedId}` : "Chưa xếp giường";
+  return bedId ? `Giường ED ${bedId}` : "Chưa xếp giường";
 }
 
 export type { BedRecord, PatientRecord, EsiLevel };

@@ -19,7 +19,7 @@ const sora = Sora({
 export const metadata: Metadata = {
   title: "TriageFlow · AI Emergency Triage",
   description:
-    "Hệ thống phân loại bệnh nhân cấp cứu và điều phối luồng bệnh nhân bằng AI",
+    "Hệ thống phân loại bệnh nhân tại Khoa Cấp cứu (ED) và điều phối luồng trong khoa bằng AI",
   appleWebApp: {
     capable: true,
     title: "TriageFlow",

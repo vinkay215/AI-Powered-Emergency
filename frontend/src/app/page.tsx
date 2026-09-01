@@ -30,10 +30,11 @@ export default function HomePage() {
             </span>
           </div>
           <h1 className="font-[family-name:var(--font-display)] text-[1.75rem] font-semibold leading-tight tracking-tight text-[var(--ink)] sm:text-4xl md:text-5xl">
-            Phân loại cấp cứu bằng AI — rõ ràng cho từng vai trò.
+            Phân loại cấp cứu bằng AI — trong phạm vi Khoa Cấp cứu.
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--muted-ink)] sm:mt-4 sm:text-base md:text-lg">
-            Đăng nhập theo quyền: Admin, Điều dưỡng, Bác sĩ hoặc Quản lý phòng.
+            Hệ thống hỗ trợ tiếp nhận, triage ESI, hàng đợi và giường ED (G01–G20).
+            Không mở rộng ra nội trú hay quản lý toàn viện.
           </p>
           <div className="mt-5 sm:mt-6">
             <Link
