@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
-import { BedMap } from "@/components/bed-map";
+
 import { PatientCarePanel } from "@/components/patient-care-panel";
 import { useBeds } from "@/lib/bed-store";
 import type { EsiLevel } from "@/types";
@@ -46,9 +46,6 @@ export default function DoctorPage() {
       title="Hàng đợi & xác nhận ESI"
       subtitle="Khoa Cấp cứu · AI hỗ trợ quyết định — bác sĩ xác nhận"
     >
-      <div className="mb-4 sm:mb-6">
-        <BedMap />
-      </div>
 
       <div className="mb-4 sm:mb-6">
         <PatientCarePanel
