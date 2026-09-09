@@ -93,8 +93,7 @@ export default function AdminPage() {
             );
           })}
         </div>
-      </section>
-
+      </section> 
       <div className="mb-4 grid gap-4 sm:mb-6 sm:gap-6 xl:grid-cols-[0.85fr_1.15fr]">
         <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
           <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
