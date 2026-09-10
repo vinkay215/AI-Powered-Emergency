@@ -16,7 +16,7 @@ import { ROLE_HOME } from "@/lib/auth";
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password: string, nextPath?: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
 };
 
@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, nextPath?: string) => {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -60,7 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: data.error ?? "Đăng nhập thất bại" };
       }
       setUser(data.user);
-      router.replace(ROLE_HOME[data.user.role]);
+      const target = nextPath && nextPath.startsWith("/") ? nextPath : ROLE_HOME[data.user.role];
+      router.replace(target);
       router.refresh();
       return { ok: true };
     },

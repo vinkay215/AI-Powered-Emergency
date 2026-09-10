@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export function PatientCarePanel({
   title = "Điều phối giường ED & xếp hạng ESI",
-  showMap = true,
+  showMap = false,
   showDisposition = true,
 }: {
   title?: string;

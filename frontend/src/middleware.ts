@@ -1,54 +1,54 @@
+// middleware.ts
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE, decodeSession, ROLE_HOME } from "@/lib/auth";
+import { decodeSession, SESSION_COOKIE, ROLE_HOME } from "@/lib/auth";
 import type { UserRole } from "@/types";
 
-const ROLE_PATHS: Record<string, UserRole> = {
-  "/admin": "admin",
-  "/nurse": "nurse",
-  "/doctor": "doctor",
-  "/manager": "manager",
+// Map of route prefixes to allowed roles
+const ROLE_ACCESS: Record<string, UserRole[]> = {
+  "/admin": ["admin"],
+  "/nurse": ["nurse", "admin"],
+  "/doctor": ["doctor", "admin"],
+  "/manager": ["manager", "admin"],
 };
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const session = decodeSession(request.cookies.get(SESSION_COOKIE)?.value);
 
-  const matchedRole = Object.entries(ROLE_PATHS).find(
-    ([path]) => pathname === path || pathname.startsWith(`${path}/`)
-  )?.[1];
+  // Read session cookie
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const user = decodeSession(token);
 
-  if (matchedRole) {
-    if (!session) {
-      const login = new URL("/login", request.url);
-      login.searchParams.set("next", pathname);
-      return NextResponse.redirect(login);
-    }
-
-    // Admin có thể vào mọi workspace để giám sát
-    if (session.role === "admin") {
-      return NextResponse.next();
-    }
-
-    if (session.role !== matchedRole) {
-      return NextResponse.redirect(
-        new URL(ROLE_HOME[session.role], request.url)
-      );
-    }
-    return NextResponse.next();
+  // If logged in and visiting login or landing, direct them to their workspace
+  if (user && (pathname === "/login" || pathname === "/")) {
+    return NextResponse.redirect(new URL(ROLE_HOME[user.role], request.url));
   }
 
-  if (pathname === "/login" && session) {
-    return NextResponse.redirect(new URL(ROLE_HOME[session.role], request.url));
-  }
+  // Find matching protection rule
+  const entry = Object.entries(ROLE_ACCESS).find(
+    ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
 
-  if (pathname === "/" && session) {
-    return NextResponse.redirect(new URL(ROLE_HOME[session.role], request.url));
+  if (entry) {
+    const [, allowedRoles] = entry;
+
+    if (!user) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+
+    if (!allowedRoles.includes(user.role)) {
+      const deniedUrl = new URL("/login", request.url);
+      deniedUrl.searchParams.set("error", "access_denied");
+      return NextResponse.redirect(deniedUrl);
+    }
   }
 
   return NextResponse.next();
 }
 
+// Apply middleware to all relevant pages
 export const config = {
   matcher: [
     "/",
@@ -59,3 +59,4 @@ export const config = {
     "/manager/:path*",
   ],
 };
+
