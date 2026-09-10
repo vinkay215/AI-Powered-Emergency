@@ -1,6 +1,5 @@
 "use client";
 
-import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 import { BedMap } from "@/components/bed-map";
@@ -26,11 +25,7 @@ export default function ManagerPage() {
   const maxEsi = Math.max(...esiCounts.map((e) => e.count), 1);
 
   return (
-    <AppShell
-      role="manager"
-      title="Giám sát điều phối ED"
-      subtitle="Queue · Giường cấp cứu · ESI · Thống kê ca trực trong khoa"
-    >
+    <>
       <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-3 lg:grid-cols-4">
         <Stat label="Chờ review" value={String(waiting.length)} />
         <Stat label="Chờ TB" value={`${avgWait} phút`} />
@@ -135,7 +130,7 @@ export default function ManagerPage() {
           </section>
         </div>
       </div>
-    </AppShell>
+    </>
   );
 }
 

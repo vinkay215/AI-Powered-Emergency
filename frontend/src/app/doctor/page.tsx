@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 
@@ -41,11 +40,7 @@ export default function DoctorPage() {
   }
 
   return (
-    <AppShell
-      role="doctor"
-      title="Hàng đợi & xác nhận ESI"
-      subtitle="Khoa Cấp cứu · AI hỗ trợ quyết định — bác sĩ xác nhận"
-    >
+    <>
 
       <div className="mb-4 sm:mb-6">
         <PatientCarePanel
@@ -238,7 +233,7 @@ export default function DoctorPage() {
           </section>
         ) : null}
       </div>
-    </AppShell>
+    </>
   );
 }
 

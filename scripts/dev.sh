@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "==> Ensuring database is up"
-docker compose up -d db
+echo "==> Ensuring the existing database container is running"
+docker start ai-emergency-postgres >/dev/null
 
 echo "==> Starting backend (uvicorn)"
 # shellcheck disable=SC1091

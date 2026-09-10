@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
@@ -14,12 +16,12 @@ export interface NavItemProps {
  */
 export function NavItem({ href, label, icon }: NavItemProps) {
   const pathname = usePathname();
-  const isActive = pathname === href;
+  const isActive = pathname === href || pathname.startsWith(`${href}/`);
   return (
     <Link
       href={href}
       className={cn(
-        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition",
+        "flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition",
         isActive
           ? "bg-[var(--teal)] text-white"
           : "text-[var(--muted-ink)] hover:bg-[color-mix(in_oklab,var(--surface)_90%,transparent)]"

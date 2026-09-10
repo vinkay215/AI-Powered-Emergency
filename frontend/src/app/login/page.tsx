@@ -8,8 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth-provider";
-import { DEMO_USERS } from "@/lib/auth";
-import { roleMeta } from "@/lib/mock-data";
 
 import styles from "./Login.module.css";
 
@@ -42,12 +40,6 @@ function LoginForm() {
     setPending(false);
   }
 
-  function fillDemo(demoEmail: string, demoPassword: string) {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setError(null);
-  }
-
   return (
     <section className={styles.formSection}>
       <h2 className={styles.formTitle}>Đăng nhập</h2>
@@ -64,11 +56,10 @@ function LoginForm() {
 
       <form onSubmit={onSubmit} className="mt-5 space-y-4 sm:mt-6">
         <div className={styles.inputGroup}>
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">Tên đăng nhập</Label>
           <Input
             id="email"
-            type="email"
-            inputMode="email"
+            type="text"
             autoComplete="username"
             enterKeyHint="next"
             className={styles.input}
@@ -77,7 +68,7 @@ function LoginForm() {
               setEmail(e.target.value);
               setError(null);
             }}
-            placeholder="nurse@hospital.local"
+            placeholder="Nhập tên tài khoản"
             required
             disabled={pending}
           />
@@ -117,29 +108,6 @@ function LoginForm() {
           )}
         </Button>
       </form>
-
-      <div className={styles.demoContainer}>
-        <p className={styles.demoTitle}>Tài khoản demo theo vai trò</p>
-        <ul className={styles.demoList}>
-          {DEMO_USERS.map((u) => (
-            <li key={u.id}>
-              <button
-                type="button"
-                onClick={() => fillDemo(u.email, u.password)}
-                className={styles.demoButton}
-                disabled={pending}
-              >
-                <span className="font-medium text-[var(--ink)]">
-                  {roleMeta[u.role].label}
-                </span>
-                <span className="mt-0.5 block break-all text-xs text-[var(--muted-ink)]">
-                  {u.email} / {u.password}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
 
       <p className={styles.bottomLink}>
         <Link href="/" className={styles.homeLink}>

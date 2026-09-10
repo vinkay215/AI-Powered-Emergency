@@ -3,13 +3,11 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 import { PatientCarePanel } from "@/components/patient-care-panel";
 import { useBeds } from "@/lib/bed-store";
 import { INITIAL_PATIENTS } from "@/lib/mock-data";
-import { Plus } from "lucide-react";
 
 export default function NursePage() {
   const { activePatients, currentEsi } = useBeds();
@@ -17,17 +15,7 @@ export default function NursePage() {
   const preview = activePatients[0] ?? INITIAL_PATIENTS[0];
 
   return (
-    <AppShell
-      role="nurse"
-      title="Tiếp nhận bệnh nhân ED"
-      subtitle="Ca sáng · Khoa Cấp cứu · Tiếp nhận & triage"
-      actions={
-        <Button size="lg" className="min-h-11 touch-manipulation">
-          <Plus data-icon="inline-start" />
-          Bệnh nhân mới
-        </Button>
-      }
-    >
+    <>
       <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <div className="space-y-4 sm:space-y-6">
           <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-6">
@@ -128,7 +116,7 @@ export default function NursePage() {
           </section>
         </div>
       </div>
-    </AppShell>
+    </>
   );
 }
 

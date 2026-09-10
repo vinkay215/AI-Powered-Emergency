@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthUser } from "@/lib/auth";
-import { ROLE_HOME } from "@/lib/auth";
+import { getPostLoginPath } from "@/lib/auth";
 
 type AuthContextValue = {
   user: AuthUser | null;
@@ -22,9 +22,15 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
+export function AuthProvider({
+  children,
+  initialUser = null,
+}: {
+  children: ReactNode;
+  initialUser?: AuthUser | null;
+}) {
+  const [user, setUser] = useState<AuthUser | null>(initialUser);
+  const [loading, setLoading] = useState(initialUser === null);
   const router = useRouter();
 
   useEffect(() => {
@@ -60,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: data.error ?? "Đăng nhập thất bại" };
       }
       setUser(data.user);
-      const target = nextPath && nextPath.startsWith("/") ? nextPath : ROLE_HOME[data.user.role];
+      const target = getPostLoginPath(data.user.role, nextPath);
       router.replace(target);
       router.refresh();
       return { ok: true };

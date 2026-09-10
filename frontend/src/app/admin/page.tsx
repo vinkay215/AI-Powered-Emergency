@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 import { BedMap } from "@/components/bed-map";
 import { PatientCarePanel } from "@/components/patient-care-panel";
-import { DEMO_USERS } from "@/lib/auth";
+import { STAFF_DIRECTORY } from "@/lib/auth";
 import { roleMeta } from "@/lib/mock-data";
 import { useBeds } from "@/lib/bed-store";
 import type { UserRole } from "@/types";
@@ -32,7 +31,7 @@ export default function AdminPage() {
   const { beds, activePatients, patients, currentEsi } = useBeds();
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
 
-  const staff = DEMO_USERS.filter((u) => u.role !== "admin");
+  const staff = STAFF_DIRECTORY.filter((u) => u.role !== "admin");
   const filteredStaff =
     roleFilter === "all"
       ? staff
@@ -49,16 +48,12 @@ export default function AdminPage() {
       doctor: 0,
       manager: 0,
     };
-    for (const u of DEMO_USERS) counts[u.role]++;
+    for (const u of STAFF_DIRECTORY) counts[u.role]++;
     return counts;
   }, []);
 
   return (
-    <AppShell
-      role="admin"
-      title="Admin · Khoa Cấp cứu"
-      subtitle="Nhân sự ED · BN trong ca · giường cấp cứu · disposition"
-    >
+    <>
       <div className={styles.statsGrid}>
         <Stat label="Nhân sự ED" value={String(staff.length)} />
         <Stat label="BN trong ED" value={String(activePatients.length)} />
@@ -181,7 +176,7 @@ export default function AdminPage() {
       </div>
 
       <PatientCarePanel title="Admin · Giường ED & kết thúc lần cấp cứu" />
-    </AppShell>
+    </>
   );
 }
 
