@@ -67,3 +67,7 @@ npm run dev
 
 - Kết quả AI chỉ hỗ trợ quyết định, không thay thế đánh giá lâm sàng.
 - Không commit file `.env` hoặc model chứa dữ liệu nhạy cảm.
+
+
+## đây là luồng hệ thống của dự án của tôi:
+ lúc đầu ngay khi tiếp nhận bệnh nhân : y tá sẽ nhập đầy đủ các thông tin của bệnh nhân đó chính là : họ tên, ngày tháng năm sinh,địa chỉ thường trú,  tình trạng hiện tại, dị ứng, dấu hiệu sinh tồn(huyết áp, nhịp tim, nhịp thở, SpO₂, nhiệt độ, mức độ đau, tình trạng ý thức, tiền sử bệnh lý và mô tả triệu chứng) rồi sẽ gửi cho AI của hệ thống để hệ thống đánh giá phân loại, trong lúc đó sẽ sắp xếp giường cho bệnh nhân, AI sau khi đánh giá xong mức độ EIS sẽ đưa bản đánh giá đó vào hàng đợi và id của bệnh nhân đó. hãy xem xét và sắp xếp luồng
