@@ -1,24 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
-import { IBM_Plex_Sans, Sora } from "next/font/google";
 import { AuthProvider } from "@/components/auth-provider";
 import { AppShell } from "@/components/layouts/app-shell";
 import { BedProvider } from "@/lib/bed-store";
 import { decodeSession, SESSION_COOKIE } from "@/lib/auth";
 import "./globals.css";
-
-const ibmPlex = IBM_Plex_Sans({
-  variable: "--font-sans",
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const sora = Sora({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-});
 
 export const metadata: Metadata = {
   title: "TriageFlow · AI Emergency Triage",
@@ -43,10 +30,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const initialUser = decodeSession(cookieStore.get(SESSION_COOKIE)?.value);
 
   return (
-    <html
-      lang="vi"
-      className={`${ibmPlex.variable} ${sora.variable} h-full antialiased`}
-    >
+    <html lang="vi" className="h-full antialiased">
       <body className="min-h-full min-h-dvh flex flex-col overflow-x-hidden font-sans">
         <AuthProvider initialUser={initialUser}>
           <BedProvider>

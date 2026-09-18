@@ -138,6 +138,26 @@ class VitalSignCreate(BaseModel):
             raise ValueError("Systolic blood pressure must be >= diastolic blood pressure")
         return self
 
+    @property
+    def is_complete_for_inference(self) -> bool:
+        """Whether this measured snapshot is safe to send to the current model.
+
+        An assessment may keep partial or explicitly invalid observations for
+        clinical history.  They must not make an assessment AI-ready.
+        """
+
+        return self.validation_status == "valid" and all(
+            value is not None
+            for value in (
+                self.temperature_c,
+                self.heart_rate_bpm,
+                self.respiratory_rate_bpm,
+                self.spo2_percent,
+                self.systolic_bp_mmhg,
+                self.diastolic_bp_mmhg,
+            )
+        )
+
 
 class VitalSignRead(VitalSignCreate, OrmModel):
     vital_sign_id: int
@@ -155,9 +175,21 @@ class TriageAssessmentCreate(BaseModel):
         "alert", "voice", "pain", "unresponsive", "unknown"
     ] | None = None
     initial_esi: int | None = Field(default=None, ge=1, le=5)
-    ready_for_inference: bool = False
+    ready_for_inference: bool = Field(
+        default=False,
+        description=(
+            "Deprecated client hint. The server derives the stored value from "
+            "complete, valid vital-sign snapshots."
+        ),
+    )
     recorded_by: UUID
     vital_signs: list[VitalSignCreate] = Field(default_factory=list)
+
+    @property
+    def is_ready_for_inference(self) -> bool:
+        """Return the server-side readiness decision for this assessment."""
+
+        return any(vital.is_complete_for_inference for vital in self.vital_signs)
 
 
 class TriageAssessmentRead(OrmModel):
@@ -202,6 +234,12 @@ class AiPredictionCreate(BaseModel):
     xai_explanation: dict[str, Any] | None = None
     latency_ms: int | None = Field(default=None, ge=0)
     completed_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def require_input_snapshot(self) -> "AiPredictionCreate":
+        if not self.input_snapshot:
+            raise ValueError("AI predictions require a non-empty input snapshot")
+        return self
 
 
 class AiPredictionRead(OrmModel):

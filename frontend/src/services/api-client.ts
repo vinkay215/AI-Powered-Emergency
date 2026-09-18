@@ -11,7 +11,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (response.status === 401 || response.status === 403) {
     useAuthStore.getState().clearAuth();
-    if (typeof window !== "undefined" && window.location.pathname !== "/login") window.location.assign("/login");
+    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+      window.location.replace("/login");
+    }
   }
   if (!response.ok) throw new Error(`API request failed (${response.status})`);
   return response.status === 204 ? (undefined as T) : response.json();

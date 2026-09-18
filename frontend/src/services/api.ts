@@ -53,9 +53,17 @@ export type TriageAssessment = {
   assessment_number: number;
   assessed_at: string;
   chief_complaint: string;
+  symptom_description: string | null;
+  medical_history: string | null;
   initial_esi: number | null;
   ready_for_inference: boolean;
   recorded_by: string;
+};
+
+export type SymptomsMedicalHistoryPayload = {
+  chief_complaint: string;
+  symptom_description?: string;
+  medical_history?: string;
 };
 
 export type QueueEntry = {
@@ -104,7 +112,7 @@ export function createEdVisit(payload: Record<string, unknown>): Promise<EdVisit
 
 export function createTriageAssessment(
   visitId: string,
-  payload: Record<string, unknown>
+  payload: SymptomsMedicalHistoryPayload & Record<string, unknown>
 ): Promise<TriageAssessment> {
   return apiRequest(`/api/v1/visits/${visitId}/triage-assessments`, {
     method: "POST",

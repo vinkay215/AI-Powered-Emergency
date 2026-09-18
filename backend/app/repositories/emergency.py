@@ -251,8 +251,10 @@ class EmergencyRepository:
             assessment_number = int(last_number or 0) + 1
 
         assessment_data = payload.model_dump(
-            exclude={"vital_signs", "assessment_number"}
+            exclude={"vital_signs", "assessment_number", "ready_for_inference"}
         )
+        # Readiness is an integrity decision, not client-controlled state.
+        assessment_data["ready_for_inference"] = payload.is_ready_for_inference
         assessment = TriageAssessment(
             visit_id=visit_id,
             assessment_number=assessment_number,
@@ -307,6 +309,10 @@ class EmergencyRepository:
         assessment = self.db.get(TriageAssessment, assessment_id)
         if assessment is None:
             raise ResourceNotFoundError("Triage assessment not found")
+        if not assessment.ready_for_inference:
+            raise InvalidStateError(
+                "A complete, valid vital-sign snapshot is required before AI inference"
+            )
         if self.db.get(ModelVersion, payload.model_version_id) is None:
             raise ResourceNotFoundError("Model version not found")
         prediction = AiPrediction(
