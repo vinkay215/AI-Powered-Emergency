@@ -11,20 +11,26 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthUser } from "@/lib/auth";
-import { ROLE_HOME } from "@/lib/auth";
+import { getPostLoginPath } from "@/lib/auth";
 
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password: string, nextPath?: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
+export function AuthProvider({
+  children,
+  initialUser = null,
+}: {
+  children: ReactNode;
+  initialUser?: AuthUser | null;
+}) {
+  const [user, setUser] = useState<AuthUser | null>(initialUser);
+  const [loading, setLoading] = useState(initialUser === null);
   const router = useRouter();
 
   useEffect(() => {
@@ -46,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, nextPath?: string) => {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -60,7 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: data.error ?? "Đăng nhập thất bại" };
       }
       setUser(data.user);
-      router.replace(ROLE_HOME[data.user.role]);
+      const target = getPostLoginPath(data.user.role, nextPath);
+      router.replace(target);
       router.refresh();
       return { ok: true };
     },

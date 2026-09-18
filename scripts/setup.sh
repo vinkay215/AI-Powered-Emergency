@@ -10,8 +10,8 @@ if [[ ! -f .env ]]; then
   echo "Created .env from .env.example"
 fi
 
-echo "==> Starting PostgreSQL"
-docker compose up -d db
+echo "==> Checking existing PostgreSQL container"
+docker inspect -f '{{.State.Running}}' ai-emergency-postgres
 
 echo "==> Backend virtualenv"
 if [[ ! -d backend/.venv ]]; then
@@ -22,4 +22,4 @@ source backend/.venv/bin/activate
 pip install -r backend/requirements.txt
 
 echo "==> Setup complete"
-echo "Next: ./scripts/dev.sh  OR  start frontend after create-next-app"
+echo "Next: set POSTGRES_PASSWORD in .env, then run ./scripts/dev.sh"

@@ -1,144 +1,150 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { Activity } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Activity, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth-provider";
-import { DEMO_USERS } from "@/lib/auth";
-import { roleMeta } from "@/lib/mock-data";
 
-export default function LoginPage() {
+import styles from "./Login.module.css";
+
+function LoginForm() {
   const { login } = useAuth();
+  const searchParams = useSearchParams();
+  const urlError = searchParams.get("error");
+  const nextPath = searchParams.get("next") || undefined;
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  // Hiển thị thông báo nếu bị middleware từ chối quyền
+  const displayError =
+    error ||
+    (urlError === "access_denied"
+      ? "Bạn không có quyền truy cập vào trang vừa yêu cầu. Vui lòng đăng nhập với tài khoản có vai trò phù hợp."
+      : null);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setPending(true);
-    const result = await login(email, password);
-    if (!result.ok) setError(result.error ?? "Đăng nhập thất bại");
+    const result = await login(email, password, nextPath);
+    if (!result.ok) {
+      setError(result.error ?? "Đăng nhập thất bại");
+    }
     setPending(false);
   }
 
-  function fillDemo(demoEmail: string, demoPassword: string) {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setError(null);
-  }
-
   return (
-    <main className="relative flex min-h-full min-h-dvh flex-1 items-start justify-center clinical-surface px-4 py-6 sm:items-center sm:py-10">
+    <section className={styles.formSection}>
+      <h2 className={styles.formTitle}>Đăng nhập</h2>
+      <p className={styles.formCaption}>
+        Hệ thống AI-Emergency — vui lòng đăng nhập để tiếp tục.
+      </p>
+
+      {displayError ? (
+        <div className={styles.errorBanner} role="alert">
+          <AlertCircle className="size-4 shrink-0 text-red-600 mt-0.5" />
+          <span>{displayError}</span>
+        </div>
+      ) : null}
+
+      <form onSubmit={onSubmit} className="mt-5 space-y-4 sm:mt-6">
+        <div className={styles.inputGroup}>
+          <Label htmlFor="email">Tên đăng nhập</Label>
+          <Input
+            id="email"
+            type="text"
+            autoComplete="username"
+            enterKeyHint="next"
+            className={styles.input}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setError(null);
+            }}
+            placeholder="Nhập tên tài khoản"
+            required
+            disabled={pending}
+          />
+        </div>
+        <div className={styles.inputGroup}>
+          <Label htmlFor="password">Mật khẩu</Label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            enterKeyHint="go"
+            className={styles.input}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError(null);
+            }}
+            placeholder="••••••••"
+            required
+            disabled={pending}
+          />
+        </div>
+
+        <Button
+          type="submit"
+          size="lg"
+          className={styles.button}
+          disabled={pending}
+        >
+          {pending ? (
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="size-4 animate-spin" />
+              Đang đăng nhập…
+            </span>
+          ) : (
+            "Đăng nhập"
+          )}
+        </Button>
+      </form>
+
+      <p className={styles.bottomLink}>
+        <Link href="/" className={styles.homeLink}>
+          Về trang chủ
+        </Link>
+      </p>
+    </section>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <main className={styles.container}>
       <div className="pointer-events-none absolute inset-0 hero-grid" />
 
-      <div className="relative z-10 grid w-full max-w-4xl gap-5 lg:grid-cols-[1.1fr_0.9fr] lg:gap-6">
-        <section className="animate-fade lg:flex lg:flex-col lg:justify-center">
-          <div className="mb-3 inline-flex items-center gap-2 text-[var(--teal)] sm:mb-4">
+      <div className={styles.gridWrapper}>
+        <section className={styles.leftSection}>
+          <div className={styles.headerRow}>
             <Activity className="size-5" />
             <span className="text-xs font-semibold uppercase tracking-[0.2em]">
-              TriageFlow
+              TriageFlow · AI-Emergency
             </span>
           </div>
-          <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight text-[var(--ink)] sm:text-3xl lg:text-4xl">
+          <h1 className={styles.title}>
             Đăng nhập theo vai trò để vào đúng workspace.
           </h1>
-          <p className="mt-2 max-w-md text-sm text-[var(--muted-ink)] sm:mt-3 sm:text-base">
+          <p className={styles.subtitle}>
             Mỗi tài khoản truy cập workspace Khoa Cấp cứu theo vai trò: Điều
             dưỡng, Bác sĩ, Quản lý khoa hoặc Admin.
           </p>
         </section>
 
-        <section className="animate-rise rounded-2xl border border-[var(--line)] bg-white/90 p-4 shadow-[0_1px_0_rgba(16,42,46,0.04)] backdrop-blur sm:p-6">
-          <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--ink)] sm:text-2xl">
-            Đăng nhập
-          </h2>
-          <p className="mt-1 text-sm text-[var(--muted-ink)]">
-            Prototype Sprint 0 — dùng tài khoản demo bên dưới.
-          </p>
-
-          <form onSubmit={onSubmit} className="mt-5 space-y-4 sm:mt-6">
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                inputMode="email"
-                autoComplete="username"
-                enterKeyHint="next"
-                className="min-h-11 bg-white text-base sm:min-h-8 sm:text-sm"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nurse@hospital.local"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Mật khẩu</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                enterKeyHint="go"
-                className="min-h-11 bg-white text-base sm:min-h-8 sm:text-sm"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            {error ? (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-[var(--urgent)]">
-                {error}
-              </p>
-            ) : null}
-
-            <Button
-              type="submit"
-              size="lg"
-              className="min-h-12 w-full touch-manipulation"
-              disabled={pending}
-            >
-              {pending ? "Đang đăng nhập…" : "Đăng nhập"}
-            </Button>
-          </form>
-
-          <div className="mt-5 border-t border-[var(--line)] pt-4 sm:mt-6">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted-ink)]">
-              Tài khoản demo
-            </p>
-            <ul className="space-y-2">
-              {DEMO_USERS.map((u) => (
-                <li key={u.id}>
-                  <button
-                    type="button"
-                    onClick={() => fillDemo(u.email, u.password)}
-                    className="min-h-12 w-full rounded-xl border border-[var(--line)] px-3 py-2.5 text-left text-sm transition touch-manipulation hover:border-[var(--teal)] hover:bg-[var(--mist)] active:bg-[var(--mist)]"
-                  >
-                    <span className="font-medium text-[var(--ink)]">
-                      {roleMeta[u.role].label}
-                    </span>
-                    <span className="mt-0.5 block break-all text-xs text-[var(--muted-ink)]">
-                      {u.email} / {u.password}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <p className="mt-4 text-center text-sm text-[var(--muted-ink)]">
-            <Link href="/" className="inline-flex min-h-10 items-center text-[var(--teal)] hover:underline">
-              Về trang chủ
-            </Link>
-          </p>
-        </section>
+        <Suspense fallback={<div className={styles.formSection}>Đang tải...</div>}>
+          <LoginForm />
+        </Suspense>
       </div>
     </main>
   );
 }
+

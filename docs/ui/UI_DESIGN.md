@@ -19,11 +19,12 @@ Prototype giao diện Sprint 0 — **Khoa Cấp cứu (ED)** · 4 vai trò · RB
 
 | Email | Password | Role | Vào trang |
 |-------|----------|------|-----------|
-| `admin@hospital.local` | `admin123` | Admin | `/admin` |
-| `nurse@hospital.local` | `nurse123` | Điều dưỡng | `/nurse` |
-| `doctor@hospital.local` | `doctor123` | Bác sĩ | `/doctor` |
-| `manager@hospital.local` | `manager123` | Quản lý khoa Cấp cứu | `/manager` |
+| Tài khoản PostgreSQL | Argon2 hash | Admin | `/admin` |
+| Tài khoản PostgreSQL | Argon2 hash | Điều dưỡng | `/nurse` |
+| Tài khoản PostgreSQL | Argon2 hash | Bác sĩ | `/doctor` |
+| Tài khoản PostgreSQL | Argon2 hash | Quản lý khoa Cấp cứu | `/manager` |
 
+- Thông tin đăng nhập được xác thực qua FastAPI; không có credential demo trong frontend.
 - Session cookie httpOnly: `triage_session`
 - Middleware chặn truy cập sai role
 - **Admin** được vào tất cả workspace ED
