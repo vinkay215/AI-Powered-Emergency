@@ -2,7 +2,8 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { LogOut } from "lucide-react";
+import { LogOut, Menu } from "lucide-react";
+import { useUIStore } from "@/stores/useUIStore";
 
 export interface HeaderProps {
   title: string;
@@ -15,10 +16,19 @@ export interface HeaderProps {
  */
 export function Header({ title, subtitle, actions }: HeaderProps) {
   const { user, logout } = useAuth();
+  const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   return (
     <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[color-mix(in_oklab,var(--surface)_92%,transparent)] backdrop-blur-md pt-[env(safe-area-inset-top)] pb-2 px-4 glass">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
         <div className="flex flex-col">
+          <button
+            type="button"
+            className="mb-1 hidden w-fit md:inline-flex"
+            onClick={toggleSidebar}
+            aria-label="Thu gọn hoặc mở thanh điều hướng"
+          >
+            <Menu className="size-5" />
+          </button>
           <p className="text-xs font-semibold uppercase tracking-wider text-[var(--teal)]">
             TriageFlow
           </p>
