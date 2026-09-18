@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
-import { roleMeta } from "@/lib/mock-data";
 import { NavItem } from "./NavItem";
 import type { UserRole } from "@/types";
+import { navigationConfig } from "@/lib/navigation";
 
 export interface SidebarProps {
   role: UserRole;
@@ -12,17 +12,17 @@ export interface SidebarProps {
  * Uses glassmorphism styling and collapses on small screens.
  */
 export function Sidebar({ role }: SidebarProps) {
-  const isAdmin = role === "admin";
-  const links = isAdmin ? ["admin", "nurse", "doctor", "manager"] : [role];
+  const navItems = navigationConfig[role] || [];
 
   return (
     <aside className="hidden shrink-0 md:block w-64 border-r border-[var(--line)] bg-[color-mix(in_oklab,var(--surface)_96%,transparent)] backdrop-blur-md">
       <nav className="flex flex-col gap-1 p-4">
-        {links.map((r) => (
+        {navItems.map((item, index) => (
           <NavItem
-            key={r}
-            href={roleMeta[r as UserRole].href}
-            label={roleMeta[r as UserRole].label}
+            key={index}
+            href={item.href}
+            label={item.label}
+            icon={item.icon}
           />
         ))}
       </nav>

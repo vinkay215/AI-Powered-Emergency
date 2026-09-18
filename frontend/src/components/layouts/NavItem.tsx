@@ -1,6 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 
 export interface NavItemProps {
   href: string;
@@ -10,11 +13,25 @@ export interface NavItemProps {
 
 /**
  * Navigation item used inside the Sidebar.
- * Highlights active route.
+ * Highlights active route or hash fragment.
  */
 export function NavItem({ href, label, icon }: NavItemProps) {
   const pathname = usePathname();
-  const isActive = pathname === href;
+  const [activeHash, setActiveHash] = useState("");
+
+  useEffect(() => {
+    const onHashChange = () => setActiveHash(window.location.hash);
+    onHashChange();
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [pathname]); // Depend on pathname so it updates on route change
+
+  // Compare href with current path + hash
+  // e.g., if href is "/nurse", it matches if pathname === "/nurse" and activeHash === ""
+  // if href is "/nurse#queue", it matches if pathname === "/nurse" and activeHash === "#queue"
+  const fullPath = activeHash ? `${pathname}${activeHash}` : pathname;
+  const isActive = fullPath === href;
+
   return (
     <Link
       href={href}
@@ -25,8 +42,8 @@ export function NavItem({ href, label, icon }: NavItemProps) {
           : "text-[var(--muted-ink)] hover:bg-[color-mix(in_oklab,var(--surface)_90%,transparent)]"
       )}
     >
-      {icon && <span className="size-4">{icon}</span>}
-      {label}
+      {icon && <span className="size-4 flex-shrink-0">{icon}</span>}
+      <span>{label}</span>
     </Link>
   );
 }
