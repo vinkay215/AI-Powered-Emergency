@@ -250,12 +250,14 @@ class EmergencyRepository:
             )
             assessment_number = int(last_number or 0) + 1
 
+        readiness = evaluate_inference_readiness(payload)
         assessment_data = payload.model_dump(
-            exclude={"vital_signs", "assessment_number"}
+            exclude={"vital_signs", "assessment_number", "ready_for_inference"}
         )
         assessment = TriageAssessment(
             visit_id=visit_id,
             assessment_number=assessment_number,
+            ready_for_inference=readiness.ready,
             **assessment_data,
         )
         self.db.add(assessment)
@@ -277,7 +279,12 @@ class EmergencyRepository:
             actor_id=assessment.recorded_by,
             visit_id=visit_id,
             before_state={"visit_status": before_status},
-            after_state={"visit_status": visit.status, "assessment_number": assessment_number},
+            after_state={
+                "visit_status": visit.status,
+                "assessment_number": assessment_number,
+                "ready_for_inference": readiness.ready,
+                "readiness_reasons": list(readiness.reasons),
+            },
         )
         self._commit()
         self.db.refresh(assessment)
@@ -307,6 +314,10 @@ class EmergencyRepository:
         assessment = self.db.get(TriageAssessment, assessment_id)
         if assessment is None:
             raise ResourceNotFoundError("Triage assessment not found")
+        if not assessment.ready_for_inference:
+            raise InvalidStateError(
+                "Triage assessment is not ready for AI inference"
+            )
         if self.db.get(ModelVersion, payload.model_version_id) is None:
             raise ResourceNotFoundError("Model version not found")
         prediction = AiPrediction(
@@ -316,7 +327,6 @@ class EmergencyRepository:
             **payload.model_dump(exclude={"completed_at"}),
         )
         self.db.add(prediction)
-        assessment.ready_for_inference = True
         self._flush()
         self._audit(
             "AI_PREDICTION_SAVED",
