@@ -45,6 +45,7 @@ from app.schemas.emergency import (
     QueueEntryUpdate,
     TriageAssessmentCreate,
 )
+from app.validators.inference_readiness import evaluate_inference_readiness
 
 
 class RepositoryError(Exception):
