@@ -16,7 +16,7 @@ import { getPostLoginPath } from "@/lib/auth";
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string, nextPath?: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (identifier: string, password: string, nextPath?: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
 };
 
@@ -52,12 +52,17 @@ export function AuthProvider({
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string, nextPath?: string) => {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+    async (identifier: string, password: string, nextPath?: string) => {
+      let res: Response;
+      try {
+        res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier, password }),
+        });
+      } catch {
+        return { ok: false, error: "Không thể kết nối máy chủ đăng nhập" };
+      }
       const data = (await res.json()) as {
         user?: AuthUser;
         error?: string;
