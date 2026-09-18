@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
 import { IBM_Plex_Sans, Sora } from "next/font/google";
 import { AuthProvider } from "@/components/auth-provider";
+import { AppShell } from "@/components/layouts/app-shell";
 import { BedProvider } from "@/lib/bed-store";
 import "./globals.css";
 
@@ -34,7 +36,7 @@ export const viewport: Viewport = {
   themeColor: "#eef5f5",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="vi"
@@ -42,7 +44,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body className="min-h-full min-h-dvh flex flex-col overflow-x-hidden font-sans">
         <AuthProvider>
-          <BedProvider>{children}</BedProvider>
+          <BedProvider>
+            <AppShell>{children}</AppShell>
+          </BedProvider>
         </AuthProvider>
       </body>
     </html>

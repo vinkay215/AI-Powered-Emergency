@@ -1,0 +1,616 @@
+"""Transactional data access for the existing ED schema."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.security import hash_password, verify_password
+from app.models import (
+    Account,
+    AiPrediction,
+    Alert,
+    AuditEvent,
+    BedAssignment,
+    ClinicalReview,
+    EdVisit,
+    EmergencyBed,
+    EmergencyContact,
+    ModelVersion,
+    Notification,
+    Patient,
+    QueueEntry,
+    QueuePolicy,
+    Role,
+    TriageAssessment,
+    User,
+    VitalSign,
+)
+from app.schemas.emergency import (
+    AccountCreate,
+    AiPredictionCreate,
+    AlertCreate,
+    BedAssignmentCreate,
+    BedAssignmentTransition,
+    ClinicalReviewCreate,
+    EdVisitCreate,
+    EmergencyContactCreate,
+    ModelVersionCreate,
+    NotificationCreate,
+    PatientCreate,
+    QueueEntryCreate,
+    QueueEntryUpdate,
+    TriageAssessmentCreate,
+)
+from app.validators.inference_readiness import evaluate_inference_readiness
+
+
+class RepositoryError(Exception):
+    """Base class for domain-safe repository failures."""
+
+
+class ResourceNotFoundError(RepositoryError):
+    pass
+
+
+class ConflictError(RepositoryError):
+    pass
+
+
+class InvalidStateError(RepositoryError):
+    pass
+
+
+class EmergencyRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def _commit(self) -> None:
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError("The operation conflicts with existing data") from exc
+
+    def _flush(self) -> None:
+        try:
+            self.db.flush()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError("The operation conflicts with existing data") from exc
+
+    def _audit(
+        self,
+        action: str,
+        entity_type: str,
+        entity_id: UUID | int | str | None,
+        *,
+        actor_id: UUID | None = None,
+        visit_id: UUID | None = None,
+        before_state: dict | None = None,
+        after_state: dict | None = None,
+    ) -> None:
+        self.db.add(
+            AuditEvent(
+                actor_id=actor_id,
+                action=action,
+                entity_type=entity_type,
+                entity_id=str(entity_id) if entity_id is not None else None,
+                visit_id=visit_id,
+                before_state=before_state,
+                after_state=after_state,
+            )
+        )
+
+    def create_account(self, payload: AccountCreate) -> Account:
+        role = self.db.scalar(select(Role).where(Role.code == payload.role_code))
+        if role is None:
+            raise ResourceNotFoundError(f"Role '{payload.role_code}' does not exist")
+
+        user = User(
+            role_id=role.role_id,
+            display_name=payload.display_name,
+            status="active",
+        )
+        self.db.add(user)
+        self._flush()
+        account = Account(
+            user_id=user.user_id,
+            username=payload.username,
+            password_hash=hash_password(payload.password.get_secret_value()),
+            status="active",
+        )
+        self.db.add(account)
+        self._flush()
+        self._audit("ACCOUNT_CREATED", "accounts", account.account_id, actor_id=user.user_id)
+        self._commit()
+        self.db.refresh(account)
+        return account
+
+    def authenticate(self, identifier: str, password: str) -> dict | None:
+        normalized_identifier = identifier.strip().casefold()
+        row = self.db.execute(
+            select(Account, User, Role)
+            .join(User, User.user_id == Account.user_id)
+            .join(Role, Role.role_id == User.role_id)
+            .where(func.lower(Account.username) == normalized_identifier)
+        ).one_or_none()
+        if row is None:
+            return None
+        account, user, role = row
+        if account.status != "active" or user.status != "active":
+            return None
+        if not verify_password(password, account.password_hash):
+            return None
+
+        account.last_login_at = datetime.now(timezone.utc)
+        self._audit("ACCOUNT_LOGIN", "accounts", account.account_id, actor_id=user.user_id)
+        self._commit()
+        return {
+            "user_id": user.user_id,
+            "username": account.username,
+            "display_name": user.display_name,
+            "role": role.code,
+        }
+
+    def get_authenticated_user(self, user_id: UUID) -> dict | None:
+        row = self.db.execute(
+            select(Account, User, Role)
+            .join(User, User.user_id == Account.user_id)
+            .join(Role, Role.role_id == User.role_id)
+            .where(User.user_id == user_id)
+        ).one_or_none()
+        if row is None:
+            return None
+
+        account, user, role = row
+        if account.status != "active" or user.status != "active":
+            return None
+        return {
+            "user_id": user.user_id,
+            "username": account.username,
+            "display_name": user.display_name,
+            "role": role.code,
+        }
+
+    def create_patient(self, payload: PatientCreate) -> Patient:
+        data = payload.model_dump(exclude={"emergency_contacts"})
+        patient = Patient(**data)
+        self.db.add(patient)
+        self._flush()
+        for contact_payload in payload.emergency_contacts:
+            self.db.add(
+                EmergencyContact(
+                    patient_id=patient.patient_id,
+                    **contact_payload.model_dump(),
+                )
+            )
+        self._audit(
+            "PATIENT_CREATED",
+            "patients",
+            patient.patient_id,
+            after_state={"patient_code": patient.patient_code},
+        )
+        self._commit()
+        self.db.refresh(patient)
+        return patient
+
+    def list_patients(self, *, limit: int, offset: int) -> list[Patient]:
+        return list(
+            self.db.scalars(
+                select(Patient)
+                .order_by(Patient.created_at.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+        )
+
+    def get_patient(self, patient_id: UUID) -> Patient:
+        patient = self.db.get(Patient, patient_id)
+        if patient is None:
+            raise ResourceNotFoundError("Patient not found")
+        return patient
+
+    def list_patient_contacts(self, patient_id: UUID) -> list[EmergencyContact]:
+        self.get_patient(patient_id)
+        return list(
+            self.db.scalars(
+                select(EmergencyContact)
+                .where(EmergencyContact.patient_id == patient_id)
+                .order_by(EmergencyContact.is_primary.desc(), EmergencyContact.created_at)
+            )
+        )
+
+    def add_patient_contact(
+        self, patient_id: UUID, payload: EmergencyContactCreate
+    ) -> EmergencyContact:
+        self.get_patient(patient_id)
+        contact = EmergencyContact(patient_id=patient_id, **payload.model_dump())
+        self.db.add(contact)
+        self._flush()
+        self._audit("EMERGENCY_CONTACT_CREATED", "emergency_contacts", contact.emergency_contact_id)
+        self._commit()
+        self.db.refresh(contact)
+        return contact
+
+    def create_visit(self, payload: EdVisitCreate) -> EdVisit:
+        self.get_patient(payload.patient_id)
+        visit = EdVisit(**payload.model_dump())
+        self.db.add(visit)
+        self._flush()
+        self._audit(
+            "ED_VISIT_CREATED",
+            "ed_visits",
+            visit.visit_id,
+            actor_id=visit.created_by,
+            visit_id=visit.visit_id,
+            after_state={"visit_code": visit.visit_code, "status": visit.status},
+        )
+        self._commit()
+        self.db.refresh(visit)
+        return visit
+
+    def get_visit(self, visit_id: UUID) -> EdVisit:
+        visit = self.db.get(EdVisit, visit_id)
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+        return visit
+
+    def create_assessment(
+        self, visit_id: UUID, payload: TriageAssessmentCreate
+    ) -> TriageAssessment:
+        visit = self.get_visit(visit_id)
+        assessment_number = payload.assessment_number
+        if assessment_number is None:
+            last_number = self.db.scalar(
+                select(func.coalesce(func.max(TriageAssessment.assessment_number), 0)).where(
+                    TriageAssessment.visit_id == visit_id
+                )
+            )
+            assessment_number = int(last_number or 0) + 1
+
+        readiness = evaluate_inference_readiness(payload)
+        assessment_data = payload.model_dump(
+            exclude={"vital_signs", "assessment_number", "ready_for_inference"}
+        )
+        assessment = TriageAssessment(
+            visit_id=visit_id,
+            assessment_number=assessment_number,
+            ready_for_inference=readiness.ready,
+            **assessment_data,
+        )
+        self.db.add(assessment)
+        self._flush()
+        for vital_payload in payload.vital_signs:
+            self.db.add(
+                VitalSign(
+                    assessment_id=assessment.assessment_id,
+                    **vital_payload.model_dump(),
+                )
+            )
+        before_status = visit.status
+        visit.status = "triage_in_progress"
+        visit.updated_at = datetime.now(timezone.utc)
+        self._audit(
+            "TRIAGE_ASSESSMENT_CREATED",
+            "triage_assessments",
+            assessment.assessment_id,
+            actor_id=assessment.recorded_by,
+            visit_id=visit_id,
+            before_state={"visit_status": before_status},
+            after_state={
+                "visit_status": visit.status,
+                "assessment_number": assessment_number,
+                "ready_for_inference": readiness.ready,
+                "readiness_reasons": list(readiness.reasons),
+            },
+        )
+        self._commit()
+        self.db.refresh(assessment)
+        return assessment
+
+    def list_assessment_vitals(self, assessment_id: UUID) -> list[VitalSign]:
+        return list(
+            self.db.scalars(
+                select(VitalSign)
+                .where(VitalSign.assessment_id == assessment_id)
+                .order_by(VitalSign.measured_at)
+            )
+        )
+
+    def create_model_version(self, payload: ModelVersionCreate) -> ModelVersion:
+        model_version = ModelVersion(**payload.model_dump())
+        self.db.add(model_version)
+        self._flush()
+        self._audit("MODEL_VERSION_CREATED", "model_versions", model_version.model_version_id)
+        self._commit()
+        self.db.refresh(model_version)
+        return model_version
+
+    def create_prediction(
+        self, assessment_id: UUID, payload: AiPredictionCreate
+    ) -> AiPrediction:
+        assessment = self.db.get(TriageAssessment, assessment_id)
+        if assessment is None:
+            raise ResourceNotFoundError("Triage assessment not found")
+        if not assessment.ready_for_inference:
+            raise InvalidStateError(
+                "Triage assessment is not ready for AI inference"
+            )
+        if self.db.get(ModelVersion, payload.model_version_id) is None:
+            raise ResourceNotFoundError("Model version not found")
+        prediction = AiPrediction(
+            assessment_id=assessment_id,
+            status="succeeded",
+            completed_at=payload.completed_at or datetime.now(timezone.utc),
+            **payload.model_dump(exclude={"completed_at"}),
+        )
+        self.db.add(prediction)
+        self._flush()
+        self._audit(
+            "AI_PREDICTION_SAVED",
+            "ai_predictions",
+            prediction.prediction_id,
+            visit_id=assessment.visit_id,
+            after_state={
+                "predicted_esi": prediction.predicted_esi,
+                "confidence": str(prediction.confidence),
+            },
+        )
+        self._commit()
+        self.db.refresh(prediction)
+        return prediction
+
+    def create_review(
+        self, prediction_id: UUID, payload: ClinicalReviewCreate
+    ) -> ClinicalReview:
+        prediction = self.db.get(AiPrediction, prediction_id)
+        if prediction is None:
+            raise ResourceNotFoundError("AI prediction not found")
+        if prediction.status != "succeeded" or prediction.predicted_esi is None:
+            raise InvalidStateError("Only succeeded predictions can be reviewed")
+        if payload.decision == "confirmed" and payload.final_esi != prediction.predicted_esi:
+            raise InvalidStateError("A confirmed review must keep the AI ESI value")
+        if payload.decision == "overridden" and payload.final_esi == prediction.predicted_esi:
+            raise InvalidStateError("An overridden review must change the AI ESI value")
+
+        review = ClinicalReview(prediction_id=prediction_id, **payload.model_dump())
+        self.db.add(review)
+        assessment = self.db.get(TriageAssessment, prediction.assessment_id)
+        if assessment is None:
+            raise ResourceNotFoundError("Triage assessment not found")
+        visit = self.get_visit(assessment.visit_id)
+        visit.status = "awaiting_review"
+        visit.updated_at = datetime.now(timezone.utc)
+        self._flush()
+        self._audit(
+            "CLINICAL_REVIEW_CREATED",
+            "clinical_reviews",
+            review.review_id,
+            actor_id=review.doctor_id,
+            visit_id=visit.visit_id,
+            after_state={"decision": review.decision, "final_esi": review.final_esi},
+        )
+        self._commit()
+        self.db.refresh(review)
+        return review
+
+    def create_queue_entry(
+        self, visit_id: UUID, payload: QueueEntryCreate
+    ) -> QueueEntry:
+        visit = self.get_visit(visit_id)
+        policy = (
+            self.db.get(QueuePolicy, payload.policy_id)
+            if payload.policy_id
+            else self.db.scalar(
+                select(QueuePolicy)
+                .where(QueuePolicy.active.is_(True))
+                .order_by(QueuePolicy.effective_from.desc())
+            )
+        )
+        if policy is None:
+            raise ResourceNotFoundError("No matching queue policy was found")
+        score = payload.priority_score
+        if score is None:
+            score = (
+                Decimal(6 - payload.effective_esi) * policy.esi_weight
+                + (Decimal(payload.waiting_seconds) / Decimal(60))
+                * policy.waiting_time_weight
+            )
+        entry = QueueEntry(
+            visit_id=visit_id,
+            policy_id=policy.policy_id,
+            effective_esi=payload.effective_esi,
+            priority_score=score,
+            waiting_seconds=payload.waiting_seconds,
+            reassessment_due_at=payload.reassessment_due_at,
+            status="waiting",
+        )
+        self.db.add(entry)
+        visit.status = "queued"
+        visit.updated_at = datetime.now(timezone.utc)
+        self._flush()
+        self._audit(
+            "QUEUE_ENTRY_CREATED",
+            "queue_entries",
+            entry.queue_entry_id,
+            visit_id=visit_id,
+            after_state={"effective_esi": entry.effective_esi, "priority_score": str(score)},
+        )
+        self._commit()
+        self.db.refresh(entry)
+        return entry
+
+    def list_queue(self, *, limit: int) -> list[QueueEntry]:
+        return list(
+            self.db.scalars(
+                select(QueueEntry)
+                .where(QueueEntry.status.in_(["waiting", "called", "exception"]))
+                .order_by(QueueEntry.priority_score.desc().nullslast(), QueueEntry.entered_at)
+                .limit(limit)
+            )
+        )
+
+    def update_queue_entry(
+        self, queue_entry_id: UUID, payload: QueueEntryUpdate
+    ) -> QueueEntry:
+        entry = self.db.get(QueueEntry, queue_entry_id)
+        if entry is None:
+            raise ResourceNotFoundError("Queue entry not found")
+        before = entry.status
+        entry.status = payload.status
+        if payload.waiting_seconds is not None:
+            entry.waiting_seconds = payload.waiting_seconds
+        if payload.status == "closed":
+            entry.closed_at = datetime.now(timezone.utc)
+        self._audit(
+            "QUEUE_ENTRY_UPDATED",
+            "queue_entries",
+            entry.queue_entry_id,
+            visit_id=entry.visit_id,
+            before_state={"status": before},
+            after_state={"status": entry.status},
+        )
+        self._commit()
+        self.db.refresh(entry)
+        return entry
+
+    def list_beds(self) -> list[EmergencyBed]:
+        return list(
+            self.db.scalars(
+                select(EmergencyBed)
+                .where(EmergencyBed.is_active.is_(True))
+                .order_by(EmergencyBed.bed_number)
+            )
+        )
+
+    def assign_bed(
+        self, bed_id: UUID, payload: BedAssignmentCreate
+    ) -> BedAssignment:
+        bed = self.db.scalar(
+            select(EmergencyBed)
+            .where(EmergencyBed.bed_id == bed_id)
+            .with_for_update()
+        )
+        if bed is None or not bed.is_active:
+            raise ResourceNotFoundError("Emergency bed not found")
+        self.get_visit(payload.visit_id)
+        if bed.status != "available":
+            raise InvalidStateError("Bed is not available")
+        existing = self.db.scalar(
+            select(BedAssignment).where(
+                BedAssignment.visit_id == payload.visit_id,
+                BedAssignment.status.in_(["reserved", "occupied"]),
+            )
+        )
+        if existing is not None:
+            raise ConflictError("Visit already has an active bed assignment")
+        now = datetime.now(timezone.utc)
+        assignment = BedAssignment(
+            bed_id=bed_id,
+            visit_id=payload.visit_id,
+            assigned_by=payload.assigned_by,
+            status=payload.status,
+            patient_entered_at=now if payload.status == "occupied" else None,
+        )
+        bed.status = payload.status
+        bed.updated_at = now
+        self.db.add(assignment)
+        self._flush()
+        self._audit(
+            "BED_ASSIGNED",
+            "bed_assignments",
+            assignment.assignment_id,
+            actor_id=payload.assigned_by,
+            visit_id=payload.visit_id,
+            after_state={"bed_id": str(bed_id), "status": payload.status},
+        )
+        self._commit()
+        self.db.refresh(assignment)
+        return assignment
+
+    def transition_bed_assignment(
+        self, assignment_id: UUID, payload: BedAssignmentTransition
+    ) -> BedAssignment:
+        assignment = self.db.scalar(
+            select(BedAssignment)
+            .where(BedAssignment.assignment_id == assignment_id)
+            .with_for_update()
+        )
+        if assignment is None:
+            raise ResourceNotFoundError("Bed assignment not found")
+        allowed = {
+            "reserved": {"occupied", "released", "cancelled"},
+            "occupied": {"released"},
+            "released": set(),
+            "cancelled": set(),
+        }
+        if payload.status not in allowed.get(assignment.status, set()):
+            raise InvalidStateError(
+                f"Cannot transition assignment from {assignment.status} to {payload.status}"
+            )
+        bed = self.db.scalar(
+            select(EmergencyBed)
+            .where(EmergencyBed.bed_id == assignment.bed_id)
+            .with_for_update()
+        )
+        if bed is None:
+            raise ResourceNotFoundError("Emergency bed not found")
+        now = datetime.now(timezone.utc)
+        before = assignment.status
+        assignment.status = payload.status
+        if payload.status == "occupied":
+            assignment.patient_entered_at = now
+            bed.status = "occupied"
+        else:
+            assignment.patient_left_at = now
+            assignment.released_by = payload.actor_id
+            assignment.release_note = payload.release_note
+            bed.status = "available"
+        bed.updated_at = now
+        self._audit(
+            "BED_ASSIGNMENT_UPDATED",
+            "bed_assignments",
+            assignment.assignment_id,
+            actor_id=payload.actor_id,
+            visit_id=assignment.visit_id,
+            before_state={"status": before},
+            after_state={"status": assignment.status},
+        )
+        self._commit()
+        self.db.refresh(assignment)
+        return assignment
+
+    def create_alert(self, payload: AlertCreate) -> Alert:
+        self.get_visit(payload.visit_id)
+        alert = Alert(**payload.model_dump())
+        self.db.add(alert)
+        self._flush()
+        self._audit(
+            "ALERT_CREATED",
+            "alerts",
+            alert.alert_id,
+            visit_id=alert.visit_id,
+            after_state={"severity": alert.severity, "alert_type": alert.alert_type},
+        )
+        self._commit()
+        self.db.refresh(alert)
+        return alert
+
+    def create_notification(self, payload: NotificationCreate) -> Notification:
+        notification = Notification(**payload.model_dump())
+        self.db.add(notification)
+        self._flush()
+        self._audit(
+            "NOTIFICATION_CREATED",
+            "notifications",
+            notification.notification_id,
+            actor_id=notification.user_id,
+            visit_id=notification.visit_id,
+        )
+        self._commit()
+        self.db.refresh(notification)
+        return notification

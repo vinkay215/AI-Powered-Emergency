@@ -47,3 +47,30 @@ export const ED_VISIT_STATUS_LABELS: Record<EdVisitStatus, string> = {
 export function isActiveEdVisit(status: EdVisitStatus): boolean {
   return status !== "completed";
 }
+
+export interface Patient {
+  id: string;
+  name: string;
+  age: number;
+  gender: string;
+  chief_complaint?: string;
+}
+
+export interface Bed {
+  id: string;
+  code: string;
+  zone: EdBedZone;
+  status: "EMPTY" | "OCCUPIED" | "CLEANING";
+  patient_id?: string | null;
+}
+
+export interface QueueItem {
+  id: string; // ed_stay_id
+  patient: Patient;
+  esi_score: EsiLevel;
+  esi_confidence: number;
+  priority_score: number;
+  waiting_time_minutes: number;
+  status: EdVisitStatus;
+  arrival_time: string;
+}
