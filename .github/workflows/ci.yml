@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, stagging, staging, vanhieu]
+    branches: [main, Developer, Stagging]
   pull_request:
-    branches: [main, develop, stagging, staging]
+    branches: [main, Developer, Stagging]
 
 jobs:
   backend:
@@ -42,5 +42,5 @@ jobs:
             npm ci || npm install
             npm run lint --if-present
           else
-            echo "frontend/package.json not found — skip (run create-next-app first)"
+            echo "frontend/package.json not found — skip"
           fi

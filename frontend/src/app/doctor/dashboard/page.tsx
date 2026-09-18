@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
@@ -15,7 +15,6 @@ import { AlertCircle } from "lucide-react";
 export default function DoctorDashboard() {
   const { activePatients, currentEsi } = useBeds();
   const { isConnected, socket } = useWebSocket();
-  const [mounted, setMounted] = useState(false);
 
   // Sorting based on ESI level and wait minutes (Priority)
   const queue = activePatients
@@ -24,10 +23,6 @@ export default function DoctorDashboard() {
       (a, b) =>
         currentEsi(a) - currentEsi(b) || b.waitMinutes - a.waitMinutes
     );
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (socket) {
@@ -50,8 +45,6 @@ export default function DoctorDashboard() {
       if (socket) socket.off('alert:new');
     };
   }, [socket]);
-
-  if (!mounted) return null;
 
   return (
     <AppShell
