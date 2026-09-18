@@ -130,12 +130,13 @@ class EmergencyRepository:
         self.db.refresh(account)
         return account
 
-    def authenticate(self, username: str, password: str) -> dict | None:
+    def authenticate(self, identifier: str, password: str) -> dict | None:
+        normalized_identifier = identifier.strip().casefold()
         row = self.db.execute(
             select(Account, User, Role)
             .join(User, User.user_id == Account.user_id)
             .join(Role, Role.role_id == User.role_id)
-            .where(Account.username == username)
+            .where(func.lower(Account.username) == normalized_identifier)
         ).one_or_none()
         if row is None:
             return None
@@ -148,6 +149,26 @@ class EmergencyRepository:
         account.last_login_at = datetime.now(timezone.utc)
         self._audit("ACCOUNT_LOGIN", "accounts", account.account_id, actor_id=user.user_id)
         self._commit()
+        return {
+            "user_id": user.user_id,
+            "username": account.username,
+            "display_name": user.display_name,
+            "role": role.code,
+        }
+
+    def get_authenticated_user(self, user_id: UUID) -> dict | None:
+        row = self.db.execute(
+            select(Account, User, Role)
+            .join(User, User.user_id == Account.user_id)
+            .join(Role, Role.role_id == User.role_id)
+            .where(User.user_id == user_id)
+        ).one_or_none()
+        if row is None:
+            return None
+
+        account, user, role = row
+        if account.status != "active" or user.status != "active":
+            return None
         return {
             "user_id": user.user_id,
             "username": account.username,

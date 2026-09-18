@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = Field(default=False, validation_alias="APP_DEBUG")
     secret_key: SecretStr = SecretStr("")
+    access_token_expire_minutes: int = Field(default=60, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES")
+    jwt_algorithm: Literal["HS256"] = Field(default="HS256", validation_alias="JWT_ALGORITHM")
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432

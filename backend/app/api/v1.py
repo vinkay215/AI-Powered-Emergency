@@ -4,7 +4,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.dependencies import get_repository, require_provisioning_key
+from app.api.dependencies import get_current_user, get_repository, require_provisioning_key
+from app.core.security import SecurityConfigurationError, create_access_token
 from app.repositories import EmergencyRepository
 from app.schemas.emergency import (
     AccountCreate,
@@ -25,6 +26,7 @@ from app.schemas.emergency import (
     EmergencyContactCreate,
     EmergencyContactRead,
     LoginRequest,
+    LoginResponse,
     ModelVersionCreate,
     ModelVersionRead,
     NotificationCreate,
@@ -41,6 +43,7 @@ from app.schemas.emergency import (
 
 
 router = APIRouter(prefix="/api/v1")
+protected_router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.post(
@@ -56,23 +59,50 @@ def create_account(
     return repository.create_account(payload)
 
 
-@router.post("/auth/login", response_model=AuthenticatedUser)
+@router.post("/auth/login", response_model=LoginResponse)
 def login(
     payload: LoginRequest,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    user = repository.authenticate(
-        payload.username, payload.password.get_secret_value()
+    user_data = repository.authenticate(
+        payload.identifier, payload.password.get_secret_value()
     )
-    if user is None:
+    if user_data is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
+            detail="Tên đăng nhập/email hoặc mật khẩu không đúng",
+            headers={"WWW-Authenticate": "Bearer"},
         )
-    return user
+
+    user = AuthenticatedUser.model_validate(user_data)
+    try:
+        access_token, expires_in = create_access_token(
+            user_id=user.user_id,
+            username=user.username,
+            role=user.role,
+            display_name=user.display_name,
+        )
+    except SecurityConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="JWT authentication is not configured",
+        ) from exc
+
+    return LoginResponse(
+        access_token=access_token,
+        expires_in=expires_in,
+        user=user,
+    )
 
 
-@router.post("/patients", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
+@protected_router.get("/auth/me", response_model=AuthenticatedUser)
+def get_authenticated_profile(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    return current_user
+
+
+@protected_router.post("/patients", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
 def create_patient(
     payload: PatientCreate,
     repository: EmergencyRepository = Depends(get_repository),
@@ -80,7 +110,7 @@ def create_patient(
     return repository.create_patient(payload)
 
 
-@router.get("/patients", response_model=list[PatientRead])
+@protected_router.get("/patients", response_model=list[PatientRead])
 def list_patients(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -89,7 +119,7 @@ def list_patients(
     return repository.list_patients(limit=limit, offset=offset)
 
 
-@router.get("/patients/{patient_id}", response_model=PatientRead)
+@protected_router.get("/patients/{patient_id}", response_model=PatientRead)
 def get_patient(
     patient_id: UUID,
     repository: EmergencyRepository = Depends(get_repository),
@@ -97,7 +127,7 @@ def get_patient(
     return repository.get_patient(patient_id)
 
 
-@router.get(
+@protected_router.get(
     "/patients/{patient_id}/emergency-contacts",
     response_model=list[EmergencyContactRead],
 )
@@ -108,7 +138,7 @@ def list_patient_contacts(
     return repository.list_patient_contacts(patient_id)
 
 
-@router.post(
+@protected_router.post(
     "/patients/{patient_id}/emergency-contacts",
     response_model=EmergencyContactRead,
     status_code=status.HTTP_201_CREATED,
@@ -121,7 +151,7 @@ def add_patient_contact(
     return repository.add_patient_contact(patient_id, payload)
 
 
-@router.post("/visits", response_model=EdVisitRead, status_code=status.HTTP_201_CREATED)
+@protected_router.post("/visits", response_model=EdVisitRead, status_code=status.HTTP_201_CREATED)
 def create_visit(
     payload: EdVisitCreate,
     repository: EmergencyRepository = Depends(get_repository),
@@ -129,7 +159,7 @@ def create_visit(
     return repository.create_visit(payload)
 
 
-@router.get("/visits/{visit_id}", response_model=EdVisitRead)
+@protected_router.get("/visits/{visit_id}", response_model=EdVisitRead)
 def get_visit(
     visit_id: UUID,
     repository: EmergencyRepository = Depends(get_repository),
@@ -137,7 +167,7 @@ def get_visit(
     return repository.get_visit(visit_id)
 
 
-@router.post(
+@protected_router.post(
     "/visits/{visit_id}/triage-assessments",
     response_model=TriageAssessmentRead,
     status_code=status.HTTP_201_CREATED,
@@ -150,7 +180,7 @@ def create_triage_assessment(
     return repository.create_assessment(visit_id, payload)
 
 
-@router.get(
+@protected_router.get(
     "/triage-assessments/{assessment_id}/vital-signs",
     response_model=list[VitalSignRead],
 )
@@ -161,7 +191,7 @@ def list_assessment_vitals(
     return repository.list_assessment_vitals(assessment_id)
 
 
-@router.post(
+@protected_router.post(
     "/model-versions",
     response_model=ModelVersionRead,
     status_code=status.HTTP_201_CREATED,
@@ -173,7 +203,7 @@ def create_model_version(
     return repository.create_model_version(payload)
 
 
-@router.post(
+@protected_router.post(
     "/triage-assessments/{assessment_id}/ai-predictions",
     response_model=AiPredictionRead,
     status_code=status.HTTP_201_CREATED,
@@ -186,7 +216,7 @@ def create_ai_prediction(
     return repository.create_prediction(assessment_id, payload)
 
 
-@router.post(
+@protected_router.post(
     "/ai-predictions/{prediction_id}/clinical-review",
     response_model=ClinicalReviewRead,
     status_code=status.HTTP_201_CREATED,
@@ -199,7 +229,7 @@ def create_clinical_review(
     return repository.create_review(prediction_id, payload)
 
 
-@router.post(
+@protected_router.post(
     "/visits/{visit_id}/queue",
     response_model=QueueEntryRead,
     status_code=status.HTTP_201_CREATED,
@@ -212,7 +242,7 @@ def create_queue_entry(
     return repository.create_queue_entry(visit_id, payload)
 
 
-@router.get("/queue", response_model=list[QueueEntryRead])
+@protected_router.get("/queue", response_model=list[QueueEntryRead])
 def list_queue(
     limit: int = Query(default=100, ge=1, le=500),
     repository: EmergencyRepository = Depends(get_repository),
@@ -220,7 +250,7 @@ def list_queue(
     return repository.list_queue(limit=limit)
 
 
-@router.patch("/queue/{queue_entry_id}", response_model=QueueEntryRead)
+@protected_router.patch("/queue/{queue_entry_id}", response_model=QueueEntryRead)
 def update_queue_entry(
     queue_entry_id: UUID,
     payload: QueueEntryUpdate,
@@ -229,12 +259,12 @@ def update_queue_entry(
     return repository.update_queue_entry(queue_entry_id, payload)
 
 
-@router.get("/beds", response_model=list[EmergencyBedRead])
+@protected_router.get("/beds", response_model=list[EmergencyBedRead])
 def list_beds(repository: EmergencyRepository = Depends(get_repository)):
     return repository.list_beds()
 
 
-@router.post(
+@protected_router.post(
     "/beds/{bed_id}/assignments",
     response_model=BedAssignmentRead,
     status_code=status.HTTP_201_CREATED,
@@ -247,7 +277,7 @@ def assign_bed(
     return repository.assign_bed(bed_id, payload)
 
 
-@router.patch(
+@protected_router.patch(
     "/bed-assignments/{assignment_id}", response_model=BedAssignmentRead
 )
 def transition_bed_assignment(
@@ -258,7 +288,7 @@ def transition_bed_assignment(
     return repository.transition_bed_assignment(assignment_id, payload)
 
 
-@router.post("/alerts", response_model=AlertRead, status_code=status.HTTP_201_CREATED)
+@protected_router.post("/alerts", response_model=AlertRead, status_code=status.HTTP_201_CREATED)
 def create_alert(
     payload: AlertCreate,
     repository: EmergencyRepository = Depends(get_repository),
@@ -266,7 +296,7 @@ def create_alert(
     return repository.create_alert(payload)
 
 
-@router.post(
+@protected_router.post(
     "/notifications",
     response_model=NotificationRead,
     status_code=status.HTTP_201_CREATED,
@@ -276,3 +306,6 @@ def create_notification(
     repository: EmergencyRepository = Depends(get_repository),
 ):
     return repository.create_notification(payload)
+
+
+router.include_router(protected_router)
