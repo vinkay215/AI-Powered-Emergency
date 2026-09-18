@@ -312,7 +312,27 @@ class EmergencyRepository:
         self.db.refresh(assessment)
         return assessment
 
+    def get_assessment(self, assessment_id: UUID) -> TriageAssessment:
+        assessment = self.db.get(TriageAssessment, assessment_id)
+        if assessment is None:
+            raise ResourceNotFoundError("Triage assessment not found")
+        return assessment
+
+    def list_visit_assessments(self, visit_id: UUID) -> list[TriageAssessment]:
+        self.get_visit(visit_id)
+        return list(
+            self.db.scalars(
+                select(TriageAssessment)
+                .where(TriageAssessment.visit_id == visit_id)
+                .order_by(
+                    TriageAssessment.assessment_number,
+                    TriageAssessment.assessed_at,
+                )
+            )
+        )
+
     def list_assessment_vitals(self, assessment_id: UUID) -> list[VitalSign]:
+        self.get_assessment(assessment_id)
         return list(
             self.db.scalars(
                 select(VitalSign)
