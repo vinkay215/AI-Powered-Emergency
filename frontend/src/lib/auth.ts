@@ -85,3 +85,41 @@ export function getPostLoginPath(
   const pathname = requestedPath.split(/[?#]/, 1)[0];
   return canAccessRoute(role, pathname) ? requestedPath : ROLE_HOME[role];
 }
+
+const BACKEND_ROLE_MAP: Record<string, UserRole> = {
+  administrator: "admin",
+  nurse: "nurse",
+  doctor: "doctor",
+  ed_manager: "manager",
+};
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded =
+      normalized.length % 4 === 0
+        ? normalized
+        : normalized + "=".repeat(4 - (normalized.length % 4));
+    return JSON.parse(atob(padded)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dùng claim JWT chỉ để điều hướng UI. Backend vẫn là nơi xác minh chữ ký JWT
+ * và là nguồn quyết định quyền truy cập thực tế.
+ */
+export function getRoutingRoleFromToken(token: string | undefined): UserRole | null {
+  if (!token) return null;
+  const claims = decodeJwtPayload(token);
+  if (!claims) return null;
+
+  const exp = typeof claims.exp === "number" ? claims.exp : null;
+  if (exp !== null && exp * 1000 <= Date.now()) return null;
+
+  const role = typeof claims.role === "string" ? claims.role : "";
+  return BACKEND_ROLE_MAP[role] ?? null;
+}
