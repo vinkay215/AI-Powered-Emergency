@@ -1,55 +1,47 @@
 # AI-Powered Emergency Triage System
 
-Hệ thống phân loại bệnh nhân cấp cứu bằng AI theo ESI 1–5 và điều phối luồng
-bệnh nhân trong Khoa Cấp cứu.
+Hệ thống phân loại bệnh nhân cấp cứu và điều phối luồng bệnh nhân bằng AI (ESI 1–5).
 
-## Công nghệ
+## Cấu trúc monorepo
 
-- Frontend: Next.js 16, React, TypeScript, Tailwind CSS.
-- Backend: FastAPI, SQLAlchemy 2.0, psycopg 3, Pydantic.
-- Database: PostgreSQL 16, database `ai_emergency`, schema
-  `ai_emergency_research` với 18 bảng 3NF hiện hữu.
-- Password: Argon2; không lưu plaintext.
+```text
+AI-Powered-Emergency/
+├── frontend/          # Next.js + TypeScript + Tailwind + shadcn/ui
+├── backend/           # FastAPI + SQLAlchemy + PostgreSQL
+├── ai/                # Dataset, training, evaluation, model artifacts
+├── database/          # Migrations, seed data, DB scripts
+├── docs/              # Proposal, architecture, sprints, API, UI, testing
+├── tests/             # Integration & E2E tests
+├── scripts/           # setup / dev / build helpers
+├── docker/            # Docker extras
+└── .github/workflows/ # CI/CD
+```
 
-## Cấu hình
+## Quick start (local)
+
+1. Copy biến môi trường:
 
 ```bash
 cp .env.example .env
 ```
 
-Điền `POSTGRES_PASSWORD` từ environment của PostgreSQL Docker và đặt
-`SECRET_KEY` mạnh. Không commit `.env`.
-
-```env
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
-POSTGRES_DB=ai_emergency
-POSTGRES_USER=ai_admin
-POSTGRES_PASSWORD=<required>
-POSTGRES_SCHEMA=ai_emergency_research
-```
-
-## Chạy dự án
-
-Khởi động container database đã tồn tại. Không tạo database mới và không chạy
-các file schema/migration prototype cũ:
+2. Khởi động PostgreSQL (Docker):
 
 ```bash
-docker start ai-emergency-postgres
+docker compose up -d db
 ```
 
-Backend:
+3. Backend:
 
 ```bash
 cd backend
 python -m venv .venv
-# Windows: .venv\Scripts\Activate.ps1
-# Linux/macOS: source .venv/bin/activate
-python -m pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
 ```
 
-Frontend:
+4. Frontend (sau khi khởi tạo Next.js):
 
 ```bash
 cd frontend
@@ -57,44 +49,35 @@ npm install
 npm run dev
 ```
 
-Kiểm tra API:
+## Tài liệu
 
-```bash
-curl http://localhost:8000/health
-curl http://localhost:8000/health/database
-```
+- Sprint 0: `docs/sprints/SPRINT_0.md`
+- Architecture: `docs/architecture/ARCHITECTURE.md`
+- Cấu trúc thư mục gốc: `architechtural.md`
 
-- Swagger UI: <http://localhost:8000/docs>
-- Frontend: <http://localhost:3000>
-- Chi tiết backend và endpoint: [`backend/README.md`](backend/README.md)
+## Vai trò người dùng
 
-## Docker Compose
+| Role    | Chức năng chính                                      |
+|---------|------------------------------------------------------|
+| Nurse   | Tiếp nhận bệnh nhân, nhập sinh hiệu, xem kết quả triage |
+| Doctor  | Xem queue, xác nhận/override ESI, xem XAI            |
+| Manager | Giám sát queue, giường, thống kê                     |
 
-`docker-compose.yml` chỉ chạy backend/frontend và kết nối tới PostgreSQL hiện
-hữu qua `host.docker.internal`. Trước khi chạy:
+## Lưu ý
 
-```bash
-docker compose up --build
-```
+- Kết quả AI chỉ hỗ trợ quyết định, không thay thế đánh giá lâm sàng.
+- Không commit file `.env` hoặc model chứa dữ liệu nhạy cảm.
 
-PostgreSQL phải publish `localhost:5432`; có thể đổi host phía container bằng
-`BACKEND_POSTGRES_HOST`.
 
-Kiểm tra cổng của đúng container trước khi chạy backend local:
+## Luồng hoạt động hệ thống (6 Giai đoạn)
 
-```bash
-docker port ai-emergency-postgres 5432
-```
+1. **Tiếp nhận (Điều dưỡng)**: Đăng nhập RBAC, tạo/tìm hồ sơ bệnh nhân, nhập hành chính + sinh hiệu (HR, BP, RR, SpO2, Temp, Pain) + triệu chứng, validate bắt buộc.
+2. **AI Đánh giá ESI & Xếp giường (Song song)**:
+   - AI Inference Service predict ESI 1-5 + độ tin cậy + SHAP explanation (<50ms). Fallback thủ công nếu AI timeout/lỗi (>100ms).
+   - Đồng thời xếp giường trống hoặc đưa vào danh sách chờ giường không phụ thuộc AI.
+3. **Hàng đợi ưu tiên (Tự động)**: Tính `priority_score` = ESI + Thời gian chờ. Kích hoạt cảnh báo chuông/nháy đỏ với ESI 1-2 (<1s). Broadcast WebSocket realtime.
+4. **Bác sĩ Xác nhận / Ghi đè**: Xem hàng đợi ưu tiên, xem SHAP explanation, xác nhận ESI hoặc Override (bắt buộc nhập lý do) → Ghi Audit Log đầy đủ.
+5. **Điều trị & Theo dõi**: Đo sinh hiệu định kỳ, re-triage nâng độ ưu tiên nếu bệnh nhân chuyển biến xấu.
+6. **Kết thúc ca bệnh**: Quyết định Xuất viện / Nhập viện / Chuyển viện / Tử vong → Giải phóng giường (Chờ khử khuẩn → Trống) → Rời hàng đợi cấp cứu.
 
-Nếu lệnh không trả về mapping như `0.0.0.0:5432`, backend chạy trên host sẽ không
-thể dùng `localhost:5432`; hãy publish cổng cho container hiện hữu hoặc chạy backend
-trong cùng Docker network. Không chạy migration để xử lý lỗi kết nối này.
-
-## Lưu ý dữ liệu
-
-- Không chạy `database/migrations/001_initial_ed_schema.sql`; đó là prototype
-  schema cũ và không khớp 18 bảng vận hành.
-- Không gọi `Base.metadata.create_all()`.
-- CSV MIMIC-IV-ED trong thư mục `ed` chỉ dùng huấn luyện AI, không import vào
-  database vận hành.
-- AI chỉ hỗ trợ quyết định, không thay thế đánh giá lâm sàng.
+> 📌 Xem chi tiết sơ đồ tương tác đa thành phần tại [SEQUENCE_DIAGRAM.md](file:///Users/mac/Desktop/github%20push/AI-Powered-Emergency/docs/architecture/SEQUENCE_DIAGRAM.md).
