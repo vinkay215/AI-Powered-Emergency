@@ -181,6 +181,28 @@ def create_triage_assessment(
 
 
 @protected_router.get(
+    "/visits/{visit_id}/triage-assessments",
+    response_model=list[TriageAssessmentRead],
+)
+def list_visit_triage_assessments(
+    visit_id: UUID,
+    repository: EmergencyRepository = Depends(get_repository),
+):
+    return repository.list_visit_assessments(visit_id)
+
+
+@protected_router.get(
+    "/triage-assessments/{assessment_id}",
+    response_model=TriageAssessmentRead,
+)
+def get_triage_assessment(
+    assessment_id: UUID,
+    repository: EmergencyRepository = Depends(get_repository),
+):
+    return repository.get_assessment(assessment_id)
+
+
+@protected_router.get(
     "/triage-assessments/{assessment_id}/vital-signs",
     response_model=list[VitalSignRead],
 )
