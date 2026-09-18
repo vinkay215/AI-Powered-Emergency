@@ -139,3 +139,34 @@ export function listQueue(): Promise<QueueEntry[]> {
 export function listBeds(): Promise<EmergencyBed[]> {
   return apiRequest("/api/v1/beds", { cache: "no-store" });
 }
+
+
+export type TriagePrediction = {
+  esiLevel: number;
+  confidence: number;
+};
+
+export type SubmitIntakeResponse = {
+  success: boolean;
+  message: string;
+  prediction?: TriagePrediction;
+};
+
+/**
+ * Tạm giữ luồng intake prototype từ nhánh Developer.
+ * Sẽ được thay bằng API triage thật khi endpoint intake hoàn tất.
+ */
+export async function submitPatientIntake(
+  data: unknown
+): Promise<SubmitIntakeResponse> {
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+
+  return {
+    success: true,
+    message: "Dữ liệu intake đã được gửi thành công",
+    prediction: {
+      esiLevel: Math.floor(Math.random() * 5) + 1,
+      confidence: 0.75 + Math.random() * 0.2,
+    },
+  };
+}

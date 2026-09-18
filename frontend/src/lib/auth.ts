@@ -45,9 +45,9 @@ export const STAFF_DIRECTORY: AuthUser[] = [
 
 export const ROLE_HOME: Record<UserRole, string> = {
   admin: "/admin",
-  nurse: "/nurse",
-  doctor: "/doctor",
-  manager: "/manager",
+  nurse: "/nurse/dashboard",
+  doctor: "/doctor/dashboard",
+  manager: "/manager/dashboard",
 };
 
 /** Central RBAC policy shared by middleware and the client-side app shell. */
