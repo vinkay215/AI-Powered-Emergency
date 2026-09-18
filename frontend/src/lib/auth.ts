@@ -9,35 +9,40 @@ export interface AuthUser {
 
 export const SESSION_COOKIE = "triage_session";
 
-/** Display-only directory for the current prototype; credentials live in PostgreSQL. */
-export const STAFF_DIRECTORY: AuthUser[] = [
+/** Demo accounts — thay bằng API FastAPI ở sprint sau */
+export const DEMO_USERS: Array<AuthUser & { password: string }> = [
   {
     id: "u-admin",
     email: "admin@hospital.local",
+    password: "admin123",
     name: "Admin Hệ thống",
     role: "admin",
   },
   {
     id: "u-nurse",
     email: "nurse@hospital.local",
+    password: "nurse123",
     name: "Điều dưỡng Lan",
     role: "nurse",
   },
   {
     id: "u-doctor",
     email: "doctor@hospital.local",
+    password: "doctor123",
     name: "BS. Minh",
     role: "doctor",
   },
   {
     id: "u-manager",
     email: "manager@hospital.local",
+    password: "manager123",
     name: "QL. Hương",
     role: "manager",
   },
   {
     id: "y-manager",
     email: "manager2@hospital.local",
+    password: "manager123",
     name: "QL. Đăng",
     role: "manager",
   }
@@ -50,40 +55,18 @@ export const ROLE_HOME: Record<UserRole, string> = {
   manager: "/manager",
 };
 
-/** Central RBAC policy shared by middleware and the client-side app shell. */
-export const ROLE_ACCESS: ReadonlyArray<{
-  prefix: string;
-  roles: readonly UserRole[];
-}> = [
-  { prefix: "/admin", roles: ["admin"] },
-  { prefix: "/nurse", roles: ["nurse", "admin"] },
-  { prefix: "/doctor", roles: ["doctor", "admin"] },
-  { prefix: "/manager", roles: ["manager", "admin"] },
-];
-
-export function getRequiredRoles(pathname: string): readonly UserRole[] | null {
-  const rule = ROLE_ACCESS.find(
-    ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+export function authenticate(
+  email: string,
+  password: string
+): AuthUser | null {
+  const found = DEMO_USERS.find(
+    (u) =>
+      u.email.toLowerCase() === email.trim().toLowerCase() &&
+      u.password === password
   );
-  return rule?.roles ?? null;
-}
-
-export function canAccessRoute(role: UserRole, pathname: string): boolean {
-  const roles = getRequiredRoles(pathname);
-  return roles !== null && roles.includes(role);
-}
-
-/** Only accept a protected, role-compatible in-app destination after login. */
-export function getPostLoginPath(
-  role: UserRole,
-  requestedPath?: string | null
-): string {
-  if (!requestedPath?.startsWith("/") || requestedPath.startsWith("//")) {
-    return ROLE_HOME[role];
-  }
-
-  const pathname = requestedPath.split(/[?#]/, 1)[0];
-  return canAccessRoute(role, pathname) ? requestedPath : ROLE_HOME[role];
+  if (!found) return null;
+  const { password: _, ...user } = found;
+  return user;
 }
 
 function toBase64Url(value: string): string {

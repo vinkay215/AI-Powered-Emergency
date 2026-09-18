@@ -1,55 +1,20 @@
-"""Application settings loaded from environment variables."""
-
-from functools import lru_cache
-from pathlib import Path
-from typing import Literal
-
-from pydantic import Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL
-
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=(REPOSITORY_ROOT / ".env", REPOSITORY_ROOT / "backend" / ".env"),
-        env_file_encoding="utf-8",
-        env_ignore_empty=True,
-        extra="ignore",
-    )
-
     app_name: str = "AI-Powered-Emergency"
     app_env: str = "development"
-    debug: bool = Field(default=False, validation_alias="APP_DEBUG")
-    secret_key: SecretStr = SecretStr("")
-
-    postgres_host: str = "localhost"
-    postgres_port: int = 5432
-    postgres_db: str = "ai_emergency"
-    postgres_user: str = "ai_admin"
-    postgres_password: SecretStr = SecretStr("")
-    postgres_schema: Literal["ai_emergency_research"] = "ai_emergency_research"
-
+    debug: bool = True
+    secret_key: str = "change-me-in-production"
+    database_url: str = (
+        "postgresql+psycopg2://emergency:emergency@localhost:5432/emergency_ai"
+    )
     ai_model_path: str = "ai/models/esi_model.joblib"
 
-    @property
-    def sqlalchemy_database_url(self) -> URL:
-        """Build a safely escaped URL without interpolating the password."""
-        return URL.create(
-            drivername="postgresql+psycopg",
-            username=self.postgres_user,
-            password=self.postgres_password.get_secret_value(),
-            host=self.postgres_host,
-            port=self.postgres_port,
-            database=self.postgres_db,
-        )
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        extra = "ignore"
 
 
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
-
-
-settings = get_settings()
+settings = Settings()
