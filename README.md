@@ -67,3 +67,17 @@ npm run dev
 
 - Kết quả AI chỉ hỗ trợ quyết định, không thay thế đánh giá lâm sàng.
 - Không commit file `.env` hoặc model chứa dữ liệu nhạy cảm.
+
+
+## Luồng hoạt động hệ thống (6 Giai đoạn)
+
+1. **Tiếp nhận (Điều dưỡng)**: Đăng nhập RBAC, tạo/tìm hồ sơ bệnh nhân, nhập hành chính + sinh hiệu (HR, BP, RR, SpO2, Temp, Pain) + triệu chứng, validate bắt buộc.
+2. **AI Đánh giá ESI & Xếp giường (Song song)**:
+   - AI Inference Service predict ESI 1-5 + độ tin cậy + SHAP explanation (<50ms). Fallback thủ công nếu AI timeout/lỗi (>100ms).
+   - Đồng thời xếp giường trống hoặc đưa vào danh sách chờ giường không phụ thuộc AI.
+3. **Hàng đợi ưu tiên (Tự động)**: Tính `priority_score` = ESI + Thời gian chờ. Kích hoạt cảnh báo chuông/nháy đỏ với ESI 1-2 (<1s). Broadcast WebSocket realtime.
+4. **Bác sĩ Xác nhận / Ghi đè**: Xem hàng đợi ưu tiên, xem SHAP explanation, xác nhận ESI hoặc Override (bắt buộc nhập lý do) → Ghi Audit Log đầy đủ.
+5. **Điều trị & Theo dõi**: Đo sinh hiệu định kỳ, re-triage nâng độ ưu tiên nếu bệnh nhân chuyển biến xấu.
+6. **Kết thúc ca bệnh**: Quyết định Xuất viện / Nhập viện / Chuyển viện / Tử vong → Giải phóng giường (Chờ khử khuẩn → Trống) → Rời hàng đợi cấp cứu.
+
+> 📌 Xem chi tiết sơ đồ tương tác đa thành phần tại [SEQUENCE_DIAGRAM.md](file:///Users/mac/Desktop/github%20push/AI-Powered-Emergency/docs/architecture/SEQUENCE_DIAGRAM.md).
