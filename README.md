@@ -53,7 +53,6 @@ npm run dev
 
 - Sprint 0: `docs/sprints/SPRINT_0.md`
 - Architecture: `docs/architecture/ARCHITECTURE.md`
-- Cấu trúc thư mục gốc: `architechtural.md`
 
 ## Vai trò người dùng
 
@@ -80,4 +79,4 @@ npm run dev
 5. **Điều trị & Theo dõi**: Đo sinh hiệu định kỳ, re-triage nâng độ ưu tiên nếu bệnh nhân chuyển biến xấu.
 6. **Kết thúc ca bệnh**: Quyết định Xuất viện / Nhập viện / Chuyển viện / Tử vong → Giải phóng giường (Chờ khử khuẩn → Trống) → Rời hàng đợi cấp cứu.
 
-> 📌 Xem chi tiết sơ đồ tương tác đa thành phần tại [SEQUENCE_DIAGRAM.md](file:///Users/mac/Desktop/github%20push/AI-Powered-Emergency/docs/architecture/SEQUENCE_DIAGRAM.md).
+> 📌 Xem chi tiết sơ đồ tương tác đa thành phần tại [SEQUENCE_DIAGRAM.md](docs/architecture/SEQUENCE_DIAGRAM.md).
