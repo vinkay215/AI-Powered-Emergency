@@ -45,7 +45,6 @@ from app.schemas.emergency import (
     QueueEntryUpdate,
     TriageAssessmentCreate,
 )
-from app.validators.inference_readiness import evaluate_inference_readiness
 
 
 class RepositoryError(Exception):
@@ -130,13 +129,12 @@ class EmergencyRepository:
         self.db.refresh(account)
         return account
 
-    def authenticate(self, identifier: str, password: str) -> dict | None:
-        normalized_identifier = identifier.strip().casefold()
+    def authenticate(self, username: str, password: str) -> dict | None:
         row = self.db.execute(
             select(Account, User, Role)
             .join(User, User.user_id == Account.user_id)
             .join(Role, Role.role_id == User.role_id)
-            .where(func.lower(Account.username) == normalized_identifier)
+            .where(Account.username == username)
         ).one_or_none()
         if row is None:
             return None
@@ -149,26 +147,6 @@ class EmergencyRepository:
         account.last_login_at = datetime.now(timezone.utc)
         self._audit("ACCOUNT_LOGIN", "accounts", account.account_id, actor_id=user.user_id)
         self._commit()
-        return {
-            "user_id": user.user_id,
-            "username": account.username,
-            "display_name": user.display_name,
-            "role": role.code,
-        }
-
-    def get_authenticated_user(self, user_id: UUID) -> dict | None:
-        row = self.db.execute(
-            select(Account, User, Role)
-            .join(User, User.user_id == Account.user_id)
-            .join(Role, Role.role_id == User.role_id)
-            .where(User.user_id == user_id)
-        ).one_or_none()
-        if row is None:
-            return None
-
-        account, user, role = row
-        if account.status != "active" or user.status != "active":
-            return None
         return {
             "user_id": user.user_id,
             "username": account.username,
@@ -272,14 +250,14 @@ class EmergencyRepository:
             )
             assessment_number = int(last_number or 0) + 1
 
-        readiness = evaluate_inference_readiness(payload)
         assessment_data = payload.model_dump(
             exclude={"vital_signs", "assessment_number", "ready_for_inference"}
         )
+        # Readiness is an integrity decision, not client-controlled state.
+        assessment_data["ready_for_inference"] = payload.is_ready_for_inference
         assessment = TriageAssessment(
             visit_id=visit_id,
             assessment_number=assessment_number,
-            ready_for_inference=readiness.ready,
             **assessment_data,
         )
         self.db.add(assessment)
@@ -301,38 +279,13 @@ class EmergencyRepository:
             actor_id=assessment.recorded_by,
             visit_id=visit_id,
             before_state={"visit_status": before_status},
-            after_state={
-                "visit_status": visit.status,
-                "assessment_number": assessment_number,
-                "ready_for_inference": readiness.ready,
-                "readiness_reasons": list(readiness.reasons),
-            },
+            after_state={"visit_status": visit.status, "assessment_number": assessment_number},
         )
         self._commit()
         self.db.refresh(assessment)
         return assessment
 
-    def get_assessment(self, assessment_id: UUID) -> TriageAssessment:
-        assessment = self.db.get(TriageAssessment, assessment_id)
-        if assessment is None:
-            raise ResourceNotFoundError("Triage assessment not found")
-        return assessment
-
-    def list_visit_assessments(self, visit_id: UUID) -> list[TriageAssessment]:
-        self.get_visit(visit_id)
-        return list(
-            self.db.scalars(
-                select(TriageAssessment)
-                .where(TriageAssessment.visit_id == visit_id)
-                .order_by(
-                    TriageAssessment.assessment_number,
-                    TriageAssessment.assessed_at,
-                )
-            )
-        )
-
     def list_assessment_vitals(self, assessment_id: UUID) -> list[VitalSign]:
-        self.get_assessment(assessment_id)
         return list(
             self.db.scalars(
                 select(VitalSign)
@@ -358,7 +311,7 @@ class EmergencyRepository:
             raise ResourceNotFoundError("Triage assessment not found")
         if not assessment.ready_for_inference:
             raise InvalidStateError(
-                "Triage assessment is not ready for AI inference"
+                "A complete, valid vital-sign snapshot is required before AI inference"
             )
         if self.db.get(ModelVersion, payload.model_version_id) is None:
             raise ResourceNotFoundError("Model version not found")
@@ -369,6 +322,7 @@ class EmergencyRepository:
             **payload.model_dump(exclude={"completed_at"}),
         )
         self.db.add(prediction)
+        assessment.ready_for_inference = True
         self._flush()
         self._audit(
             "AI_PREDICTION_SAVED",

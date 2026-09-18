@@ -50,6 +50,9 @@
 
 :root {
   /* Clinical emergency palette — cool teal, not purple */
+  --font-sans: "Segoe UI", Arial, sans-serif;
+  --font-display: "Segoe UI", Arial, sans-serif;
+  --font-geist-mono: "Cascadia Code", Consolas, monospace;
   --ink: #102a2e;
   --muted-ink: #5b7378;
   --teal: #0f6b6d;

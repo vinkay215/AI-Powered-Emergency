@@ -1,2 +1,21 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Use LF in the repository and containers, independent of host OS settings.
+* text=auto eol=lf
+
+# Native Windows launchers keep CRLF when they are introduced.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Do not convert or text-merge binary assets.
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.webp binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.joblib binary
+*.pkl binary
+*.pyc binary
