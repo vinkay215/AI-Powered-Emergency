@@ -17,7 +17,7 @@ function LoginForm() {
   const urlError = searchParams.get("error");
   const nextPath = searchParams.get("next") || undefined;
 
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -33,7 +33,7 @@ function LoginForm() {
     e.preventDefault();
     setError(null);
     setPending(true);
-    const result = await login(email, password, nextPath);
+    const result = await login(identifier, password, nextPath);
     if (!result.ok) {
       setError(result.error ?? "Đăng nhập thất bại");
     }
@@ -56,19 +56,19 @@ function LoginForm() {
 
       <form onSubmit={onSubmit} className="mt-5 space-y-4 sm:mt-6">
         <div className={styles.inputGroup}>
-          <Label htmlFor="email">Tên đăng nhập</Label>
+          <Label htmlFor="identifier">Tên đăng nhập hoặc email</Label>
           <Input
-            id="email"
+            id="identifier"
             type="text"
             autoComplete="username"
             enterKeyHint="next"
             className={styles.input}
-            value={email}
+            value={identifier}
             onChange={(e) => {
-              setEmail(e.target.value);
+              setIdentifier(e.target.value);
               setError(null);
             }}
-            placeholder="Nhập tên tài khoản"
+            placeholder="Nhập tên tài khoản hoặc email"
             required
             disabled={pending}
           />

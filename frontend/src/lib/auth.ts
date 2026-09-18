@@ -7,7 +7,7 @@ export interface AuthUser {
   role: UserRole;
 }
 
-export const SESSION_COOKIE = "triage_session";
+export const ACCESS_TOKEN_COOKIE = "triage_access_token";
 
 /** Display-only directory for the current prototype; credentials live in PostgreSQL. */
 export const STAFF_DIRECTORY: AuthUser[] = [
@@ -45,9 +45,9 @@ export const STAFF_DIRECTORY: AuthUser[] = [
 
 export const ROLE_HOME: Record<UserRole, string> = {
   admin: "/admin",
-  nurse: "/nurse",
-  doctor: "/doctor",
-  manager: "/manager",
+  nurse: "/nurse/dashboard",
+  doctor: "/doctor/dashboard",
+  manager: "/manager/dashboard",
 };
 
 /** Central RBAC policy shared by middleware and the client-side app shell. */
@@ -86,39 +86,40 @@ export function getPostLoginPath(
   return canAccessRoute(role, pathname) ? requestedPath : ROLE_HOME[role];
 }
 
-function toBase64Url(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-}
+const BACKEND_ROLE_MAP: Record<string, UserRole> = {
+  administrator: "admin",
+  nurse: "nurse",
+  doctor: "doctor",
+  ed_manager: "manager",
+};
 
-function fromBase64Url(value: string): string {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/");
-  const pad =
-    padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
-  const binary = atob(padded + pad);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-
-export function encodeSession(user: AuthUser): string {
-  return toBase64Url(JSON.stringify(user));
-}
-
-export function decodeSession(token: string | undefined): AuthUser | null {
-  if (!token) return null;
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {
-    const data = JSON.parse(fromBase64Url(token)) as AuthUser;
-    if (!data?.id || !data?.role || !data?.email) return null;
-    if (!["admin", "nurse", "doctor", "manager"].includes(data.role)) {
-      return null;
-    }
-    return data;
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded =
+      normalized.length % 4 === 0
+        ? normalized
+        : normalized + "=".repeat(4 - (normalized.length % 4));
+    return JSON.parse(atob(padded)) as Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+/**
+ * Dùng claim JWT chỉ để điều hướng UI. Backend vẫn là nơi xác minh chữ ký JWT
+ * và là nguồn quyết định quyền truy cập thực tế.
+ */
+export function getRoutingRoleFromToken(token: string | undefined): UserRole | null {
+  if (!token) return null;
+  const claims = decodeJwtPayload(token);
+  if (!claims) return null;
+
+  const exp = typeof claims.exp === "number" ? claims.exp : null;
+  if (exp !== null && exp * 1000 <= Date.now()) return null;
+
+  const role = typeof claims.role === "string" ? claims.role : "";
+  return BACKEND_ROLE_MAP[role] ?? null;
 }

@@ -45,8 +45,25 @@ class AccountRead(OrmModel):
 
 
 class LoginRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=80)
-    password: SecretStr
+    username: str | None = Field(default=None, max_length=150)
+    email: str | None = Field(default=None, max_length=150)
+    password: SecretStr = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_identifier(self) -> "LoginRequest":
+        username = (self.username or "").strip()
+        email = (self.email or "").strip()
+        if not username and not email:
+            raise ValueError("Username or email is required")
+        if username and email and username.casefold() != email.casefold():
+            raise ValueError("Provide either username or email, not two different identifiers")
+        self.username = username or None
+        self.email = email or None
+        return self
+
+    @property
+    def identifier(self) -> str:
+        return self.username or self.email or ""
 
 
 class AuthenticatedUser(BaseModel):
@@ -54,6 +71,13 @@ class AuthenticatedUser(BaseModel):
     username: str
     display_name: str
     role: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int = Field(gt=0)
+    user: AuthenticatedUser
 
 
 class EmergencyContactCreate(BaseModel):
