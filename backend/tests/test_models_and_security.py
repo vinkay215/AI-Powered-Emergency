@@ -89,7 +89,7 @@ def test_task_53_postgresql_persistence_contract():
 
 
 def test_task_53_persistence_resources_are_retrievable_via_api():
-    paths = {route.path for route in app.routes}
+    paths = {route.path for route in app.routes if hasattr(route, "path")}
 
     assert "/api/v1/patients/{patient_id}" in paths
     assert "/api/v1/visits/{visit_id}" in paths
