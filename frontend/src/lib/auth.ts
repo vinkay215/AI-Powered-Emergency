@@ -7,7 +7,7 @@ export interface AuthUser {
   role: UserRole;
 }
 
-export const SESSION_COOKIE = "triage_session";
+export const ACCESS_TOKEN_COOKIE = "triage_access_token";
 
 /** Display-only directory for the current prototype; credentials live in PostgreSQL. */
 export const STAFF_DIRECTORY: AuthUser[] = [
@@ -84,41 +84,4 @@ export function getPostLoginPath(
 
   const pathname = requestedPath.split(/[?#]/, 1)[0];
   return canAccessRoute(role, pathname) ? requestedPath : ROLE_HOME[role];
-}
-
-function toBase64Url(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-}
-
-function fromBase64Url(value: string): string {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/");
-  const pad =
-    padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
-  const binary = atob(padded + pad);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-
-export function encodeSession(user: AuthUser): string {
-  return toBase64Url(JSON.stringify(user));
-}
-
-export function decodeSession(token: string | undefined): AuthUser | null {
-  if (!token) return null;
-  try {
-    const data = JSON.parse(fromBase64Url(token)) as AuthUser;
-    if (!data?.id || !data?.role || !data?.email) return null;
-    if (!["admin", "nurse", "doctor", "manager"].includes(data.role)) {
-      return null;
-    }
-    return data;
-  } catch {
-    return null;
-  }
 }
