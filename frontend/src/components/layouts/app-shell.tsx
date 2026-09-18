@@ -33,4 +33,3 @@ export function AppShell({
     </div>
   );
 }
-"use client";
