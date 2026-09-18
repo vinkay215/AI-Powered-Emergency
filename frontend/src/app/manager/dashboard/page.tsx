@@ -13,12 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 export default function ManagerDashboard() {
   const { beds, activePatients, currentEsi } = useBeds();
   const { isConnected, socket } = useWebSocket();
-  const [mounted, setMounted] = useState(false);
   const [alertsCount, setAlertsCount] = useState(0);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (socket) {
@@ -32,8 +27,6 @@ export default function ManagerDashboard() {
       if (socket) socket.off('alert:new');
     };
   }, [socket]);
-
-  if (!mounted) return null;
 
   const totalBeds = beds.length;
   const occupiedBeds = beds.filter(b => b.status === "occupied").length;

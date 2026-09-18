@@ -8,26 +8,29 @@ export const useWebSocket = () => {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // Initialize socket connection
     const socketInstance = io(WEBSOCKET_URL, {
-      path: '/ws/socket.io', // Adjust this based on your backend config
+      path: '/ws/socket.io',
       transports: ['websocket'],
       autoConnect: true,
     });
 
-    socketInstance.on('connect', () => {
+    const handleConnect = () => {
+      setSocket(socketInstance);
       setIsConnected(true);
       console.log('WebSocket connected');
-    });
+    };
 
-    socketInstance.on('disconnect', () => {
+    const handleDisconnect = () => {
       setIsConnected(false);
       console.log('WebSocket disconnected');
-    });
+    };
 
-    setSocket(socketInstance);
+    socketInstance.on('connect', handleConnect);
+    socketInstance.on('disconnect', handleDisconnect);
 
     return () => {
+      socketInstance.off('connect', handleConnect);
+      socketInstance.off('disconnect', handleDisconnect);
       socketInstance.disconnect();
     };
   }, []);

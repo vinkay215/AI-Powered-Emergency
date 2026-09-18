@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { useBeds } from "@/lib/bed-store";
@@ -14,16 +14,11 @@ import { cn } from "@/lib/utils";
 export default function NurseDashboard() {
   const { patients, currentEsi } = useBeds();
   const { isConnected, socket } = useWebSocket();
-  const [mounted, setMounted] = useState(false);
 
   // Nurse typically sees patients they just triaged or are waiting
   const waitingPatients = patients.filter(
     (p) => p.status === "intake" || p.status === "awaiting_review"
   );
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (socket) {
@@ -36,8 +31,6 @@ export default function NurseDashboard() {
       if (socket) socket.off('ai:prediction_ready');
     };
   }, [socket]);
-
-  if (!mounted) return null;
 
   return (
     <AppShell
