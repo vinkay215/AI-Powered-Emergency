@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 
 const WEBSOCKET_URL = process.env.NEXT_PUBLIC_WS_URL || 'http://localhost:8000';
 
 export const useWebSocket = () => {
-  const socketRef = useRef<Socket | null>(null);
+  const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
@@ -14,23 +14,26 @@ export const useWebSocket = () => {
       autoConnect: true,
     });
 
-    socketRef.current = socketInstance;
-
-    socketInstance.on('connect', () => {
+    const handleConnect = () => {
+      setSocket(socketInstance);
       setIsConnected(true);
       console.log('WebSocket connected');
-    });
+    };
 
-    socketInstance.on('disconnect', () => {
+    const handleDisconnect = () => {
       setIsConnected(false);
       console.log('WebSocket disconnected');
-    });
+    };
+
+    socketInstance.on('connect', handleConnect);
+    socketInstance.on('disconnect', handleDisconnect);
 
     return () => {
-      socketRef.current = null;
+      socketInstance.off('connect', handleConnect);
+      socketInstance.off('disconnect', handleDisconnect);
       socketInstance.disconnect();
     };
   }, []);
 
-  return { socket: socketRef.current, isConnected };
+  return { socket, isConnected };
 };
