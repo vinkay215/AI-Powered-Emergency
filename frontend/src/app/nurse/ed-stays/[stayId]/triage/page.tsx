@@ -25,7 +25,8 @@ const triageSchema = z.object({
   temp: z.coerce.number().min(30, "Nhiệt độ không hợp lệ").max(45, "Nhiệt độ không hợp lệ"),
 });
 
-type TriageFormValues = z.infer<typeof triageSchema>;
+type TriageFormInput = z.input<typeof triageSchema>;
+type TriageFormValues = z.output<typeof triageSchema>;
 
 export default function NurseTriagePage({ params }: { params: Promise<{ stayId: string }> }) {
   const router = useRouter();
@@ -38,7 +39,7 @@ export default function NurseTriagePage({ params }: { params: Promise<{ stayId: 
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<TriageFormValues>({
+  } = useForm<TriageFormInput, undefined, TriageFormValues>({
     resolver: zodResolver(triageSchema),
     defaultValues: {
       chiefComplaint: patient?.chiefComplaint || "",
