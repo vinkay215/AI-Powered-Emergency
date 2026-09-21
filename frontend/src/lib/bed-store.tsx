@@ -26,6 +26,9 @@ type BedState = {
 };
 
 type ActionResult = { ok: boolean; error?: string };
+type NewPatientInput = Pick<PatientRecord, "name" | "age" | "sex"> & {
+  chiefComplaint?: string;
+};
 
 type BedContextValue = {
   beds: BedRecord[];
@@ -38,7 +41,7 @@ type BedContextValue = {
   getPatientBed: (patientId: string) => BedRecord | undefined;
   getBedPatient: (bedId: string) => PatientRecord | undefined;
   currentEsi: (patient: PatientRecord) => EsiLevel;
-  addPatient: (patient: Omit<PatientRecord, "id" | "visitId" | "status">) => ActionResult;
+  addPatient: (patient: NewPatientInput) => ActionResult;
 };
 
 const BedContext = createContext<BedContextValue | null>(null);
@@ -99,12 +102,19 @@ export function BedProvider({ children }: { children: ReactNode }) {
     [state.patients]
   );
 
-  const addPatient = useCallback((patient: Omit<PatientRecord, "id" | "visitId" | "status">) => {
+  const addPatient = useCallback((patient: NewPatientInput) => {
     const newPatient: PatientRecord = {
       ...patient,
       id: `P${Date.now()}`,
       visitId: `ED-${Date.now()}`,
       status: "intake",
+      chiefComplaint: patient.chiefComplaint ?? "Chưa ghi nhận triệu chứng",
+      arrivalAt: nowTimeLabel(),
+      waitMinutes: 0,
+      vitals: { hr: 0, rr: 0, sbp: 0, dbp: 0, spo2: 0, temp: 0 },
+      aiEsi: 5,
+      aiConfidence: 0,
+      shap: [],
     };
     setState((prev) => ({
       ...prev,
