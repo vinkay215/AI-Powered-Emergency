@@ -1,0 +1,5 @@
+- Each repository method follows a create/update pattern of `db.add(entity)` → `_flush()` → `_audit(...)` → `_commit()` → `db.refresh(entity)` before returning the persisted object.
+- Domain failures are raised as custom repository exceptions (`ResourceNotFoundError`, `ConflictError`, `InvalidStateError`) rather than raw SQLAlchemy exceptions, while service-layer DB errors are caught and re-raised as FastAPI `HTTPException` with Vietnamese detail messages.
+- Every mutating operation records an audit entry via `_audit` (or direct `AuditLog` construction) capturing `action`, `entity_type`, `entity_id`, optional `actor_id`/`visit_id`, and `before_state`/`after_state` snapshots.
+- Time-sensitive values are captured with `datetime.now(timezone.utc)` to keep timestamps timezone-aware across the module.
+- Read queries use `select(...).where(...)` with `db.scalar` or `db.scalars` and order results by created/recent timestamps, avoiding raw SQL strings.

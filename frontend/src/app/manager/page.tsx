@@ -2,8 +2,10 @@
 
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
+import { WaitTimeBadge } from "@/components/wait-time-badge";
 import { BedMap } from "@/components/bed-map";
 import { PatientCarePanel } from "@/components/patient-care-panel";
+import { AppShell } from "@/components/layouts/app-shell";
 import { useBeds } from "@/lib/bed-store";
 
 export default function ManagerPage() {
@@ -25,7 +27,11 @@ export default function ManagerPage() {
   const maxEsi = Math.max(...esiCounts.map((e) => e.count), 1);
 
   return (
-    <>
+    <AppShell
+      role="manager"
+      title="Tổng quan Khoa Cấp cứu"
+      subtitle="Quản lý khoa · Hàng đợi, giường ED và thống kê ca trực"
+    >
       <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-3 lg:grid-cols-4">
         <Stat label="Chờ review" value={String(waiting.length)} />
         <Stat label="Chờ TB" value={`${avgWait} phút`} />
@@ -59,10 +65,15 @@ export default function ManagerPage() {
                     <p className="truncate font-medium text-[var(--ink)]">
                       {p.name}
                     </p>
-                    <p className="text-xs text-[var(--muted-ink)]">
-                      {p.visitId} · chờ {p.waitMinutes} phút ·{" "}
-                      {p.chiefComplaint}
+                    <p className="truncate text-xs text-[var(--muted-ink)]">
+                      {p.visitId} · {p.chiefComplaint}
                     </p>
+                    <div className="mt-1">
+                      <WaitTimeBadge
+                        esi={currentEsi(p)}
+                        waitMinutes={p.waitMinutes}
+                      />
+                    </div>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <EsiBadge level={currentEsi(p)} compact />
@@ -90,10 +101,15 @@ export default function ManagerPage() {
                       <p className="truncate font-medium text-[var(--ink)]">
                         {p.name}
                       </p>
-                      <p className="text-xs text-[var(--muted-ink)]">
-                        {p.visitId} · chờ {p.waitMinutes} phút ·{" "}
-                        {p.chiefComplaint}
+                      <p className="truncate text-xs text-[var(--muted-ink)]">
+                        {p.visitId} · {p.chiefComplaint}
                       </p>
+                      <div className="mt-1">
+                        <WaitTimeBadge
+                          esi={currentEsi(p)}
+                          waitMinutes={p.waitMinutes}
+                        />
+                      </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <EsiBadge level={currentEsi(p)} compact />
@@ -130,7 +146,7 @@ export default function ManagerPage() {
           </section>
         </div>
       </div>
-    </>
+    </AppShell>
   );
 }
 

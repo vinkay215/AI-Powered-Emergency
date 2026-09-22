@@ -41,7 +41,7 @@ export default function HomePage() {
               href="/login"
               className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-[var(--teal)] px-4 text-sm font-medium text-white transition touch-manipulation hover:bg-[var(--teal-deep)] sm:h-11 sm:w-auto"
             >
-              Đăng nhập để tiếp tục
+              Vào hệ thống (chọn vai trò)
             </Link>
           </div>
         </div>

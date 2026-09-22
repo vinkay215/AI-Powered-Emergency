@@ -1,0 +1,12 @@
+schema_version: 1
+module_path: backend/api_layer
+title: FastAPI REST API Layer
+scope:
+    - backend/app/api/
+    - backend/app/main.py
+source_files: []
+depends_on: []
+related_to:
+    - path: frontend/api_routes
+    - path: frontend/shared_lib_services_stores
+    - path: infra

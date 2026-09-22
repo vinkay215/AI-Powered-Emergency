@@ -1,11 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
 import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { useBeds } from "@/lib/bed-store";
-import { useWebSocket } from "@/lib/hooks/useWebSocket";
-import { toast } from "sonner";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { PlusCircle, Search } from "lucide-react";
@@ -13,24 +10,11 @@ import { cn } from "@/lib/utils";
 
 export default function NurseDashboard() {
   const { patients, currentEsi } = useBeds();
-  const { isConnected, socket } = useWebSocket();
 
   // Nurse typically sees patients they just triaged or are waiting
   const waitingPatients = patients.filter(
     (p) => p.status === "intake" || p.status === "awaiting_review"
   );
-
-  useEffect(() => {
-    if (socket) {
-      socket.on('ai:prediction_ready', (data: { stayId: string, esi: number }) => {
-        toast.success(`Có kết quả AI (ESI ${data.esi}) cho ca bệnh ${data.stayId}`);
-        // In a real app with Zustand, we would update the store here
-      });
-    }
-    return () => {
-      if (socket) socket.off('ai:prediction_ready');
-    };
-  }, [socket]);
 
   return (
     <AppShell

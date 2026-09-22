@@ -1,0 +1,6 @@
+- Admin routes are implemented as client components marked with the `"use client"` directive at the top of each page file.
+- Pages wrap their content in the shared `AppShell` component with an explicit `role="admin"` prop to enforce consistent admin chrome.
+- Styling combines inline Tailwind utility classes with a co-located `page.module.css` CSS Modules file for component-scoped styles using `@apply` directives.
+- Role-based UI elements are driven by enums/types (`UserRole`) and lookup maps (e.g., `ROLE_ICONS`, `roleMeta`) rather than hard-coded branches.
+- User-facing text and labels are written in Vietnamese, while code identifiers remain in English.
+- Form inputs use controlled `useState` state with numeric conversion via `Number(e.target.value)` and provide inline helper descriptions beneath each field.

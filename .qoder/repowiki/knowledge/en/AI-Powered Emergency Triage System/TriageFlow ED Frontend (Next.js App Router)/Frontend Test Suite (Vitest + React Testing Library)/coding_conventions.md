@@ -1,0 +1,5 @@
+- Each spec groups related assertions under a `describe` block named after the source function or component being tested.
+- Pure-function behavior is verified by calling exported helpers directly and asserting on returned status strings, numeric fields, and label maps.
+- React components are exercised by rendering them with `render` and asserting visible text via `screen.getByText`, including Vietnamese UI strings.
+- External side effects (e.g., `socket.io-client`) are isolated by replacing them with `vi.mock` and driving behavior through a hand-rolled fake socket with an in-memory event map.
+- Test isolation is enforced by clearing mocks and resetting shared state inside `beforeEach` hooks before each spec runs.

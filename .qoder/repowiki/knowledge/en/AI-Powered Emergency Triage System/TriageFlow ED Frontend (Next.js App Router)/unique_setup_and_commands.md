@@ -1,0 +1,1 @@
+`npm run dev` starts the Next.js dev server; `npm run build` / `npm run start` produce and serve the production bundle; `npm run generate:api` regenerates TypeScript types from the backend OpenAPI spec at `http://localhost:8000/openapi.json`; `npm run test` runs the Vitest suite.

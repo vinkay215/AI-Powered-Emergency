@@ -1,0 +1,1 @@
+`./scripts/setup.sh` must be run first to create `.env` from `.env.example` and install dependencies; then `POSTGRES_PASSWORD` must be set in `.env` before `./scripts/dev.sh` can start the dev server. `./scripts/build.sh` builds all Docker images via `docker compose build`.

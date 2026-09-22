@@ -25,7 +25,7 @@ type BedState = {
   patients: PatientRecord[];
 };
 
-type ActionResult = { ok: boolean; error?: string };
+type ActionResult = { ok: boolean; error?: string; patientId?: string };
 
 type BedContextValue = {
   beds: BedRecord[];
@@ -100,9 +100,10 @@ export function BedProvider({ children }: { children: ReactNode }) {
   );
 
   const addPatient = useCallback((patient: Omit<PatientRecord, "id" | "visitId" | "status">) => {
+    const id = `P${Date.now()}`;
     const newPatient: PatientRecord = {
       ...patient,
-      id: `P${Date.now()}`,
+      id,
       visitId: `ED-${Date.now()}`,
       status: "intake",
     };
@@ -110,7 +111,7 @@ export function BedProvider({ children }: { children: ReactNode }) {
       ...prev,
       patients: [...prev.patients, newPatient],
     }));
-    return { ok: true };
+    return { ok: true, patientId: id };
   }, []);
 
   const assignBed = useCallback((patientId: string, bedId: string) => {

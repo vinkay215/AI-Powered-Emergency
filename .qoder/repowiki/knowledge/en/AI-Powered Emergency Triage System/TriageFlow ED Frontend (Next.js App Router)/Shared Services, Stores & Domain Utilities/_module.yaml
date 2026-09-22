@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: frontend/shared_lib_services_stores
+title: Shared Services, Stores & Domain Utilities
+scope:
+    - frontend/src/lib/
+    - frontend/src/services/
+    - frontend/src/stores/
+source_files: []
+depends_on: []
+related_to:
+    - path: backend/api_layer

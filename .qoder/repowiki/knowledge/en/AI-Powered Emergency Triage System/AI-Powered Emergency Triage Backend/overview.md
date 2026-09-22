@@ -1,0 +1,1 @@
+FastAPI-based backend that wires together domain models, business logic, and repositories behind a versioned REST API with shared configuration, authentication, and database session management.

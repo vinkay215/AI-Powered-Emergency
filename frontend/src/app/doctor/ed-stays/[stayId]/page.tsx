@@ -6,6 +6,8 @@ import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ShapWaterfall } from "@/components/xai/shap-waterfall";
+import { WaitTimeBadge } from "@/components/wait-time-badge";
 import { useBeds } from "@/lib/bed-store";
 import { cn } from "@/lib/utils";
 import { Check, RotateCcw, AlertCircle, ArrowLeft } from "lucide-react";
@@ -76,8 +78,12 @@ export default function DoctorStayDetail({ params }: { params: Promise<{ stayId:
                 {selected.visitId} · {selected.id} · {selected.age} tuổi ·{" "}
                 {selected.sex} · đến {selected.arrivalAt}
               </p>
-              <div className="mt-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <BedBadge bedId={selected.bedId} />
+                <WaitTimeBadge
+                  esi={currentEsi(selected)}
+                  waitMinutes={selected.waitMinutes}
+                />
               </div>
             </div>
             <EsiBadge level={displayEsi} />
@@ -156,16 +162,11 @@ export default function DoctorStayDetail({ params }: { params: Promise<{ stayId:
         {/* AI & SHAP Explainability Panel */}
         <section className="animate-rise-delay rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-6">
           <div className="rounded-xl bg-[var(--mist)] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-[var(--ink)]">
-                AI dự đoán ESI {selected.aiEsi}
-              </h3>
-              <span className="text-sm text-[var(--muted-ink)]">
-                Độ tin cậy {(selected.aiConfidence * 100).toFixed(0)}%
-              </span>
-            </div>
+            <h3 className="font-semibold text-[var(--ink)]">
+              Triệu chứng chính
+            </h3>
             <p className="mt-2 text-sm text-[var(--muted-ink)]">
-              <strong>Triệu chứng chính: </strong> {selected.chiefComplaint}
+              {selected.chiefComplaint}
             </p>
           </div>
 
@@ -173,38 +174,11 @@ export default function DoctorStayDetail({ params }: { params: Promise<{ stayId:
             <h3 className="mb-3 font-semibold text-[var(--ink)]">
               XAI · Đóng góp đặc trưng (SHAP Values)
             </h3>
-            <p className="text-xs text-[var(--muted-ink)] mb-4">
-              Biểu đồ SHAP giải thích mức độ ảnh hưởng của từng thông số (Sinh hiệu, triệu chứng) đến dự đoán của AI. Màu đỏ (hướng tăng mức độ khẩn cấp), Màu xanh (giảm mức độ khẩn cấp).
-            </p>
-            <ul className="space-y-3">
-              {selected.shap.map((item) => (
-                <li
-                  key={item.feature}
-                  className="grid grid-cols-[1fr_2fr_auto] items-center gap-2 text-sm"
-                >
-                  <span className="truncate text-[var(--muted-ink)] font-medium">
-                    {item.feature}
-                  </span>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-[var(--line)]/60">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all duration-500",
-                        item.impact >= 0
-                          ? "bg-[var(--urgent)]"
-                          : "bg-[var(--teal)]"
-                      )}
-                      style={{
-                        width: `${Math.min(Math.abs(item.impact) * 100, 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="w-14 text-right tabular-nums text-[var(--ink)] text-xs font-semibold">
-                    {item.impact > 0 ? "+" : ""}
-                    {item.impact.toFixed(2)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <ShapWaterfall
+              features={selected.shap}
+              predictedEsi={selected.aiEsi}
+              confidence={selected.aiConfidence}
+            />
           </div>
         </section>
       </div>

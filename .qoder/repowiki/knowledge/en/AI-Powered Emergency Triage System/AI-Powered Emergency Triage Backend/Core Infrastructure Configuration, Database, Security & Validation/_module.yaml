@@ -1,0 +1,12 @@
+schema_version: 1
+module_path: backend/core_infrastructure
+title: 'Core Infrastructure: Configuration, Database, Security & Validation'
+scope:
+    - backend/app/core/
+    - backend/app/config/
+    - backend/app/middleware/
+    - backend/app/utils/
+    - backend/app/validators/
+source_files: []
+depends_on: []
+related_to: []

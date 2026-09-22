@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
+import { WaitTimeBadge } from "@/components/wait-time-badge";
 import { BedMap } from "@/components/bed-map";
 import { PatientCarePanel } from "@/components/patient-care-panel";
+import { AppShell } from "@/components/layouts/app-shell";
 import { STAFF_DIRECTORY } from "@/lib/auth";
 import { roleMeta } from "@/lib/mock-data";
 import { useBeds } from "@/lib/bed-store";
@@ -53,7 +55,11 @@ export default function AdminPage() {
   }, []);
 
   return (
-    <>
+    <AppShell
+      role="admin"
+      title="Quản trị hệ thống ED"
+      subtitle="Admin · Nhân sự, giường và giám sát ca trực"
+    >
       <div className={styles.statsGrid}>
         <Stat label="Nhân sự ED" value={String(staff.length)} />
         <Stat label="BN trong ED" value={String(activePatients.length)} />
@@ -154,12 +160,18 @@ export default function AdminPage() {
                 >
                   <div className={styles.patientInfo}>
                     <p className={styles.patientMeta}>
-                      #{index + 1} · {p.visitId} · chờ {p.waitMinutes} phút
+                      #{index + 1} · {p.visitId}
                     </p>
                     <p className={styles.patientName}>{p.name}</p>
                     <p className={styles.patientComplaint}>
                       {p.chiefComplaint}
                     </p>
+                    <div className="mt-1">
+                      <WaitTimeBadge
+                        esi={currentEsi(p)}
+                        waitMinutes={p.waitMinutes}
+                      />
+                    </div>
                   </div>
                   <div className={styles.patientBadges}>
                     <EsiBadge level={currentEsi(p)} compact />
@@ -176,7 +188,7 @@ export default function AdminPage() {
       </div>
 
       <PatientCarePanel title="Admin · Giường ED & kết thúc lần cấp cứu" />
-    </>
+    </AppShell>
   );
 }
 

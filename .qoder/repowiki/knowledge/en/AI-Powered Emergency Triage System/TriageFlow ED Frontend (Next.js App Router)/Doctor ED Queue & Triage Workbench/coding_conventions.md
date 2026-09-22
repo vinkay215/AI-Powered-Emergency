@@ -1,0 +1,6 @@
+- Each route segment exports a default function component wrapped in an `AppShell` with `role="doctor"` and localized Vietnamese title/subtitle strings.
+- Patient queue sorting is consistently computed as `activePatients.slice().sort((a,b) => currentEsi(a) - currentEsi(b) || b.waitMinutes - a.waitMinutes)` to prioritize lower ESI then longer wait time.
+- ESI override UI renders five numeric buttons (1–5) using `EsiLevel[]` typed arrays and highlights the selected level with teal border/background via `cn(...)` conditional classes.
+- Mutations call `updateEsi(id, level)` and handle results uniformly: success shows a note/toast and clears the override; failure displays an error message in either inline text or `toast.error`.
+- Per-stay detail pages read dynamic params via `const { stayId } = use(params)` and render a not-found fallback with an `AlertCircle` icon and a link back to `/doctor/dashboard`.
+- Vital signs are displayed through a small local `Vital` component that formats label/value/unit pairs with consistent typography and muted ink color.

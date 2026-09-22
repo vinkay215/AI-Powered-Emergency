@@ -6,6 +6,9 @@ import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 
 import { PatientCarePanel } from "@/components/patient-care-panel";
+import { AppShell } from "@/components/layouts/app-shell";
+import { ShapWaterfall } from "@/components/xai/shap-waterfall";
+import { WaitTimeBadge } from "@/components/wait-time-badge";
 import { useBeds } from "@/lib/bed-store";
 import type { EsiLevel } from "@/types";
 import { cn } from "@/lib/utils";
@@ -40,8 +43,11 @@ export default function DoctorPage() {
   }
 
   return (
-    <>
-
+    <AppShell
+      role="doctor"
+      title="Hàng đợi & khám ED"
+      subtitle="Bác sĩ cấp cứu · Xác nhận/override ESI và giải thích XAI"
+    >
       <div className="mb-4 sm:mb-6">
         <PatientCarePanel
           title="Bác sĩ · Giường ED & kết thúc lần cấp cứu"
@@ -85,13 +91,17 @@ export default function DoctorPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-xs text-[var(--muted-ink)]">
-                        #{index + 1} · {p.visitId} · chờ {p.waitMinutes} phút
+                        #{index + 1} · {p.visitId}
                       </p>
                       <p className="font-medium text-[var(--ink)]">{p.name}</p>
                       <p className="mt-0.5 line-clamp-1 text-sm text-[var(--muted-ink)]">
                         {p.chiefComplaint}
                       </p>
-                      <div className="mt-2">
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <WaitTimeBadge
+                          esi={currentEsi(p)}
+                          waitMinutes={p.waitMinutes}
+                        />
                         <BedBadge bedId={p.bedId} compact />
                       </div>
                     </div>
@@ -149,35 +159,11 @@ export default function DoctorPage() {
               <h3 className="mb-3 font-semibold text-[var(--ink)]">
                 XAI · Đóng góp đặc trưng (SHAP)
               </h3>
-              <ul className="space-y-2.5">
-                {selected.shap.map((item) => (
-                  <li
-                    key={item.feature}
-                    className="grid grid-cols-[1fr_2fr_auto] items-center gap-2 text-sm"
-                  >
-                    <span className="truncate text-[var(--muted-ink)]">
-                      {item.feature}
-                    </span>
-                    <div className="h-2 overflow-hidden rounded bg-[var(--line)]/60">
-                      <div
-                        className={cn(
-                          "h-full rounded",
-                          item.impact >= 0
-                            ? "bg-[var(--urgent)]"
-                            : "bg-[var(--teal)]"
-                        )}
-                        style={{
-                          width: `${Math.min(Math.abs(item.impact) * 100, 100)}%`,
-                        }}
-                      />
-                    </div>
-                    <span className="w-12 text-right tabular-nums text-[var(--ink)]">
-                      {item.impact > 0 ? "+" : ""}
-                      {item.impact.toFixed(2)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <ShapWaterfall
+                features={selected.shap}
+                predictedEsi={selected.aiEsi}
+                confidence={selected.aiConfidence}
+              />
             </div>
 
             <div className="mt-6 border-t border-[var(--line)] pt-4">
@@ -233,7 +219,7 @@ export default function DoctorPage() {
           </section>
         ) : null}
       </div>
-    </>
+    </AppShell>
   );
 }
 

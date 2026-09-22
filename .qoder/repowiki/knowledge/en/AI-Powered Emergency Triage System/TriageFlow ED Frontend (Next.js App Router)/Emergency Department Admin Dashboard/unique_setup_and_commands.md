@@ -1,0 +1,1 @@
+No build or setup scripts are specific to this module; it runs as part of the Next.js app under the `/admin` route path.

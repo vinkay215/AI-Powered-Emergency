@@ -1,0 +1,5 @@
+- External services are isolated by assigning lambdas to `app.dependency_overrides[...]` (e.g. `get_repository`, `get_db`, `get_current_user`) rather than subclassing or patching modules.
+- In-memory fakes implement the repository interface using `types.SimpleNamespace` objects populated from payload `model_dump()` calls to mirror ORM entity shapes.
+- Each test file imports the shared `app.main.app` and constructs its own `TestClient(app)` locally instead of sharing a global client across tests.
+- Integration tests wrap all database mutations in an explicit outer SQLAlchemy transaction and roll it back in a `finally` block to guarantee no side effects.
+- Opt-in slow/integration tests are skipped unless `RUN_DATABASE_INTEGRATION_TESTS=1` is set, using `pytest.mark.skipif` at the module level.

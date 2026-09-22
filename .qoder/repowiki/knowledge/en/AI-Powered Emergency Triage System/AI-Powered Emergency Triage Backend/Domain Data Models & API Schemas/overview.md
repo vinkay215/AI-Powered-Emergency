@@ -1,0 +1,1 @@
+Defines SQLAlchemy ORM entities for the PostgreSQL emergency-department database and Pydantic request/response schemas that validate and serialize encounter, triage, and alert data.

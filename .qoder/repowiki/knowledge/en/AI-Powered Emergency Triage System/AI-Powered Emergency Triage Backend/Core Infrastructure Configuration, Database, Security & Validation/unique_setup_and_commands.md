@@ -1,0 +1,1 @@
+Requires a `.env` file at the repository root (or `backend/.env`) containing `SECRET_KEY`, `POSTGRES_*` credentials, and optional `APP_DEBUG`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_ALGORITHM`; the `Settings` model loads these automatically via `SettingsConfigDict`. The database must already exist because this module intentionally performs no migrations or schema creation.

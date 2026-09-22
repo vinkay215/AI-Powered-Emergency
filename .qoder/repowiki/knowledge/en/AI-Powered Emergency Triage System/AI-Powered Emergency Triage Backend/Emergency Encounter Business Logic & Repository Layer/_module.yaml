@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: backend/business_logic
+title: Emergency Encounter Business Logic & Repository Layer
+scope:
+    - backend/app/services/
+    - backend/app/repositories/
+source_files: []
+depends_on: []
+related_to:
+    - path: database

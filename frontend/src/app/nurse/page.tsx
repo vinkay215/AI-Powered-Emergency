@@ -12,6 +12,7 @@ import {
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 import { PatientCarePanel } from "@/components/patient-care-panel";
+import { AppShell } from "@/components/layouts/app-shell";
 import { useBeds } from "@/lib/bed-store";
 import { INITIAL_PATIENTS } from "@/lib/mock-data";
 import type { SymptomsMedicalHistoryPayload } from "@/services/api";
@@ -66,7 +67,11 @@ export default function NursePage() {
   };
 
   return (
-    <>
+    <AppShell
+      role="nurse"
+      title="Tiếp nhận & Triage AI"
+      subtitle="Điều dưỡng · Khoa Cấp cứu"
+    >
       <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <div className="space-y-4 sm:space-y-6">
           <form
@@ -178,7 +183,7 @@ export default function NursePage() {
           </section>
         </div>
       </div>
-    </>
+    </AppShell>
   );
 }
 

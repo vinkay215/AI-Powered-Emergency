@@ -1,0 +1,5 @@
+- Role-scoped pages live under `src/app/{admin,doctor,nurse,manager}/...` and are gated by the route-level middleware in `src/proxy.ts` rather than per-page guards.
+- Cross-cutting concerns (auth, beds, queries, realtime) are provided via React context providers composed once in the root `layout.tsx` so every role page inherits them automatically.
+- Server-to-backend communication goes exclusively through `src/services/api-client.ts` and `src/services/api.ts`; pages never call `fetch` directly.
+- Client state is kept in Zustand stores under `src/stores/` (e.g., `useAuthStore`, `useUIStore`) instead of component-local state for cross-page concerns like authentication and UI mode.
+- Domain data and forms are validated with Zod schemas defined in `src/lib/validations/` and reused by both nurse intake pages and API route handlers.

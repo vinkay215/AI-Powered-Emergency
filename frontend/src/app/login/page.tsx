@@ -1,113 +1,62 @@
 "use client";
 
-import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Activity, AlertCircle, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  Activity,
+  ClipboardPlus,
+  LineChart,
+  Shield,
+  Stethoscope,
+} from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
+import { roleMeta } from "@/lib/mock-data";
+import type { UserRole } from "@/types";
 
 import styles from "./Login.module.css";
 
-function LoginForm() {
-  const { login } = useAuth();
-  const searchParams = useSearchParams();
-  const urlError = searchParams.get("error");
-  const nextPath = searchParams.get("next") || undefined;
+const roleIcons: Record<UserRole, typeof Stethoscope> = {
+  admin: Shield,
+  nurse: ClipboardPlus,
+  doctor: Stethoscope,
+  manager: LineChart,
+};
 
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
-  // Hiển thị thông báo nếu bị middleware từ chối quyền
-  const displayError =
-    error ||
-    (urlError === "access_denied"
-      ? "Bạn không có quyền truy cập vào trang vừa yêu cầu. Vui lòng đăng nhập với tài khoản có vai trò phù hợp."
-      : null);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setPending(true);
-    const result = await login(identifier, password, nextPath);
-    if (!result.ok) {
-      setError(result.error ?? "Đăng nhập thất bại");
-    }
-    setPending(false);
-  }
+function RolePicker() {
+  const { switchRole } = useAuth();
 
   return (
     <section className={styles.formSection}>
-      <h2 className={styles.formTitle}>Đăng nhập</h2>
+      <h2 className={styles.formTitle}>Chọn vai trò</h2>
       <p className={styles.formCaption}>
-        Hệ thống AI-Emergency — vui lòng đăng nhập để tiếp tục.
+        Auth chưa được cài đặt (chế độ demo) — chọn vai trò để vào workspace
+        tương ứng, không cần mật khẩu.
       </p>
 
-      {displayError ? (
-        <div className={styles.errorBanner} role="alert">
-          <AlertCircle className="size-4 shrink-0 text-red-600 mt-0.5" />
-          <span>{displayError}</span>
+      <div className={styles.demoContainer}>
+        <p className={styles.demoTitle}>Vai trò trong Khoa Cấp cứu</p>
+        <div className={styles.demoList}>
+          {(Object.keys(roleMeta) as UserRole[]).map((role) => {
+            const meta = roleMeta[role];
+            const Icon = roleIcons[role];
+            return (
+              <button
+                key={role}
+                type="button"
+                className={styles.demoButton}
+                onClick={() => switchRole(role)}
+              >
+                <span className="flex items-center gap-2 font-medium text-[var(--ink)]">
+                  <Icon className="size-4 text-[var(--teal)]" />
+                  {meta.label}
+                </span>
+                <span className="mt-0.5 block text-xs text-[var(--muted-ink)]">
+                  {meta.description}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      ) : null}
-
-      <form onSubmit={onSubmit} className="mt-5 space-y-4 sm:mt-6">
-        <div className={styles.inputGroup}>
-          <Label htmlFor="identifier">Tên đăng nhập hoặc email</Label>
-          <Input
-            id="identifier"
-            type="text"
-            autoComplete="username"
-            enterKeyHint="next"
-            className={styles.input}
-            value={identifier}
-            onChange={(e) => {
-              setIdentifier(e.target.value);
-              setError(null);
-            }}
-            placeholder="Nhập tên tài khoản hoặc email"
-            required
-            disabled={pending}
-          />
-        </div>
-        <div className={styles.inputGroup}>
-          <Label htmlFor="password">Mật khẩu</Label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            enterKeyHint="go"
-            className={styles.input}
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setError(null);
-            }}
-            placeholder="••••••••"
-            required
-            disabled={pending}
-          />
-        </div>
-
-        <Button
-          type="submit"
-          size="lg"
-          className={styles.button}
-          disabled={pending}
-        >
-          {pending ? (
-            <span className="inline-flex items-center gap-2">
-              <Loader2 className="size-4 animate-spin" />
-              Đang đăng nhập…
-            </span>
-          ) : (
-            "Đăng nhập"
-          )}
-        </Button>
-      </form>
+      </div>
 
       <p className={styles.bottomLink}>
         <Link href="/" className={styles.homeLink}>
@@ -132,19 +81,16 @@ export default function LoginPage() {
             </span>
           </div>
           <h1 className={styles.title}>
-            Đăng nhập theo vai trò để vào đúng workspace.
+            Chọn vai trò để vào đúng workspace.
           </h1>
           <p className={styles.subtitle}>
-            Mỗi tài khoản truy cập workspace Khoa Cấp cứu theo vai trò: Điều
-            dưỡng, Bác sĩ, Quản lý khoa hoặc Admin.
+            Mỗi vai trò truy cập workspace Khoa Cấp cứu riêng: Điều dưỡng, Bác
+            sĩ, Quản lý khoa hoặc Admin. Chế độ demo — không cần tài khoản.
           </p>
         </section>
 
-        <Suspense fallback={<div className={styles.formSection}>Đang tải...</div>}>
-          <LoginForm />
-        </Suspense>
+        <RolePicker />
       </div>
     </main>
   );
 }
-

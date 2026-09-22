@@ -1,0 +1,1 @@
+No build or test scripts are specific to this module; it runs as part of the frontend app served by Next.js. All routes are accessed under `/nurse/*`.

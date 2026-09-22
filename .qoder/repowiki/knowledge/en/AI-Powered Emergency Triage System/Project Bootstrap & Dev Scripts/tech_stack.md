@@ -1,0 +1,1 @@
+Bash scripts orchestrating Docker Compose, Python `venv` + `pip`, and Uvicorn; relies on a `docker-compose` service named `ai-emergency-postgres` and a `backend/.venv` virtual environment.

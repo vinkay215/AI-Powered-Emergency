@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AppShell } from "@/components/layouts/app-shell";
 import { useBeds } from "@/lib/bed-store";
-import { useWebSocket } from "@/lib/hooks/useWebSocket";
+import { useRealtimeEvent } from "@/lib/hooks/useWebSocket";
+import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, BedDouble, AlertTriangle, Clock } from "lucide-react";
 import Link from "next/link";
@@ -12,21 +13,13 @@ import { buttonVariants } from "@/components/ui/button";
 
 export default function ManagerDashboard() {
   const { beds, activePatients, currentEsi } = useBeds();
-  const { isConnected, socket } = useWebSocket();
   const [alertsCount, setAlertsCount] = useState(0);
 
-  useEffect(() => {
-    if (socket) {
-      socket.on('alert:new', () => {
-        setAlertsCount(prev => prev + 1);
-      });
-      // In a real app we would listen to bed:updated and queue:updated 
-      // to trigger re-fetches or update Zustand stores.
-    }
-    return () => {
-      if (socket) socket.off('alert:new');
-    };
-  }, [socket]);
+  // Đếm cảnh báo realtime qua socket dùng chung (toast hiển thị tập trung
+  // ở `RealtimeAlerts`, trang này chỉ cần bộ đếm).
+  useRealtimeEvent(REALTIME_EVENTS.alertNew, () => {
+    setAlertsCount((prev) => prev + 1);
+  });
 
   const totalBeds = beds.length;
   const occupiedBeds = beds.filter(b => b.status === "occupied").length;
@@ -43,7 +36,7 @@ export default function ManagerDashboard() {
     <AppShell
       role="manager"
       title="Tổng quan Khoa Cấp cứu (Realtime)"
-      subtitle={`Trạng thái kết nối WS: ${isConnected ? '🟢 Đã kết nối' : '🔴 Mất kết nối'}`}
+      subtitle="Quản lý khoa · Chỉ số vận hành cập nhật liên tục"
     >
       <div className="mb-6 flex gap-4">
         <Link href="/manager/beds/grid" className={cn(buttonVariants({ size: "lg" }), "bg-[var(--teal)] hover:bg-[var(--teal)]/90")}>
@@ -107,7 +100,7 @@ export default function ManagerDashboard() {
         <Card className="border-[var(--line)] shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium text-[var(--muted-ink)]">
-              Cảnh báo WS (Session này)
+              Cảnh báo Realtime (Session này)
             </CardTitle>
             <AlertTriangle className="h-4 w-4 text-red-500" />
           </CardHeader>

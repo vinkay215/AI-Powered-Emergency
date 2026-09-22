@@ -1,20 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
 import { AppShell } from "@/components/layouts/app-shell";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
 import { PatientCarePanel } from "@/components/patient-care-panel";
+import { WaitTimeBadge } from "@/components/wait-time-badge";
 import { cn } from "@/lib/utils";
 import { useBeds } from "@/lib/bed-store";
-import { useWebSocket } from "@/lib/hooks/useWebSocket";
-import { toast } from "sonner";
 import Link from "next/link";
-import { AlertCircle } from "lucide-react";
 
 export default function DoctorDashboard() {
   const { activePatients, currentEsi } = useBeds();
-  const { isConnected, socket } = useWebSocket();
 
   // Sorting based on ESI level and wait minutes (Priority)
   const queue = activePatients
@@ -24,28 +20,6 @@ export default function DoctorDashboard() {
         currentEsi(a) - currentEsi(b) || b.waitMinutes - a.waitMinutes
     );
 
-  useEffect(() => {
-    if (socket) {
-      // Listen for critical alerts
-      socket.on('alert:new', (data: { esi: number, patientId: string }) => {
-        if (data.esi <= 2) {
-          toast.error(`CẢNH BÁO TỚI BÁC SĨ: Ca bệnh ESI ${data.esi} mới được thêm vào hàng đợi!`, {
-            icon: <AlertCircle className="text-red-500" />,
-            duration: 10000,
-          });
-          // Note: Browser policy might block audio without user interaction
-          try {
-            const audio = new Audio('/alert.mp3'); 
-            audio.play().catch(e => console.warn('Audio playback prevented:', e));
-          } catch(e) {}
-        }
-      });
-    }
-    return () => {
-      if (socket) socket.off('alert:new');
-    };
-  }, [socket]);
-
   return (
     <AppShell
       role="doctor"
@@ -54,7 +28,7 @@ export default function DoctorDashboard() {
     >
       <div className="mb-4 sm:mb-6">
         <PatientCarePanel
-          title={`Trạng thái kết nối WS: ${isConnected ? '🟢 Đã kết nối' : '🔴 Mất kết nối'}`}
+          title="Bác sĩ · Bảng theo dõi hàng đợi realtime"
           showMap={false}
         />
       </div>
@@ -112,12 +86,7 @@ export default function DoctorDashboard() {
                         {p.chiefComplaint}
                       </td>
                       <td className="px-4 py-3">
-                        <span className={cn(
-                          "font-medium", 
-                          p.waitMinutes > 30 ? "text-orange-500" : ""
-                        )}>
-                          {p.waitMinutes} phút
-                        </span>
+                        <WaitTimeBadge esi={esi} waitMinutes={p.waitMinutes} />
                       </td>
                       <td className="px-4 py-3 text-center">
                         <BedBadge bedId={p.bedId} compact />

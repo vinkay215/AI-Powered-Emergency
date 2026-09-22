@@ -1,0 +1,1 @@
+Provides application-wide configuration via pydantic settings, a read-only SQLAlchemy engine with request-scoped sessions, Argon2/JWT authentication helpers, and inference-readiness validation for triage assessments.

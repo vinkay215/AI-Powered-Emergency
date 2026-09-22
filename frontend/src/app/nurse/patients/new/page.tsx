@@ -1,3 +1,6 @@
+"use client";
+
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,33 +11,44 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import Link from "next/link";
-import AppShell from "@/components/app-shell";
+import { AppShell } from "@/components/layouts/app-shell";
 
 const patientSchema = z.object({
   name: z.string().min(1, "Tên không được để trống"),
   age: z.coerce.number().min(0, "Tuổi không hợp lệ"),
-  gender: z.enum(["male", "female", "other"], "Giới tính"),
-  address: z.string().optional(),
+  gender: z.enum(["male", "female"], "Giới tính không hợp lệ"),
   symptoms: z.string().optional(),
 });
 
-type PatientForm = z.infer<typeof patientSchema>;
+type PatientFormInput = z.input<typeof patientSchema>;
+type PatientForm = z.output<typeof patientSchema>;
 
 export default function NewPatientPage() {
+  const router = useRouter();
   const { addPatient } = useBeds();
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<PatientForm>({ resolver: zodResolver(patientSchema) });
+  const { register, handleSubmit, formState: { errors }, reset } = useForm<PatientFormInput, unknown, PatientForm>({ resolver: zodResolver(patientSchema) });
 
   const onSubmit = (data: PatientForm) => {
     const result = addPatient({
       name: data.name,
       age: data.age,
-      gender: data.gender,
-      address: data.address,
-      symptoms: data.symptoms,
+      sex: data.gender === "female" ? "F" : "M",
+      chiefComplaint: data.symptoms?.trim() || "Chờ điều dưỡng nhập triệu chứng",
+      arrivalAt: new Date().toLocaleTimeString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      waitMinutes: 0,
+      // Sinh hiệu và AI sẽ được nhập/tính ở bước triage kế tiếp.
+      vitals: { hr: 0, rr: 0, sbp: 0, dbp: 0, spo2: 0, temp: 0 },
+      aiEsi: 5,
+      aiConfidence: 0,
+      shap: [],
     });
-    if (result.ok) {
-      toast.success("Thêm bệnh nhân thành công");
+    if (result.ok && result.patientId) {
+      toast.success("Thêm bệnh nhân thành công — chuyển sang bước triage");
       reset();
+      router.push(`/nurse/ed-stays/${result.patientId}/triage`);
     } else {
       toast.error(result.error ?? "Lỗi khi thêm bệnh nhân");
     }
@@ -58,13 +72,8 @@ export default function NewPatientPage() {
           <select id="gender" {...register("gender")} className="border rounded px-2 py-1 w-full">
             <option value="male">Nam</option>
             <option value="female">Nữ</option>
-            <option value="other">Khác</option>
           </select>
           {errors.gender && <p className="text-sm text-red-500">{errors.gender.message}</p>}
-        </div>
-        <div>
-          <Label htmlFor="address">Địa chỉ</Label>
-          <Input id="address" {...register("address")} />
         </div>
         <div>
           <Label htmlFor="symptoms">Triệu chứng (tùy chọn)</Label>

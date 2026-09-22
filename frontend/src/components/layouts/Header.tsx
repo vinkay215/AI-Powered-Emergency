@@ -1,9 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
+import {
+  BackendStatusPill,
+  RealtimeStatusPill,
+} from "@/components/status-indicators";
 import { LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 
@@ -48,8 +50,10 @@ export function Header({ title, subtitle, actions }: HeaderProps) {
           </div>
         </div>
 
-        {/* Right: actions + user + logout */}
+        {/* Right: system status + actions + user + logout */}
         <div className="flex items-center gap-3 shrink-0">
+          <RealtimeStatusPill />
+          <BackendStatusPill />
           {actions}
           {user && (
             <div className="text-right hidden sm:block">
@@ -61,11 +65,11 @@ export function Header({ title, subtitle, actions }: HeaderProps) {
             variant="outline"
             size="sm"
             onClick={() => void logout()}
-            aria-label="Đăng xuất"
+            aria-label="Đổi vai trò"
             className="gap-1.5"
           >
             <LogOut className="size-4" />
-            <span className="hidden sm:inline">Đăng xuất</span>
+            <span className="hidden sm:inline">Đổi vai trò</span>
           </Button>
         </div>
       </div>

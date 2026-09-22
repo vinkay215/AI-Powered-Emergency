@@ -1,0 +1,1 @@
+Defines the FastAPI application entry point, shared dependencies, health probes, and versioned routers that expose emergency triage endpoints backed by repositories and services.

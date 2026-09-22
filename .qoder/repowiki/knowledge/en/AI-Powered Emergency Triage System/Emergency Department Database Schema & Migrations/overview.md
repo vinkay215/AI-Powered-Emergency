@@ -1,0 +1,1 @@
+PostgreSQL schema, migrations, and seed data for the Emergency Department triage system, defining roles, patients, visits, vitals, queue, beds, notifications, and audit tables.
