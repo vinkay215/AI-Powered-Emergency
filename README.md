@@ -1,83 +1,133 @@
 # AI-Powered Emergency Triage System
 
-Hệ thống phân loại bệnh nhân cấp cứu và điều phối luồng bệnh nhân bằng AI (ESI 1–5).
+Hệ thống phân loại bệnh nhân cấp cứu bằng AI theo ESI 1–5 và điều phối luồng
+bệnh nhân trong Khoa Cấp cứu.
 
-## Cấu trúc monorepo
+## Công nghệ
 
-```text
-AI-Powered-Emergency/
-├── frontend/          # Next.js + TypeScript + Tailwind + shadcn/ui
-├── backend/           # FastAPI + SQLAlchemy + PostgreSQL
-├── ai/                # Dataset, training, evaluation, model artifacts
-├── database/          # Migrations, seed data, DB scripts
-├── docs/              # Proposal, architecture, sprints, API, UI, testing
-├── tests/             # Integration & E2E tests
-├── scripts/           # setup / dev / build helpers
-├── docker/            # Docker extras
-└── .github/workflows/ # CI/CD
-```
+- Frontend: Next.js 16, React, TypeScript, Tailwind CSS.
+- Backend: FastAPI, SQLAlchemy 2.0, psycopg 3, Pydantic.
+- Database: PostgreSQL 16, database `ai_emergency`, schema
+  `ai_emergency_research` với 18 bảng 3NF hiện hữu.
+- Password: Argon2; không lưu plaintext.
 
-## Quick start (local)
+## Cấu hình
 
-1. Copy biến môi trường:
+macOS:
 
 ```bash
 cp .env.example .env
 ```
 
-2. Khởi động PostgreSQL (Docker):
+Windows PowerShell:
 
-```bash
-docker compose up -d db
+```powershell
+Copy-Item .env.example .env
 ```
 
-3. Backend:
+Điền `POSTGRES_PASSWORD` từ environment của PostgreSQL Docker và đặt
+`SECRET_KEY` mạnh. Không commit `.env`.
+
+```env
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5432
+POSTGRES_DB=ai_emergency
+POSTGRES_USER=ai_admin
+POSTGRES_PASSWORD=<required>
+POSTGRES_SCHEMA=ai_emergency_research
+```
+
+## Chạy dự án
+
+Khởi động container database đã tồn tại. Không tạo database mới và không chạy
+các file schema/migration prototype cũ:
+
+```bash
+docker start ai-emergency-postgres
+```
+
+Backend:
 
 ```bash
 cd backend
 python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS: source .venv/bin/activate
+python -m pip install -r requirements.txt
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-4. Frontend (sau khi khởi tạo Next.js):
+Frontend:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-## Tài liệu
+Phiên bản phát triển chuẩn được ghi trong `.nvmrc` (Node.js 20.20.2) và
+`.python-version` (Python 3.12.14). Chạy bằng Docker không yêu cầu cài hai
+runtime này trên máy host.
 
-- Sprint 0: `docs/sprints/SPRINT_0.md`
-- Architecture: `docs/architecture/ARCHITECTURE.md`
-- Cấu trúc thư mục gốc: `architechtural.md`
+Kiểm tra API:
 
-## Vai trò người dùng
+```bash
+curl http://localhost:8000/health
+curl http://localhost:8000/health/database
+```
 
-| Role    | Chức năng chính                                      |
-|---------|------------------------------------------------------|
-| Nurse   | Tiếp nhận bệnh nhân, nhập sinh hiệu, xem kết quả triage |
-| Doctor  | Xem queue, xác nhận/override ESI, xem XAI            |
-| Manager | Giám sát queue, giường, thống kê                     |
+- Swagger UI: <http://localhost:8000/docs>
+- Frontend: <http://localhost:3000>
+- Chi tiết backend và endpoint: [`backend/README.md`](backend/README.md)
 
-## Lưu ý
+## Docker Compose
 
-- Kết quả AI chỉ hỗ trợ quyết định, không thay thế đánh giá lâm sàng.
-- Không commit file `.env` hoặc model chứa dữ liệu nhạy cảm.
+`docker-compose.yml` chỉ chạy backend/frontend và kết nối tới PostgreSQL hiện
+hữu qua `host.docker.internal`. Sau khi tạo `.env` và điền
+`POSTGRES_PASSWORD`, chạy:
 
+```bash
+docker compose up --build -d
+docker compose logs -f
+```
 
-## Luồng hoạt động hệ thống (6 Giai đoạn)
+Compose dùng named volumes cho `node_modules` và `.next`, nên không dùng binary
+dependency trực tiếp từ Windows/macOS. Entrypoint tự chạy `npm ci`
+khi `package-lock.json` thay đổi; không cần xóa volume sau mỗi lần pull code.
 
-1. **Tiếp nhận (Điều dưỡng)**: Đăng nhập RBAC, tạo/tìm hồ sơ bệnh nhân, nhập hành chính + sinh hiệu (HR, BP, RR, SpO2, Temp, Pain) + triệu chứng, validate bắt buộc.
-2. **AI Đánh giá ESI & Xếp giường (Song song)**:
-   - AI Inference Service predict ESI 1-5 + độ tin cậy + SHAP explanation (<50ms). Fallback thủ công nếu AI timeout/lỗi (>100ms).
-   - Đồng thời xếp giường trống hoặc đưa vào danh sách chờ giường không phụ thuộc AI.
-3. **Hàng đợi ưu tiên (Tự động)**: Tính `priority_score` = ESI + Thời gian chờ. Kích hoạt cảnh báo chuông/nháy đỏ với ESI 1-2 (<1s). Broadcast WebSocket realtime.
-4. **Bác sĩ Xác nhận / Ghi đè**: Xem hàng đợi ưu tiên, xem SHAP explanation, xác nhận ESI hoặc Override (bắt buộc nhập lý do) → Ghi Audit Log đầy đủ.
-5. **Điều trị & Theo dõi**: Đo sinh hiệu định kỳ, re-triage nâng độ ưu tiên nếu bệnh nhân chuyển biến xấu.
-6. **Kết thúc ca bệnh**: Quyết định Xuất viện / Nhập viện / Chuyển viện / Tử vong → Giải phóng giường (Chờ khử khuẩn → Trống) → Rời hàng đợi cấp cứu.
+PostgreSQL phải publish `localhost:5432`; có thể đổi host phía container bằng
+`BACKEND_POSTGRES_HOST`.
 
-> 📌 Xem chi tiết sơ đồ tương tác đa thành phần tại [SEQUENCE_DIAGRAM.md](file:///Users/mac/Desktop/github%20push/AI-Powered-Emergency/docs/architecture/SEQUENCE_DIAGRAM.md).
+Kiểm tra cổng của đúng container trước khi chạy backend local:
+
+```bash
+docker port ai-emergency-postgres 5432
+```
+
+Nếu lệnh không trả về mapping như `0.0.0.0:5432`, backend chạy trên host sẽ không
+thể dùng `localhost:5432`; hãy publish cổng cho container hiện hữu hoặc chạy backend
+trong cùng Docker network. Không chạy migration để xử lý lỗi kết nối này.
+
+## Quy ước giảm xung đột giữa các nhánh
+
+- `.gitattributes` và `.editorconfig` chuẩn hóa source về UTF-8 + LF trên cả
+  Windows và macOS. Không đổi line ending hàng loạt trong một feature branch.
+- Không commit `.DS_Store`, `Thumbs.db`, `.pyc`, `__pycache__`, `.next`,
+  `node_modules` hoặc file `.env`.
+- Khi thêm package frontend, chạy `npm install --save-exact <package>` và commit
+  `package.json` cùng `package-lock.json`. Không sửa lockfile thủ công.
+- Sau khi pull thay đổi frontend, dùng `npm ci` nếu chạy local; với Docker chỉ
+  cần `docker compose up --build -d`.
+- Dependency backend được pin trong `backend/requirements.txt`. Khi nâng phiên
+  bản, thay đổi từng package có chủ đích và chạy toàn bộ pytest trước khi merge.
+- Không trộn formatting toàn repository với thay đổi nghiệp vụ trong cùng PR;
+  chỉ format các file thực sự được sửa.
+
+## Lưu ý dữ liệu
+
+- Không chạy `database/migrations/001_initial_ed_schema.sql`; đó là prototype
+  schema cũ và không khớp 18 bảng vận hành.
+- Không gọi `Base.metadata.create_all()`.
+- CSV MIMIC-IV-ED trong thư mục `ed` chỉ dùng huấn luyện AI, không import vào
+  database vận hành.
+- AI chỉ hỗ trợ quyết định, không thay thế đánh giá lâm sàng.

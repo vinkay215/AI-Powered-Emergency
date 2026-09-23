@@ -1,6 +1,5 @@
 # Database Design Specification
 
-<<<<<<< HEAD
 Tài liệu này là bản đặc tả chi tiết về các chức năng, thực thể dữ liệu và quy tắc nghiệp vụ phục vụ việc thiết kế Cơ sở dữ liệu cho dự án **AI-Powered Emergency Triage System**.
 
 Bản tài liệu đầy đủ đã được đồng bộ tại:
@@ -20,7 +19,7 @@ Bản tài liệu đầy đủ đã được đồng bộ tại:
 9. **Nhật ký hệ thống:** `audit_logs` (lưu vết can thiệp, dữ liệu cũ/mới JSONB)
 
 Xem chi tiết từng thuộc tính, ràng buộc và Prompt gửi ChatGPT trong file: [PROJECT_SPEC_FOR_DATABASE.md](../../PROJECT_SPEC_FOR_DATABASE.md).
-=======
+
 ## Phạm vi
 
 Hệ thống chỉ phục vụ **Khoa Cấp cứu (Emergency Department)**:
@@ -89,4 +88,3 @@ ESI 1 → score thấp nhất → đứng đầu queue trong ED
 2. Seed roles, beds G01–G20, tài khoản demo
 3. FastAPI models + REST API map schema
 4. Thay `localStorage` frontend bằng API
->>>>>>> a4176aabe3c5c5c9707f06aed973d9b8ad6b00e5

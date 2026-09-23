@@ -1,77 +1,100 @@
+"use client";
+
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { useBeds } from "@/lib/bed-store";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import Link from "next/link";
-import AppShell from "@/components/app-shell";
+import { AppShell } from "@/components/layouts/app-shell";
+import { PatientInformationFields } from "@/components/intake/PatientInformationFields";
+import {
+  patientInformationSchema,
+  type PatientInformationFormData,
+  type PatientInformationFormInput,
+} from "@/lib/validations/patient-information";
+import { createEdVisit, createPatient } from "@/services/api";
 
-const patientSchema = z.object({
-  name: z.string().min(1, "Tên không được để trống"),
-  age: z.coerce.number().min(0, "Tuổi không hợp lệ"),
-  gender: z.enum(["male", "female", "other"], "Giới tính"),
-  address: z.string().optional(),
-  symptoms: z.string().optional(),
-});
-
-type PatientForm = z.infer<typeof patientSchema>;
+function localDateTimeValue() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+}
 
 export default function NewPatientPage() {
-  const { addPatient } = useBeds();
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<PatientForm>({ resolver: zodResolver(patientSchema) });
+  const form = useForm<
+    PatientInformationFormInput,
+    undefined,
+    PatientInformationFormData
+  >({
+    resolver: zodResolver(patientInformationSchema),
+    defaultValues: {
+      patient_code: "",
+      date_of_birth: "",
+      biological_sex: "",
+      phone: "",
+      address: "",
+      is_deidentified: false,
+      visit_code: "",
+      arrived_at: localDateTimeValue(),
+      arrival_method: "",
+    },
+  });
 
-  const onSubmit = (data: PatientForm) => {
-    const result = addPatient({
-      name: data.name,
-      age: data.age,
-      gender: data.gender,
-      address: data.address,
-      symptoms: data.symptoms,
-    });
-    if (result.ok) {
-      toast.success("Thêm bệnh nhân thành công");
-      reset();
-    } else {
-      toast.error(result.error ?? "Lỗi khi thêm bệnh nhân");
+  const {
+    handleSubmit,
+    formState: { isSubmitting },
+    reset,
+  } = form;
+
+  const onSubmit = async (data: PatientInformationFormData) => {
+    try {
+      const patient = await createPatient({
+        patient_code: data.patient_code,
+        date_of_birth: data.date_of_birth || undefined,
+        biological_sex: data.biological_sex || undefined,
+        phone: data.phone?.trim() || undefined,
+        address: data.address?.trim() || undefined,
+        is_deidentified: data.is_deidentified,
+      });
+
+      await createEdVisit({
+        visit_code: data.visit_code,
+        patient_id: patient.patient_id,
+        arrived_at: new Date(data.arrived_at).toISOString(),
+        arrival_method: data.arrival_method || undefined,
+      });
+
+      toast.success("Đã tạo bệnh nhân và lượt khám cấp cứu");
+      reset({
+        patient_code: "",
+        date_of_birth: "",
+        biological_sex: "",
+        phone: "",
+        address: "",
+        is_deidentified: false,
+        visit_code: "",
+        arrived_at: localDateTimeValue(),
+        arrival_method: "",
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không thể tạo lượt tiếp nhận");
     }
   };
 
   return (
     <AppShell role="nurse" title="Thêm bệnh nhân mới" subtitle="Điều dưỡng">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 max-w-lg mx-auto">
-        <div>
-          <Label htmlFor="name">Tên bệnh nhân</Label>
-          <Input id="name" {...register("name")} />
-          {errors.name && <p className="text-sm text-red-500">{errors.name.message}</p>}
-        </div>
-        <div>
-          <Label htmlFor="age">Tuổi</Label>
-          <Input id="age" type="number" {...register("age")} />
-          {errors.age && <p className="text-sm text-red-500">{errors.age.message}</p>}
-        </div>
-        <div>
-          <Label htmlFor="gender">Giới tính</Label>
-          <select id="gender" {...register("gender")} className="border rounded px-2 py-1 w-full">
-            <option value="male">Nam</option>
-            <option value="female">Nữ</option>
-            <option value="other">Khác</option>
-          </select>
-          {errors.gender && <p className="text-sm text-red-500">{errors.gender.message}</p>}
-        </div>
-        <div>
-          <Label htmlFor="address">Địa chỉ</Label>
-          <Input id="address" {...register("address")} />
-        </div>
-        <div>
-          <Label htmlFor="symptoms">Triệu chứng (tùy chọn)</Label>
-          <Input id="symptoms" {...register("symptoms")} />
-        </div>
+        <PatientInformationFields form={form} />
         <div className="flex gap-4">
-          <button type="submit" className={cn(buttonVariants({ size: "lg" }))}>Thêm</button>
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className={cn(buttonVariants({ size: "lg" }))}
+          >
+            {isSubmitting ? "Đang lưu..." : "Tạo lượt tiếp nhận"}
+          </button>
           <Link href="/nurse/dashboard" className={cn(buttonVariants({ variant: "outline", size: "lg" }))}>Hủy</Link>
         </div>
       </form>

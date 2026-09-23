@@ -32,7 +32,7 @@ docker start ai-emergency-postgres
 cd backend
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
-# Linux/macOS: source .venv/bin/activate
+# macOS: source .venv/bin/activate
 python -m pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```

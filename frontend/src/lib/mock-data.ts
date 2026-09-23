@@ -16,7 +16,7 @@ export interface PatientRecord {
   visitId: string;
   name: string;
   age: number;
-  sex: "M" | "F";
+  sex: "M" | "F" | "O";
   chiefComplaint: string;
   arrivalAt: string;
   waitMinutes: number;

@@ -12,4 +12,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: CD placeholder
-        run: echo "Configure deployment target in Sprint later (Docker / cloud)."
+        run: echo "Configure deployment target when the release pipeline is ready."
