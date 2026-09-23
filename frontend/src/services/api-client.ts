@@ -10,6 +10,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     useAuthStore.getState().clearAuth();
     if (typeof window !== "undefined" && window.location.pathname !== "/login") window.location.assign("/login");
   }
-  if (!response.ok) throw new Error(`API request failed (${response.status})`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as any;
+    const errorMsg = body?.error?.message || body?.detail || `API request failed (${response.status})`;
+    throw new Error(errorMsg);
+  }
   return response.status === 204 ? (undefined as T) : response.json();
 }

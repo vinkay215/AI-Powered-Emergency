@@ -104,9 +104,11 @@ class PatientCreate(BaseModel):
     emergency_contacts: list[EmergencyContactCreate] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def one_primary_contact(self) -> "PatientCreate":
+    def validate_patient(self) -> "PatientCreate":
+        if self.date_of_birth and self.date_of_birth > date.today():
+            raise ValueError("Ngày sinh không thể ở trong tương lai")
         if sum(contact.is_primary for contact in self.emergency_contacts) > 1:
-            raise ValueError("A patient can have at most one primary emergency contact")
+            raise ValueError("Bệnh nhân chỉ có thể có tối đa một người liên hệ khẩn cấp chính")
         return self
 
 

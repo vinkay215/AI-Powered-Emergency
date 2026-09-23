@@ -83,6 +83,33 @@ Swagger UI: <http://localhost:8000/docs>
 Các thao tác quan trọng tạo bản ghi `audit_events`. Phân giường khóa hàng bằng
 `SELECT ... FOR UPDATE` và luôn giữ lịch sử trong `bed_assignments`.
 
+## Xử lý lỗi (Error Handling)
+
+API sử dụng cấu trúc JSON thống nhất để trả về thông báo lỗi cho client:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "Mã lỗi (VD: VALIDATION_ERROR, CONFLICT, NOT_FOUND...)",
+    "message": "Thông báo lỗi thân thiện cho người dùng",
+    "details": [
+      {
+        "field": "Tên trường bị lỗi",
+        "message": "Chi tiết lỗi"
+      }
+    ]
+  }
+}
+```
+
+Các mã HTTP Status Code tương ứng:
+- **422 Unprocessable Entity (`VALIDATION_ERROR`)**: Lỗi kiểm tra dữ liệu đầu vào (Schema validation, vd: ngày sinh ở tương lai, có hơn 1 liên hệ khẩn cấp chính).
+- **409 Conflict (`CONFLICT`)**: Dữ liệu bị trùng lặp (vd: CCCD, mã bệnh nhân, mã hồ sơ đã tồn tại).
+- **400 Bad Request (`INVALID_DATA`)**: Trạng thái dữ liệu không hợp lệ theo logic nghiệp vụ.
+- **404 Not Found (`NOT_FOUND`)**: Không tìm thấy tài nguyên.
+- **500 Internal Server Error (`DATABASE_ERROR` / `INTERNAL_SERVER_ERROR`)**: Lỗi CSDL hoặc hệ thống ngoại lệ khác.
+
 ## Test
 
 ```bash
