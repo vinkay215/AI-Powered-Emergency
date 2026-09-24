@@ -1,3 +1,5 @@
+import { useAuthStore } from "@/stores/useAuthStore";
+
 const API_URL = "/api/backend";
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -167,16 +169,87 @@ export type SubmitIntakeResponse = {
  * Sẽ được thay bằng API triage thật khi endpoint intake hoàn tất.
  */
 export async function submitPatientIntake(
-  data: unknown
+  data: any
 ): Promise<SubmitIntakeResponse> {
-  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const userId = useAuthStore.getState().user?.id;
+  if (!userId) {
+    throw new Error("Không tìm thấy thông tin người dùng. Vui lòng đăng nhập lại.");
+  }
+
+  const getNum = (val: any) => (val !== "" && val !== undefined && val !== null) ? Number(val) : null;
+
+  // 1. Create Patient
+  const safeName = (data.name || "UNNAMED").toUpperCase().replace(/\s+/g, '-');
+  const patientCode = `${safeName}-${Date.now().toString().slice(-4)}`;
+  const biological_sex = data.gender === "Nam" ? "male" : data.gender === "Nữ" ? "female" : "other";
+  
+  let date_of_birth = null;
+  if (data.age) {
+    const year = new Date().getFullYear() - Number(data.age);
+    date_of_birth = `${year}-01-01`;
+  }
+  
+  const patient = await createPatient({
+    patient_code: patientCode,
+    date_of_birth,
+    biological_sex,
+    is_deidentified: false,
+    emergency_contacts: [],
+  });
+
+  // 2. Create Visit
+  const visitCode = `VS-${Date.now().toString().slice(-6)}`;
+  const today = new Date().toISOString().split("T")[0];
+  const arrived_at = new Date(`${today}T${data.arrivalTime || "00:00"}:00`).toISOString();
+  
+  const visit = await createEdVisit({
+    visit_code: visitCode,
+    patient_id: patient.patient_id,
+    arrived_at,
+    arrival_method: "walk_in",
+  });
+
+  // 3. Create Assessment
+  let consciousness_level = "alert";
+  if (data.mentalStatus === "Lơ mơ") consciousness_level = "voice";
+  else if (data.mentalStatus === "Hôn mê") consciousness_level = "unresponsive";
+  else if (data.mentalStatus === "Kích thích") consciousness_level = "unknown";
+
+  const vital_signs = [];
+  const temp = getNum(data.temperature);
+  const hr = getNum(data.heartRate);
+  const rr = getNum(data.respiratoryRate);
+  const spo2 = getNum(data.spo2);
+  const sysBp = getNum(data.systolicBp);
+  const diaBp = getNum(data.diastolicBp);
+
+  if (temp !== null || hr !== null || rr !== null || spo2 !== null || sysBp !== null || diaBp !== null) {
+    vital_signs.push({
+      measured_at: new Date().toISOString(),
+      temperature_c: temp,
+      heart_rate_bpm: hr,
+      respiratory_rate_bpm: rr,
+      spo2_percent: spo2,
+      systolic_bp_mmhg: sysBp,
+      diastolic_bp_mmhg: diaBp,
+      source: "manual",
+      recorded_by: userId
+    });
+  }
+
+  await createTriageAssessment(visit.visit_id, {
+    assessed_at: new Date().toISOString(),
+    chief_complaint: data.chiefComplaint,
+    medical_history: data.medicalHistory || null,
+    pain_score: getNum(data.painScore),
+    consciousness_level,
+    recorded_by: userId,
+    vital_signs,
+    ready_for_inference: false
+  });
 
   return {
     success: true,
-    message: "Dữ liệu intake đã được gửi thành công",
-    prediction: {
-      esiLevel: Math.floor(Math.random() * 5) + 1,
-      confidence: 0.75 + Math.random() * 0.2,
-    },
+    message: "Dữ liệu patient encounter đã được lưu thành công vào hệ thống",
   };
 }
