@@ -5,11 +5,16 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+# pyrefly: ignore [missing-import]
 from fastapi import HTTPException, status
+# pyrefly: ignore [missing-import]
 from sqlalchemy import select
+# pyrefly: ignore [missing-import]
 from sqlalchemy.exc import SQLAlchemyError
+# pyrefly: ignore [missing-import]
 from sqlalchemy.orm import Session, selectinload
 
+from app.repositories import ResourceNotFoundError, InvalidStateError
 from app.models import AuditLog, EmergencyVisit, Patient, Symptom, VitalSign
 from app.schemas.encounter import EncounterCreate, EncounterUpdate, VitalSignsInput
 
@@ -144,19 +149,13 @@ class EncounterService:
         except SQLAlchemyError as exc:
             db.rollback()
             logger.exception("Unable to create emergency encounter")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Không thể lưu ca tiếp nhận. Vui lòng thử lại.",
-            ) from exc
+            raise SQLAlchemyError("Không thể lưu ca tiếp nhận. Vui lòng thử lại.") from exc
 
     @classmethod
     def get_encounter_by_id(cls, db: Session, encounter_id: UUID) -> EmergencyVisit:
         encounter = db.scalar(cls._query().where(EmergencyVisit.id == encounter_id))
         if encounter is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Không tìm thấy thông tin ca bệnh cấp cứu",
-            )
+            raise ResourceNotFoundError("Không tìm thấy thông tin ca bệnh cấp cứu")
         return encounter
 
     @classmethod
@@ -165,10 +164,7 @@ class EncounterService:
     ) -> EmergencyVisit:
         encounter = cls.get_encounter_by_id(db, encounter_id)
         if data.status is not None and data.status.value == "completed":
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Hoàn tất ca bệnh phải thực hiện qua quy trình disposition",
-            )
+            raise InvalidStateError ("Hoàn tất ca bệnh phải thực hiện qua quy trình disposition")
 
         changes = data.model_dump(mode="json", exclude_unset=True)
         try:
@@ -207,7 +203,4 @@ class EncounterService:
         except SQLAlchemyError as exc:
             db.rollback()
             logger.exception("Unable to update emergency encounter %s", encounter_id)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Không thể cập nhật ca bệnh. Vui lòng thử lại.",
-            ) from exc
+            raise SQLAlchemyError("Không thể cập nhật ca bệnh. Vui lòng thử lại.") from exc
