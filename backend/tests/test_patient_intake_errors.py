@@ -6,7 +6,7 @@ from app.main import app
 from app.api.dependencies import get_repository
 from app.repositories.emergency import ConflictError
 from app.schemas.emergency import PatientCreate, EdVisitCreate
-from pydantic import ValidationError
+
 
 USER_ID = uuid4()
 FAKE_PATIENT_ID = uuid4()

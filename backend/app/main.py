@@ -43,9 +43,30 @@ def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResp
     details = []
     for err in exc.errors():
         field = err["loc"][-1] if err["loc"] else "unknown"
+        msg = err.get("msg", "Dữ liệu không hợp lệ")
+        
+        # Dịch các lỗi phổ biến của Pydantic sang tiếng Việt
+        err_type = err.get("type", "")
+        if err_type == "greater_than_equal":
+            ge = err.get("ctx", {}).get("ge")
+            msg = f"Giá trị phải lớn hơn hoặc bằng {ge}"
+        elif err_type == "less_than_equal":
+            le = err.get("ctx", {}).get("le")
+            msg = f"Giá trị phải nhỏ hơn hoặc bằng {le}"
+        elif err_type == "missing":
+            msg = "Trường dữ liệu này là bắt buộc"
+        elif err_type == "string_too_short":
+            min_len = err.get("ctx", {}).get("min_length")
+            msg = f"Chuỗi quá ngắn, yêu cầu ít nhất {min_len} ký tự"
+        elif err_type == "string_too_long":
+            max_len = err.get("ctx", {}).get("max_length")
+            msg = f"Chuỗi quá dài, tối đa {max_len} ký tự"
+        elif "Value error, " in msg:
+            msg = msg.replace("Value error, ", "")
+
         details.append({
             "field": str(field),
-            "message": err.get("msg", "Dữ liệu không hợp lệ")
+            "message": msg
         })
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

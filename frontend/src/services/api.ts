@@ -9,7 +9,10 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as any;
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+      detail?: string;
+    } | null;
     const errorMsg = body?.error?.message || body?.detail || `API request failed (${response.status})`;
     throw new Error(errorMsg);
   }

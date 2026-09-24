@@ -317,7 +317,7 @@ class EmergencyRepository:
             raise ResourceNotFoundError("Triage assessment not found")
         if not assessment.ready_for_inference:
             raise InvalidStateError(
-                "A complete, valid vital-sign snapshot is required before AI inference"
+                "Dữ liệu sinh hiệu phải đầy đủ và hợp lệ trước khi sử dụng cho AI inference"
             )
         if self.db.get(ModelVersion, payload.model_version_id) is None:
             raise ResourceNotFoundError("Model version not found")

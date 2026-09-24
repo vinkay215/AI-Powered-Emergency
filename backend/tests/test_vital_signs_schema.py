@@ -56,12 +56,12 @@ def test_invalid_snapshot_is_not_ready_for_inference() -> None:
 
 
 def test_rejects_diastolic_pressure_greater_than_systolic() -> None:
-    with pytest.raises(ValidationError, match="Systolic blood pressure"):
+    with pytest.raises(ValidationError, match="Huyết áp tâm thu"):
         complete_vitals(systolic_bp_mmhg=70, diastolic_bp_mmhg=80)
 
 
 def test_ai_prediction_requires_an_input_snapshot() -> None:
-    with pytest.raises(ValidationError, match="input snapshot"):
+    with pytest.raises(ValidationError, match="dữ liệu đầu vào"):
         AiPredictionCreate(
             model_version_id=uuid4(),
             predicted_esi=2,
@@ -85,5 +85,5 @@ def test_repository_rejects_prediction_for_an_assessment_not_ready_for_inference
         input_snapshot={"heart_rate_bpm": 88},
     )
 
-    with pytest.raises(InvalidStateError, match="complete, valid vital-sign"):
+    with pytest.raises(InvalidStateError, match="Dữ liệu sinh hiệu phải đầy đủ"):
         repository.create_prediction(uuid4(), payload)
