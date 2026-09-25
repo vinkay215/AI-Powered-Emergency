@@ -169,6 +169,7 @@ export type SubmitIntakeResponse = {
  * Sẽ được thay bằng API triage thật khi endpoint intake hoàn tất.
  */
 export async function submitPatientIntake(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data: any
 ): Promise<SubmitIntakeResponse> {
   const userId = useAuthStore.getState().user?.id;
@@ -176,6 +177,7 @@ export async function submitPatientIntake(
     throw new Error("Không tìm thấy thông tin người dùng. Vui lòng đăng nhập lại.");
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const getNum = (val: any) => (val !== "" && val !== undefined && val !== null) ? Number(val) : null;
 
   // 1. Create Patient
