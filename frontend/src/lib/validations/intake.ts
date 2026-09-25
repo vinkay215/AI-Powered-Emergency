@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const requiredNumber = (message: string) => z.number({ error: message });
+const requiredNumber = (message: string) => z.number({ required_error: message, invalid_type_error: message });
 
 export const vitalSignsSchema = z
   .object({

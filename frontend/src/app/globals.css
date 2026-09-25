@@ -105,15 +105,18 @@
   * {
     @apply border-border outline-ring/50;
   }
+
   html {
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
+
   body {
     @apply bg-background text-foreground;
     overflow-x: hidden;
   }
+
   button,
   a,
   [role="button"],
@@ -158,6 +161,7 @@
     opacity: 0;
     transform: translateY(12px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -168,6 +172,7 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
