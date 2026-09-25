@@ -1,24 +1,27 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { ACCESS_TOKEN_COOKIE, type AuthUser } from "@/lib/auth";
-import type { UserRole } from "@/types";
+import {
+  ACCESS_TOKEN_COOKIE,
+  BACKEND_ROLE_MAP,
+  type AuthUser,
+} from "@/lib/auth";
+import { verifyDemoAccessToken } from "@/lib/demo-auth";
 
 const API_URL =
   process.env.BACKEND_API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
   "http://localhost:8000";
 
-const ROLE_MAP: Record<string, UserRole> = {
-  administrator: "admin",
-  nurse: "nurse",
-  doctor: "doctor",
-  ed_manager: "manager",
-};
+const ROLE_MAP = BACKEND_ROLE_MAP;
 
 export async function GET() {
   const jar = await cookies();
   const token = jar.get(ACCESS_TOKEN_COOKIE)?.value;
   if (!token) return NextResponse.json({ user: null });
+
+  // Demo JWT (signed locally when backend was offline)
+  const demoUser = verifyDemoAccessToken(token);
+  if (demoUser) return NextResponse.json({ user: demoUser, mode: "demo" });
 
   let backendResponse: Response;
   try {
@@ -27,10 +30,7 @@ export async function GET() {
       cache: "no-store",
     });
   } catch {
-    return NextResponse.json(
-      { user: null, error: "Không thể kết nối dịch vụ xác thực" },
-      { status: 503 }
-    );
+    return NextResponse.json({ user: null });
   }
 
   if (!backendResponse.ok) {

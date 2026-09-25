@@ -28,7 +28,15 @@ VisitStatus = Literal[
 
 
 class AccountCreate(BaseModel):
-    role_code: Literal["administrator", "doctor", "ed_manager", "nurse"]
+    # Seed roles: admin/nurse/doctor/manager. Aliases kept for older clients.
+    role_code: Literal[
+        "admin",
+        "administrator",
+        "nurse",
+        "doctor",
+        "manager",
+        "ed_manager",
+    ]
     display_name: str = Field(min_length=1, max_length=150)
     username: str = Field(min_length=3, max_length=80)
     password: SecretStr = Field(min_length=8)

@@ -8,8 +8,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth-provider";
+import { roleMeta } from "@/lib/mock-data";
+import type { UserRole } from "@/types";
 
 import styles from "./Login.module.css";
+
+/** Demo accounts — provision via `scripts/seed_demo_accounts.py`. */
+const DEMO_LOGINS: Array<{
+  role: UserRole;
+  identifier: string;
+  password: string;
+}> = [
+  { role: "admin", identifier: "admin@hospital.local", password: "admin1234" },
+  { role: "nurse", identifier: "nurse@hospital.local", password: "nurse1234" },
+  { role: "doctor", identifier: "doctor@hospital.local", password: "doctor1234" },
+  { role: "manager", identifier: "manager@hospital.local", password: "manager1234" },
+];
 
 function LoginForm() {
   const { login } = useAuth();
@@ -22,7 +36,6 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  // Hiển thị thông báo nếu bị middleware từ chối quyền
   const displayError =
     error ||
     (urlError === "access_denied"
@@ -40,11 +53,17 @@ function LoginForm() {
     setPending(false);
   }
 
+  function fillDemo(demoIdentifier: string, demoPassword: string) {
+    setIdentifier(demoIdentifier);
+    setPassword(demoPassword);
+    setError(null);
+  }
+
   return (
     <section className={styles.formSection}>
       <h2 className={styles.formTitle}>Đăng nhập</h2>
       <p className={styles.formCaption}>
-        Hệ thống AI-Emergency — vui lòng đăng nhập để tiếp tục.
+        Hệ thống AI-Emergency — đăng nhập bằng tài khoản được cấp quyền theo vai trò.
       </p>
 
       {displayError ? (
@@ -68,7 +87,7 @@ function LoginForm() {
               setIdentifier(e.target.value);
               setError(null);
             }}
-            placeholder="Nhập tên tài khoản hoặc email"
+            placeholder="nurse@hospital.local"
             required
             disabled={pending}
           />
@@ -109,6 +128,28 @@ function LoginForm() {
         </Button>
       </form>
 
+      <div className={styles.demoContainer}>
+        <p className={styles.demoTitle}>Tài khoản demo</p>
+        <div className={styles.demoList}>
+          {DEMO_LOGINS.map((demo) => (
+            <button
+              key={demo.identifier}
+              type="button"
+              className={styles.demoButton}
+              onClick={() => fillDemo(demo.identifier, demo.password)}
+              disabled={pending}
+            >
+              <span className="font-medium text-[var(--ink)]">
+                {roleMeta[demo.role].label}
+              </span>
+              <span className="mt-0.5 block break-all text-xs text-[var(--muted-ink)]">
+                {demo.identifier} / {demo.password}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <p className={styles.bottomLink}>
         <Link href="/" className={styles.homeLink}>
           Về trang chủ
@@ -136,7 +177,8 @@ export default function LoginPage() {
           </h1>
           <p className={styles.subtitle}>
             Mỗi tài khoản truy cập workspace Khoa Cấp cứu theo vai trò: Điều
-            dưỡng, Bác sĩ, Quản lý khoa hoặc Admin.
+            dưỡng, Bác sĩ, Quản lý khoa hoặc Admin. Phân quyền được kiểm soát
+            bằng JWT HttpOnly cookie.
           </p>
         </section>
 
@@ -147,4 +189,3 @@ export default function LoginPage() {
     </main>
   );
 }
-

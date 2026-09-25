@@ -86,10 +86,13 @@ export function getPostLoginPath(
   return canAccessRoute(role, pathname) ? requestedPath : ROLE_HOME[role];
 }
 
-const BACKEND_ROLE_MAP: Record<string, UserRole> = {
+/** Map JWT/DB role codes → frontend UserRole (seed + legacy aliases). */
+export const BACKEND_ROLE_MAP: Record<string, UserRole> = {
+  admin: "admin",
   administrator: "admin",
   nurse: "nurse",
   doctor: "doctor",
+  manager: "manager",
   ed_manager: "manager",
 };
 

@@ -8,7 +8,12 @@ from app.api.dependencies import get_current_user, get_repository, require_provi
 from app.core.security import SecurityConfigurationError, create_access_token
 from app.realtime import events as realtime_events
 from app.realtime.manager import emit_event
-from app.repositories import EmergencyRepository, InvalidStateError
+from app.repositories import (
+    ConflictError,
+    EmergencyRepository,
+    InvalidStateError,
+    ResourceNotFoundError,
+)
 from app.schemas.emergency import (
     AccountCreate,
     AccountRead,
@@ -65,7 +70,18 @@ def create_account(
     payload: AccountCreate,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.create_account(payload)
+    try:
+        return repository.create_account(payload)
+    except ResourceNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except ConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Account already exists",
+        ) from exc
 
 
 @router.post("/auth/login", response_model=LoginResponse)
