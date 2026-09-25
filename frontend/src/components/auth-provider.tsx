@@ -6,67 +6,101 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useSyncExternalStore,
+  useState,
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import { ROLE_HOME, type AuthUser } from "@/lib/auth";
-import {
-  applyStoredMockRole,
-  getMockAuthUser,
-  subscribeMockAuth,
-  switchMockRole,
-} from "@/lib/mock-auth";
-import type { UserRole } from "@/types";
+import type { AuthUser } from "@/lib/auth";
+import { getPostLoginPath } from "@/lib/auth";
+import { useAuthStore } from "@/stores/useAuthStore";
 
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
+  login: (identifier: string, password: string, nextPath?: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
-  switchRole: (role: UserRole) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/**
- * AUTH TẠM BỎ (chưa cài backend auth / JWT key): provider chỉ cấp user demo
- * theo vai trò chọn ở màn hình /login (xem `@/lib/mock-auth`).
- *
- * Khi cài lại auth thật: khôi phục `src/proxy.ts`, `src/app/api/auth/*`,
- * `src/components/auth/ProtectedRoute.tsx` (git history) và thay phần mock
- * bên dưới bằng flow fetch `/api/auth/me` + `login(identifier, password)`.
- */
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const user = useSyncExternalStore(
-    subscribeMockAuth,
-    getMockAuthUser,
-    getMockAuthUser
-  );
+export function AuthProvider({
+  children,
+  initialUser = null,
+}: {
+  children: ReactNode;
+  initialUser?: AuthUser | null;
+}) {
+  const [user, setUser] = useState<AuthUser | null>(initialUser);
+  const [loading, setLoading] = useState(initialUser === null);
   const router = useRouter();
+  const setStoredAuth = useAuthStore((state) => state.setAuth);
+  const clearStoredAuth = useAuthStore((state) => state.clearAuth);
 
-  // Áp vai trò đã chọn từ localStorage sau hydrate. Cập nhật external store
-  // (không phải React state) nên không vi phạm quy tắc hook React 19.
   useEffect(() => {
-    applyStoredMockRole();
-  }, []);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/me");
+        const data = (await res.json()) as { user: AuthUser | null };
+        if (!cancelled) {
+          setUser(data.user);
+          if (data.user) setStoredAuth(data.user);
+          else clearStoredAuth();
+        }
+      } catch {
+        if (!cancelled) {
+          setUser(null);
+          clearStoredAuth();
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clearStoredAuth, setStoredAuth]);
 
-  const switchRole = useCallback(
-    (role: UserRole) => {
-      switchMockRole(role);
-      router.replace(ROLE_HOME[role]);
+  const login = useCallback(
+    async (identifier: string, password: string, nextPath?: string) => {
+      let res: Response;
+      try {
+        res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier, password }),
+        });
+      } catch {
+        return { ok: false, error: "Không thể kết nối máy chủ đăng nhập" };
+      }
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        return { ok: false, error: data.error ?? "Đăng nhập thất bại" };
+      }
+      setUser(data.user);
+      setStoredAuth(data.user);
+      const target = getPostLoginPath(data.user.role, nextPath);
+      router.replace(target);
       router.refresh();
+      return { ok: true };
     },
-    [router]
+    [router, setStoredAuth]
   );
 
   const logout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    clearStoredAuth();
     router.replace("/login");
     router.refresh();
-  }, [router]);
+  }, [clearStoredAuth, router]);
 
   const value = useMemo(
-    () => ({ user, loading: false, logout, switchRole }),
-    [user, logout, switchRole]
+    () => ({ user, loading, login, logout }),
+    [user, loading, login, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

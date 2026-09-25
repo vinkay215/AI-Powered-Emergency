@@ -16,7 +16,7 @@ import { AppShell } from "@/components/layouts/app-shell";
 const patientSchema = z.object({
   name: z.string().min(1, "Tên không được để trống"),
   age: z.coerce.number().min(0, "Tuổi không hợp lệ"),
-  gender: z.enum(["male", "female"], "Giới tính không hợp lệ"),
+  gender: z.enum(["male", "female"]),
   symptoms: z.string().optional(),
 });
 

@@ -58,6 +58,14 @@ export function switchMockRole(role: UserRole): void {
   setState({ role, user: mockUserForRole(role) });
 }
 
+/** Xóa vai trò demo đã lưu và reset store (dùng khi đăng xuất / đổi phiên). */
+export function clearMockAuth(): void {
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(MOCK_ROLE_STORAGE_KEY);
+  }
+  setState({ role: "admin", user: mockUserForRole("admin") });
+}
+
 /** Áp vai trò đã lưu từ localStorage (gọi một lần ở client sau hydrate). */
 export function applyStoredMockRole(): void {
   const stored = readStoredRole();

@@ -39,65 +39,111 @@ const ROLE_NAV: Record<UserRole, NavLink[]> = {
     { href: "/manager/beds/grid", label: "Lưới giường", icon: <BedDouble className="size-4" /> },
   ],
   admin: [
+    { href: "/admin", label: "Tổng quan Admin", icon: <LayoutDashboard className="size-4" /> },
     { href: "/admin/queue-config", label: "Cấu hình hàng đợi", icon: <Settings className="size-4" /> },
   ],
 };
 
 export interface SidebarProps {
   role: UserRole;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }
 
 /**
  * Reusable sidebar with role‑based navigation links.
- * Uses glassmorphism styling. Collapsible on desktop, hidden on mobile.
+ * Desktop: collapsible rail. Mobile: overlay drawer when open.
  */
-export function Sidebar({ role }: SidebarProps) {
+export function Sidebar({
+  role,
+  mobileOpen = false,
+  onMobileClose,
+}: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const links = ROLE_NAV[role] ?? [];
 
   return (
-    <aside
-      className={cn(
-        "hidden shrink-0 md:flex flex-col border-r border-[var(--line)]",
-        "bg-[color-mix(in_oklab,var(--surface)_96%,transparent)] backdrop-blur-md",
-        "min-h-[calc(100vh-4rem)] transition-[width] duration-300 ease-in-out",
-        collapsed ? "w-16" : "w-64"
+    <>
+      <aside
+        className={cn(
+          "hidden shrink-0 md:flex flex-col border-r border-[var(--line)]",
+          "bg-[color-mix(in_oklab,var(--surface)_96%,transparent)] backdrop-blur-md",
+          "min-h-[calc(100vh-4rem)] transition-[width] duration-300 ease-in-out",
+          collapsed ? "w-16" : "w-64"
+        )}
+      >
+        <div
+          className={cn(
+            "flex items-center gap-2 border-b border-[var(--line)] px-4 py-3",
+            collapsed && "justify-center px-2"
+          )}
+        >
+          <Activity className="size-5 text-[var(--teal)] shrink-0" />
+          {!collapsed && (
+            <span className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--teal)]">
+              TriageFlow
+            </span>
+          )}
+        </div>
+
+        <nav className="flex flex-col gap-1 p-3 flex-1">
+          {links.map((link) => (
+            <NavItem
+              key={link.href + link.label}
+              href={link.href}
+              label={collapsed ? "" : link.label}
+              icon={link.icon}
+            />
+          ))}
+        </nav>
+
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          className="flex items-center justify-center border-t border-[var(--line)] py-3 text-[var(--muted-ink)] hover:text-[var(--ink)] transition-colors"
+          aria-label={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
+        >
+          {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
+        </button>
+      </aside>
+
+      {mobileOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          aria-label="Đóng menu"
+          onClick={onMobileClose}
+        />
       )}
-    >
-      {/* Brand mini */}
-      <div className={cn(
-        "flex items-center gap-2 border-b border-[var(--line)] px-4 py-3",
-        collapsed && "justify-center px-2"
-      )}>
-        <Activity className="size-5 text-[var(--teal)] shrink-0" />
-        {!collapsed && (
+
+      <aside
+        className={cn(
+          "fixed bottom-0 left-0 top-14 z-50 flex w-64 flex-col border-r border-[var(--line)] sm:top-16",
+          "bg-[color-mix(in_oklab,var(--surface)_98%,transparent)] backdrop-blur-md",
+          "transition-transform duration-300 ease-in-out md:hidden",
+          mobileOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
+        )}
+        aria-hidden={!mobileOpen}
+      >
+        <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-3">
+          <Activity className="size-5 text-[var(--teal)] shrink-0" />
           <span className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--teal)]">
             TriageFlow
           </span>
-        )}
-      </div>
+        </div>
 
-      {/* Nav links */}
-      <nav className="flex flex-col gap-1 p-3 flex-1">
-        {links.map((link) => (
-          <NavItem
-            key={link.href + link.label}
-            href={link.href}
-            label={collapsed ? "" : link.label}
-            icon={link.icon}
-          />
-        ))}
-      </nav>
-
-      {/* Collapse toggle */}
-      <button
-        type="button"
-        onClick={() => setCollapsed((c) => !c)}
-        className="flex items-center justify-center border-t border-[var(--line)] py-3 text-[var(--muted-ink)] hover:text-[var(--ink)] transition-colors"
-        aria-label={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
-      >
-        {collapsed ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
-      </button>
-    </aside>
+        <nav className="flex flex-col gap-1 p-3 flex-1 overflow-y-auto">
+          {links.map((link) => (
+            <NavItem
+              key={`mobile-${link.href}-${link.label}`}
+              href={link.href}
+              label={link.label}
+              icon={link.icon}
+              onNavigate={onMobileClose}
+            />
+          ))}
+        </nav>
+      </aside>
+    </>
   );
 }
