@@ -155,6 +155,9 @@ class EmergencyRepository:
         }
 
     def create_patient(self, payload: PatientCreate) -> Patient:
+        if self.db.scalar(select(Patient).where(Patient.patient_code == payload.patient_code)) is not None:
+            raise ConflictError(f"Mã bệnh nhân/CCCD '{payload.patient_code}' đã tồn tại trong hệ thống")
+
         data = payload.model_dump(exclude={"emergency_contacts"})
         patient = Patient(**data)
         self.db.add(patient)
@@ -216,6 +219,9 @@ class EmergencyRepository:
 
     def create_visit(self, payload: EdVisitCreate) -> EdVisit:
         self.get_patient(payload.patient_id)
+        if self.db.scalar(select(EdVisit).where(EdVisit.visit_code == payload.visit_code)) is not None:
+            raise ConflictError(f"Mã hồ sơ '{payload.visit_code}' đã tồn tại trong hệ thống")
+
         visit = EdVisit(**payload.model_dump())
         self.db.add(visit)
         self._flush()
@@ -311,7 +317,7 @@ class EmergencyRepository:
             raise ResourceNotFoundError("Triage assessment not found")
         if not assessment.ready_for_inference:
             raise InvalidStateError(
-                "A complete, valid vital-sign snapshot is required before AI inference"
+                "Dữ liệu sinh hiệu phải đầy đủ và hợp lệ trước khi sử dụng cho AI inference"
             )
         if self.db.get(ModelVersion, payload.model_version_id) is None:
             raise ResourceNotFoundError("Model version not found")

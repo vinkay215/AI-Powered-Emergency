@@ -52,8 +52,13 @@ class FakeEmergencyRepository:
 
 
 def test_create_patient_visit_and_triage_assessment_flow():
+    from app.api.dependencies import get_current_user
+    from app.schemas.emergency import AuthenticatedUser
     repository = FakeEmergencyRepository()
     app.dependency_overrides[get_repository] = lambda: repository
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        user_id=uuid4(), username="test@local", display_name="Test", role="nurse"
+    )
     client = TestClient(app)
     now = datetime.now(timezone.utc).isoformat()
     recorder_id = str(uuid4())

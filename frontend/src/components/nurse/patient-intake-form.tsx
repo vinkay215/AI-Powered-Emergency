@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -65,7 +66,30 @@ export function PatientIntakeForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      className="space-y-6"
+      aria-busy={isSubmitting}
+    >
+      {/* ── AI Inference Loading Banner ── */}
+      {isSubmitting && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-3 rounded-xl border border-[var(--teal)]/40 bg-[var(--teal)]/5 px-4 py-3"
+        >
+          <Loader2 className="size-5 shrink-0 animate-spin text-[var(--teal)]" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-[var(--teal-deep)]">
+              Đang gửi tới AI Triage&hellip;
+            </p>
+            <p className="text-xs text-[var(--muted-ink)]">
+              Hệ thống đang xử lý dữ liệu và chờ kết quả từ mô hình AI. Vui lòng không đóng trang.
+            </p>
+          </div>
+        </div>
+      )}
+
       {successMsg && (
         <div className="rounded-xl bg-green-50 p-4 text-green-800 border border-green-200">
           <p className="font-medium">{successMsg}</p>
@@ -84,6 +108,8 @@ export function PatientIntakeForm() {
         </div>
       )}
 
+      {/* Form fields are wrapped in a fieldset so they can all be disabled at once */}
+      <fieldset disabled={isSubmitting} className="space-y-6 border-none p-0">
       <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
         <div className="space-y-1.5">
           <Label htmlFor="name" className="text-[var(--ink)]">Họ và tên <span className="text-red-500">*</span></Label>
@@ -198,8 +224,16 @@ export function PatientIntakeForm() {
           size="lg" 
           className="min-h-11 w-full touch-manipulation sm:w-auto"
           disabled={isSubmitting}
+          aria-disabled={isSubmitting}
         >
-          {isSubmitting ? "Đang gửi..." : "Gửi triage AI"}
+          {isSubmitting ? (
+            <>
+              <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+              Đang xử lý AI&hellip;
+            </>
+          ) : (
+            "Gửi triage AI"
+          )}
         </Button>
         <Button
           type="button"
@@ -208,10 +242,12 @@ export function PatientIntakeForm() {
           className="min-h-11 w-full touch-manipulation sm:w-auto"
           onClick={() => reset()}
           disabled={isSubmitting}
+          aria-disabled={isSubmitting}
         >
           Làm mới
         </Button>
       </div>
+      </fieldset>
     </form>
   );
 }

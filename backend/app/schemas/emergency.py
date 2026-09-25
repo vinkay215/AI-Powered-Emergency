@@ -104,9 +104,11 @@ class PatientCreate(BaseModel):
     emergency_contacts: list[EmergencyContactCreate] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def one_primary_contact(self) -> "PatientCreate":
+    def validate_patient(self) -> "PatientCreate":
+        if self.date_of_birth and self.date_of_birth > date.today():
+            raise ValueError("Ngày sinh không thể ở trong tương lai")
         if sum(contact.is_primary for contact in self.emergency_contacts) > 1:
-            raise ValueError("A patient can have at most one primary emergency contact")
+            raise ValueError("Bệnh nhân chỉ có thể có tối đa một người liên hệ khẩn cấp chính")
         return self
 
 
@@ -159,7 +161,7 @@ class VitalSignCreate(BaseModel):
             and self.diastolic_bp_mmhg is not None
             and self.systolic_bp_mmhg < self.diastolic_bp_mmhg
         ):
-            raise ValueError("Systolic blood pressure must be >= diastolic blood pressure")
+            raise ValueError("Huyết áp tâm thu phải lớn hơn hoặc bằng huyết áp tâm trương")
         return self
 
     @property
@@ -262,7 +264,7 @@ class AiPredictionCreate(BaseModel):
     @model_validator(mode="after")
     def require_input_snapshot(self) -> "AiPredictionCreate":
         if not self.input_snapshot:
-            raise ValueError("AI predictions require a non-empty input snapshot")
+            raise ValueError("Dự đoán AI yêu cầu bản ghi dữ liệu đầu vào không được rỗng")
         return self
 
 
@@ -293,9 +295,9 @@ class ClinicalReviewCreate(BaseModel):
     def validate_override(self) -> "ClinicalReviewCreate":
         reason = (self.override_reason or "").strip()
         if self.decision == "overridden" and len(reason) < 5:
-            raise ValueError("Override reason must contain at least 5 characters")
+            raise ValueError("Lý do thay đổi kết quả (override) phải có ít nhất 5 ký tự")
         if self.decision == "confirmed" and self.override_reason is not None:
-            raise ValueError("Confirmed reviews cannot include an override reason")
+            raise ValueError("Không thể kèm lý do thay đổi khi đã xác nhận kết quả")
         return self
 
 
