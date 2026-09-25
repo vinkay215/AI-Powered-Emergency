@@ -36,6 +36,11 @@ class Settings(BaseSettings):
 
     ai_model_path: str = "ai/models/esi_model.joblib"
 
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000"],
+        validation_alias="CORS_ORIGINS",
+    )
+
     @property
     def sqlalchemy_database_url(self) -> URL:
         """Build a safely escaped URL without interpolating the password."""

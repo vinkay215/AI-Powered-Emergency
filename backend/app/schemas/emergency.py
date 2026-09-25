@@ -331,6 +331,16 @@ class QueueEntryRead(OrmModel):
     reassessment_due_at: datetime | None
 
 
+class WaitTargetRead(BaseModel):
+    esi: int = Field(ge=1, le=5)
+    target_minutes: int = Field(ge=0)
+
+
+class WaitTargetsResponse(BaseModel):
+    at_risk_ratio: float
+    targets: list[WaitTargetRead]
+
+
 class BedAssignmentCreate(BaseModel):
     visit_id: UUID
     assigned_by: UUID

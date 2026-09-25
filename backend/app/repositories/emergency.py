@@ -294,6 +294,36 @@ class EmergencyRepository:
             )
         )
 
+    def get_assessment_with_vitals(
+        self, assessment_id: UUID
+    ) -> tuple[TriageAssessment, list[VitalSign]]:
+        """Load an assessment plus its vital-sign history (oldest first)."""
+        assessment = self.db.get(TriageAssessment, assessment_id)
+        if assessment is None:
+            raise ResourceNotFoundError("Triage assessment not found")
+        return assessment, self.list_assessment_vitals(assessment_id)
+
+    def list_model_versions(self) -> list[ModelVersion]:
+        return list(
+            self.db.scalars(
+                select(ModelVersion).order_by(ModelVersion.created_at.desc())
+            )
+        )
+
+    def get_latest_active_model_version(self) -> ModelVersion:
+        """Return the newest active model version used for inference."""
+        model_version = self.db.scalar(
+            select(ModelVersion)
+            .where(ModelVersion.status == "active")
+            .order_by(ModelVersion.activated_at.desc().nullslast(), ModelVersion.created_at.desc())
+            .limit(1)
+        )
+        if model_version is None:
+            raise ResourceNotFoundError(
+                "No active model version exists - register one before running inference"
+            )
+        return model_version
+
     def create_model_version(self, payload: ModelVersionCreate) -> ModelVersion:
         model_version = ModelVersion(**payload.model_dump())
         self.db.add(model_version)

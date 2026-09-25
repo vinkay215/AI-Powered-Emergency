@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.dependencies import get_current_user, get_repository, require_provisioning_key
 from app.core.security import SecurityConfigurationError, create_access_token
-from app.repositories import EmergencyRepository
+from app.realtime import events as realtime_events
+from app.realtime.manager import emit_event
+from app.repositories import EmergencyRepository, InvalidStateError
 from app.schemas.emergency import (
     AccountCreate,
     AccountRead,
@@ -39,7 +41,14 @@ from app.schemas.emergency import (
     TriageAssessmentCreate,
     TriageAssessmentRead,
     VitalSignRead,
+    WaitTargetsResponse,
 )
+from app.services.inference_service import run_inference
+from app.services.wait_targets import wait_targets_table
+
+
+def _number(value) -> float | None:
+    return float(value) if value is not None else None
 
 
 router = APIRouter(prefix="/api/v1")
@@ -235,7 +244,77 @@ def create_ai_prediction(
     payload: AiPredictionCreate,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.create_prediction(assessment_id, payload)
+    prediction = repository.create_prediction(assessment_id, payload)
+    assessment = repository.get_assessment(assessment_id)
+    emit_event(
+        realtime_events.PREDICTION_READY,
+        realtime_events.prediction_ready_payload(
+            visit_id=assessment.visit_id,
+            esi=prediction.predicted_esi,
+            confidence=prediction.confidence,
+            assessment_id=assessment_id,
+            prediction_id=prediction.prediction_id,
+        ),
+    )
+    return prediction
+
+
+@protected_router.post(
+    "/triage-assessments/{assessment_id}/infer",
+    response_model=AiPredictionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def infer_esi(
+    assessment_id: UUID,
+    repository: EmergencyRepository = Depends(get_repository),
+):
+    """Run server-side ESI inference and persist the AI prediction."""
+    assessment, vitals = repository.get_assessment_with_vitals(assessment_id)
+    if not assessment.ready_for_inference:
+        raise InvalidStateError(
+            "A complete, valid vital-sign snapshot is required before AI inference"
+        )
+    if not vitals:
+        raise InvalidStateError("No vital signs were recorded for this assessment")
+
+    latest = max(vitals, key=lambda vital: vital.measured_at)
+    model_version = repository.get_latest_active_model_version()
+    result = run_inference(
+        chief_complaint=assessment.chief_complaint,
+        vital_signs={
+            "temperature_c": _number(latest.temperature_c),
+            "heart_rate_bpm": latest.heart_rate_bpm,
+            "respiratory_rate_bpm": latest.respiratory_rate_bpm,
+            "spo2_percent": _number(latest.spo2_percent),
+            "systolic_bp_mmhg": latest.systolic_bp_mmhg,
+            "diastolic_bp_mmhg": latest.diastolic_bp_mmhg,
+        },
+        pain_score=_number(assessment.pain_score),
+        consciousness_level=assessment.consciousness_level,
+    )
+    prediction = repository.create_prediction(
+        assessment_id,
+        AiPredictionCreate(
+            model_version_id=model_version.model_version_id,
+            predicted_esi=result.predicted_esi,
+            confidence=result.confidence,
+            input_snapshot=result.input_snapshot,
+            class_probabilities=result.class_probabilities,
+            xai_explanation=result.xai_explanation,
+            latency_ms=result.latency_ms,
+        ),
+    )
+    emit_event(
+        realtime_events.PREDICTION_READY,
+        realtime_events.prediction_ready_payload(
+            visit_id=assessment.visit_id,
+            esi=prediction.predicted_esi,
+            confidence=prediction.confidence,
+            assessment_id=assessment_id,
+            prediction_id=prediction.prediction_id,
+        ),
+    )
+    return prediction
 
 
 @protected_router.post(
@@ -261,7 +340,18 @@ def create_queue_entry(
     payload: QueueEntryCreate,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.create_queue_entry(visit_id, payload)
+    entry = repository.create_queue_entry(visit_id, payload)
+    emit_event(
+        realtime_events.QUEUE_UPDATED,
+        realtime_events.queue_updated_payload(visit_id=entry.visit_id),
+    )
+    return entry
+
+
+@protected_router.get("/queue/wait-targets", response_model=WaitTargetsResponse)
+def get_queue_wait_targets():
+    """Per-ESI wait-time targets and the at-risk threshold."""
+    return wait_targets_table()
 
 
 @protected_router.get("/queue", response_model=list[QueueEntryRead])
@@ -278,7 +368,12 @@ def update_queue_entry(
     payload: QueueEntryUpdate,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.update_queue_entry(queue_entry_id, payload)
+    entry = repository.update_queue_entry(queue_entry_id, payload)
+    emit_event(
+        realtime_events.QUEUE_UPDATED,
+        realtime_events.queue_updated_payload(visit_id=entry.visit_id),
+    )
+    return entry
 
 
 @protected_router.get("/beds", response_model=list[EmergencyBedRead])
@@ -296,7 +391,14 @@ def assign_bed(
     payload: BedAssignmentCreate,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.assign_bed(bed_id, payload)
+    assignment = repository.assign_bed(bed_id, payload)
+    emit_event(
+        realtime_events.BED_UPDATED,
+        realtime_events.bed_updated_payload(
+            bed_id=assignment.bed_id, visit_id=assignment.visit_id
+        ),
+    )
+    return assignment
 
 
 @protected_router.patch(
@@ -307,7 +409,14 @@ def transition_bed_assignment(
     payload: BedAssignmentTransition,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.transition_bed_assignment(assignment_id, payload)
+    assignment = repository.transition_bed_assignment(assignment_id, payload)
+    emit_event(
+        realtime_events.BED_UPDATED,
+        realtime_events.bed_updated_payload(
+            bed_id=assignment.bed_id, visit_id=assignment.visit_id
+        ),
+    )
+    return assignment
 
 
 @protected_router.post("/alerts", response_model=AlertRead, status_code=status.HTTP_201_CREATED)
@@ -315,7 +424,18 @@ def create_alert(
     payload: AlertCreate,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.create_alert(payload)
+    alert = repository.create_alert(payload)
+    emit_event(
+        realtime_events.ALERT_NEW,
+        realtime_events.alert_payload(
+            visit_id=alert.visit_id,
+            esi=alert.esi_level,
+            severity=alert.severity,
+            title=alert.alert_type,
+            message=alert.reason,
+        ),
+    )
+    return alert
 
 
 @protected_router.post(
