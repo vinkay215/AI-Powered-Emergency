@@ -49,17 +49,22 @@
 }
 
 :root {
-  /* Clinical emergency palette — cool teal, not purple */
-  --font-sans: "Segoe UI", Arial, sans-serif;
-  --font-display: "Segoe UI", Arial, sans-serif;
-  --font-geist-mono: "Cascadia Code", Consolas, monospace;
-  --ink: #102a2e;
-  --muted-ink: #5b7378;
-  --teal: #0f6b6d;
-  --teal-deep: #0a4f52;
-  --mist: #e7f1f1;
-  --surface: #f7fbfb;
-  --line: #c9d9d9;
+  /* HIS hospital palette — clean white + clinical blue */
+  --font-sans: var(--font-ibm-plex-sans), "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: var(--font-ibm-plex-sans), "IBM Plex Sans", system-ui, sans-serif;
+  --font-geist-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  --ink: #1a2332;
+  --muted-ink: #5a6a7a;
+  --blue: #1565c0;
+  --blue-deep: #0d47a1;
+  --blue-soft: #e3f0fb;
+  --mist: #eef2f6;
+  --surface: #f5f7fa;
+  --line: #e2e8f0;
+  /* Alias legacy --teal* to hospital blue so existing classNames keep working */
+  --teal: var(--blue);
+  --teal-deep: var(--blue-deep);
   --urgent: #c62828;
   --esi-1: #b71c1c;
   --esi-2: #e65100;
@@ -73,30 +78,30 @@
   --card-foreground: var(--ink);
   --popover: #ffffff;
   --popover-foreground: var(--ink);
-  --primary: var(--teal);
-  --primary-foreground: #f4fffe;
+  --primary: var(--blue);
+  --primary-foreground: #ffffff;
   --secondary: var(--mist);
   --secondary-foreground: var(--ink);
-  --muted: #eef4f4;
-  --muted-foreground: #5b7378;
-  --accent: #d9ecec;
-  --accent-foreground: var(--ink);
+  --muted: #eef2f6;
+  --muted-foreground: #5a6a7a;
+  --accent: var(--blue-soft);
+  --accent-foreground: var(--blue-deep);
   --destructive: var(--urgent);
   --border: var(--line);
-  --input: #d7e4e4;
-  --ring: color-mix(in oklab, var(--teal) 55%, white);
+  --input: #d8dee8;
+  --ring: color-mix(in oklab, var(--blue) 45%, white);
   --chart-1: var(--esi-1);
   --chart-2: var(--esi-2);
   --chart-3: var(--esi-3);
   --chart-4: var(--esi-4);
   --chart-5: var(--esi-5);
-  --radius: 0.625rem;
-  --sidebar: #f2f8f8;
+  --radius: 0.375rem;
+  --sidebar: #ffffff;
   --sidebar-foreground: var(--ink);
-  --sidebar-primary: var(--teal);
-  --sidebar-primary-foreground: #f4fffe;
-  --sidebar-accent: var(--mist);
-  --sidebar-accent-foreground: var(--ink);
+  --sidebar-primary: var(--blue);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--blue-soft);
+  --sidebar-accent-foreground: var(--blue-deep);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--ring);
 }
@@ -125,38 +130,36 @@
 }
 
 @layer utilities {
+  /* Flat HIS workspace background (no marketing gradients) */
   .clinical-surface {
-    background:
-      radial-gradient(1200px 500px at 10% -10%, #d7ecec 0%, transparent 55%),
-      radial-gradient(900px 420px at 100% 0%, #ffe8e0 0%, transparent 45%),
-      linear-gradient(180deg, #f4fafa 0%, #eef5f5 100%);
+    background: var(--surface);
   }
 
-  .hero-grid {
-    background-image:
-      linear-gradient(to right, color-mix(in oklab, var(--teal) 8%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, var(--teal) 8%, transparent) 1px, transparent 1px);
-    background-size: 48px 48px;
-    mask-image: radial-gradient(ellipse at center, black 35%, transparent 78%);
+  .his-panel {
+    @apply rounded-md border border-[var(--line)] bg-white;
+  }
+
+  .his-table-wrap {
+    @apply overflow-x-auto rounded-md border border-[var(--line)] bg-white;
   }
 
   .animate-rise {
-    animation: rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: rise 400ms ease-out both;
   }
 
   .animate-rise-delay {
-    animation: rise 640ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+    animation: rise 480ms ease-out 60ms both;
   }
 
   .animate-fade {
-    animation: fade 700ms ease both;
+    animation: fade 500ms ease both;
   }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;

@@ -13,7 +13,6 @@ import type { UserRole } from "@/types";
 
 import styles from "./Login.module.css";
 
-/** Demo accounts — provision via `scripts/seed_demo_accounts.py`. */
 const DEMO_LOGINS: Array<{
   role: UserRole;
   identifier: string;
@@ -39,7 +38,7 @@ function LoginForm() {
   const displayError =
     error ||
     (urlError === "access_denied"
-      ? "Bạn không có quyền truy cập vào trang vừa yêu cầu. Vui lòng đăng nhập với tài khoản có vai trò phù hợp."
+      ? "Bạn không có quyền truy cập vào trang vừa yêu cầu. Vui lòng đăng nhập với tài khoản phù hợp."
       : null);
 
   async function onSubmit(e: React.FormEvent) {
@@ -60,20 +59,25 @@ function LoginForm() {
   }
 
   return (
-    <section className={styles.formSection}>
-      <h2 className={styles.formTitle}>Đăng nhập</h2>
+    <section className={styles.panel}>
+      <div className={styles.brand}>
+        <Activity className="size-4" />
+        <span className="text-xs font-semibold tracking-wide">TriageFlow</span>
+      </div>
+
+      <h1 className={styles.formTitle}>Đăng nhập</h1>
       <p className={styles.formCaption}>
-        Hệ thống AI-Emergency — đăng nhập bằng tài khoản được cấp quyền theo vai trò.
+        Tài khoản được cấp theo vai trò trong Khoa Cấp cứu.
       </p>
 
       {displayError ? (
         <div className={styles.errorBanner} role="alert">
-          <AlertCircle className="size-4 shrink-0 text-red-600 mt-0.5" />
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{displayError}</span>
         </div>
       ) : null}
 
-      <form onSubmit={onSubmit} className="mt-5 space-y-4 sm:mt-6">
+      <form onSubmit={onSubmit} className="mt-5 space-y-3.5">
         <div className={styles.inputGroup}>
           <Label htmlFor="identifier">Tên đăng nhập hoặc email</Label>
           <Input
@@ -111,12 +115,7 @@ function LoginForm() {
           />
         </div>
 
-        <Button
-          type="submit"
-          size="lg"
-          className={styles.button}
-          disabled={pending}
-        >
+        <Button type="submit" className={styles.button} disabled={pending}>
           {pending ? (
             <span className="inline-flex items-center gap-2">
               <Loader2 className="size-4 animate-spin" />
@@ -130,24 +129,30 @@ function LoginForm() {
 
       <div className={styles.demoContainer}>
         <p className={styles.demoTitle}>Tài khoản demo</p>
-        <div className={styles.demoList}>
-          {DEMO_LOGINS.map((demo) => (
-            <button
-              key={demo.identifier}
-              type="button"
-              className={styles.demoButton}
-              onClick={() => fillDemo(demo.identifier, demo.password)}
-              disabled={pending}
-            >
-              <span className="font-medium text-[var(--ink)]">
-                {roleMeta[demo.role].label}
-              </span>
-              <span className="mt-0.5 block break-all text-xs text-[var(--muted-ink)]">
-                {demo.identifier} / {demo.password}
-              </span>
-            </button>
-          ))}
-        </div>
+        <table className={styles.demoTable}>
+          <thead>
+            <tr>
+              <th>Vai trò</th>
+              <th>Điền nhanh</th>
+            </tr>
+          </thead>
+          <tbody>
+            {DEMO_LOGINS.map((demo) => (
+              <tr key={demo.identifier}>
+                <td>{roleMeta[demo.role].label}</td>
+                <td>
+                  <button
+                    type="button"
+                    onClick={() => fillDemo(demo.identifier, demo.password)}
+                    disabled={pending}
+                  >
+                    {demo.identifier}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <p className={styles.bottomLink}>
@@ -162,30 +167,15 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <main className={styles.container}>
-      <div className="pointer-events-none absolute inset-0 hero-grid" />
-
-      <div className={styles.gridWrapper}>
-        <section className={styles.leftSection}>
-          <div className={styles.headerRow}>
-            <Activity className="size-5" />
-            <span className="text-xs font-semibold uppercase tracking-[0.2em]">
-              TriageFlow · AI-Emergency
-            </span>
+      <Suspense
+        fallback={
+          <div className={styles.panel}>
+            <p className="text-sm text-[var(--muted-ink)]">Đang tải…</p>
           </div>
-          <h1 className={styles.title}>
-            Đăng nhập theo vai trò để vào đúng workspace.
-          </h1>
-          <p className={styles.subtitle}>
-            Mỗi tài khoản truy cập workspace Khoa Cấp cứu theo vai trò: Điều
-            dưỡng, Bác sĩ, Quản lý khoa hoặc Admin. Phân quyền được kiểm soát
-            bằng JWT HttpOnly cookie.
-          </p>
-        </section>
-
-        <Suspense fallback={<div className={styles.formSection}>Đang tải...</div>}>
-          <LoginForm />
-        </Suspense>
-      </div>
+        }
+      >
+        <LoginForm />
+      </Suspense>
     </main>
   );
 }

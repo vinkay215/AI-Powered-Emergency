@@ -1,40 +1,19 @@
 @reference "../globals.css";
 
-/* Container with clinical background */
 .container {
-  @apply relative flex min-h-full min-h-dvh flex-1 items-start justify-center px-4 py-6 sm:items-center sm:py-10;
-  background:
-    radial-gradient(1200px 500px at 10% -10%, #d7ecec 0%, transparent 55%),
-    radial-gradient(900px 420px at 100% 0%, #ffe8e0 0%, transparent 45%),
-    linear-gradient(180deg, #f4fafa 0%, #eef5f5 100%);
+  @apply relative flex min-h-full min-h-dvh flex-1 items-center justify-center bg-[var(--surface)] px-4 py-8;
 }
 
-.gridWrapper {
-  @apply relative z-10 grid w-full max-w-4xl gap-5 lg:grid-cols-[1.1fr_0.9fr] lg:gap-6;
+.panel {
+  @apply w-full max-w-md rounded-md border border-[var(--line)] bg-white p-5 sm:p-6;
 }
 
-.leftSection {
-  @apply lg:flex lg:flex-col lg:justify-center;
-}
-
-.headerRow {
-  @apply mb-3 inline-flex items-center gap-2 text-[var(--teal)] sm:mb-4;
-}
-
-.title {
-  @apply font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight text-[var(--ink)] sm:text-3xl lg:text-4xl;
-}
-
-.subtitle {
-  @apply mt-2 max-w-md text-sm text-[var(--muted-ink)] sm:mt-3 sm:text-base;
-}
-
-.formSection {
-  @apply rounded-2xl border border-[var(--line)] bg-white/90 p-4 shadow-[0_1px_0_rgba(16,42,46,0.04)] backdrop-blur sm:p-6;
+.brand {
+  @apply mb-5 flex items-center gap-2 text-[var(--blue)];
 }
 
 .formTitle {
-  @apply font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--ink)] sm:text-2xl;
+  @apply text-lg font-semibold text-[var(--ink)];
 }
 
 .formCaption {
@@ -46,31 +25,39 @@
 }
 
 .input {
-  @apply min-h-11 bg-white text-base sm:min-h-8 sm:text-sm;
+  @apply min-h-10 bg-white text-sm;
 }
 
 .errorBanner {
-  @apply flex items-start gap-2.5 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-[var(--urgent)];
+  @apply mt-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-[var(--urgent)];
 }
 
 .button {
-  @apply min-h-12 w-full touch-manipulation;
+  @apply mt-1 h-10 w-full;
 }
 
 .demoContainer {
-  @apply mt-5 border-t border-[var(--line)] pt-4 sm:mt-6;
+  @apply mt-5 border-t border-[var(--line)] pt-4;
 }
 
 .demoTitle {
-  @apply mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted-ink)];
+  @apply mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-ink)];
 }
 
-.demoList {
-  @apply space-y-2;
+.demoTable {
+  @apply w-full border-collapse text-left text-xs;
 }
 
-.demoButton {
-  @apply min-h-12 w-full rounded-xl border border-[var(--line)] px-3 py-2.5 text-left text-sm transition touch-manipulation hover:border-[var(--teal)] hover:bg-[var(--mist)] active:bg-[var(--mist)];
+.demoTable th {
+  @apply border-b border-[var(--line)] bg-[var(--mist)] px-2 py-1.5 font-medium text-[var(--muted-ink)];
+}
+
+.demoTable td {
+  @apply border-b border-[var(--line)] px-2 py-1.5 text-[var(--ink)];
+}
+
+.demoTable button {
+  @apply text-left font-mono text-[11px] text-[var(--blue)] hover:underline;
 }
 
 .bottomLink {
@@ -78,5 +65,5 @@
 }
 
 .homeLink {
-  @apply inline-flex min-h-10 items-center text-[var(--teal)] hover:underline;
+  @apply text-[var(--blue)] hover:underline;
 }

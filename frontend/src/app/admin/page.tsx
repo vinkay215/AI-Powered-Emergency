@@ -2,22 +2,19 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { EsiBadge } from "@/components/esi-badge";
-import { BedBadge } from "@/components/bed-badge";
-import { WaitTimeBadge } from "@/components/wait-time-badge";
-import { BedMap } from "@/components/bed-map";
-import { PatientCarePanel } from "@/components/patient-care-panel";
 import { AppShell } from "@/components/layouts/app-shell";
+import { PageHeader } from "@/components/layouts/PageHeader";
 import { STAFF_DIRECTORY } from "@/lib/auth";
 import { roleMeta } from "@/lib/mock-data";
 import { useBeds } from "@/lib/bed-store";
 import type { UserRole } from "@/types";
 import { cn } from "@/lib/utils";
-import styles from "./page.module.css";
+import { buttonVariants } from "@/components/ui/button";
 import {
   ClipboardPlus,
   ExternalLink,
   LineChart,
+  Settings,
   Shield,
   Stethoscope,
 } from "lucide-react";
@@ -30,14 +27,12 @@ const ROLE_ICONS: Record<UserRole, typeof Shield> = {
 };
 
 export default function AdminPage() {
-  const { beds, activePatients, patients, currentEsi } = useBeds();
+  const { beds, activePatients, patients } = useBeds();
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
 
   const staff = STAFF_DIRECTORY.filter((u) => u.role !== "admin");
   const filteredStaff =
-    roleFilter === "all"
-      ? staff
-      : staff.filter((u) => u.role === roleFilter);
+    roleFilter === "all" ? staff : staff.filter((u) => u.role === roleFilter);
 
   const completedToday = patients.filter((p) => p.status === "completed");
   const available = beds.filter((b) => b.status === "available").length;
@@ -57,26 +52,37 @@ export default function AdminPage() {
   return (
     <AppShell
       role="admin"
-      title="Quản trị hệ thống ED"
-      subtitle="Admin · Nhân sự, giường và giám sát ca trực"
+      title="Tổng quan Admin"
+      subtitle="Hệ thống · Nhân sự và giám sát ED"
     >
-      <div className={styles.statsGrid}>
-        <Stat label="Nhân sự ED" value={String(staff.length)} />
-        <Stat label="BN trong ED" value={String(activePatients.length)} />
-        <Stat label="Đã rời ED" value={String(completedToday.length)} />
-        <Stat label="Giường trống" value={String(available)} />
-        <Stat label="Chưa xếp giường" value={String(unassigned)} />
+      <PageHeader
+        title="Giám sát hệ thống"
+        subtitle="KPI ca trực và liên kết workspace"
+        actions={
+          <Link
+            href="/admin/queue-config"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5")}
+          >
+            <Settings className="size-3.5" />
+            Cấu hình hàng đợi
+          </Link>
+        }
+      />
+
+      <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
+        <Kpi label="Nhân sự ED" value={String(staff.length)} />
+        <Kpi label="BN trong ED" value={String(activePatients.length)} />
+        <Kpi label="Đã rời ED" value={String(completedToday.length)} />
+        <Kpi label="Giường trống" value={String(available)} />
+        <Kpi label="Chưa xếp giường" value={String(unassigned)} />
       </div>
 
-      <section className={styles.workspaceSection}>
-        <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-          Workspace Khoa Cấp cứu
-        </h2>
-        <p className="mt-1 text-sm text-[var(--muted-ink)]">
-          Admin giám sát toàn bộ luồng trong ED — không mở rộng ra nội trú hay
-          khoa khác.
+      <section className="his-panel mb-4 p-4">
+        <h3 className="text-sm font-semibold text-[var(--ink)]">Workspace theo vai trò</h3>
+        <p className="mt-0.5 text-xs text-[var(--muted-ink)]">
+          Mở dashboard của từng role để giám sát luồng ED.
         </p>
-        <div className={styles.roleLinksGrid}>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(["nurse", "doctor", "manager", "admin"] as UserRole[]).map((r) => {
             const Icon = ROLE_ICONS[r];
             const meta = roleMeta[r];
@@ -84,29 +90,28 @@ export default function AdminPage() {
               <Link
                 key={r}
                 href={meta.href}
-                className={styles.roleLink}
+                className="flex min-h-11 items-center gap-2 rounded-md border border-[var(--line)] px-3 py-2 text-sm transition hover:border-[var(--blue)] hover:bg-[var(--blue-soft)]"
               >
-                <Icon className={styles.roleIcon} />
-                <span className={styles.roleLabel}>
-                  {meta.label}
-                </span>
-                <ExternalLink className={styles.externalLinkIcon} />
+                <Icon className="size-4 shrink-0 text-[var(--blue)]" />
+                <span className="font-medium text-[var(--ink)]">{meta.label}</span>
+                <ExternalLink className="ml-auto size-3.5 text-[var(--muted-ink)]" />
               </Link>
             );
           })}
         </div>
-      </section> 
-      <div className={styles.mainGrid}>
-        <section className={styles.staffSection}>
-          <h2 className={styles.sectionTitle}>
-            Nhân sự Khoa Cấp cứu
-          </h2>
-          <p className={styles.sectionDescription}>
-            {roleCounts.nurse} điều dưỡng · {roleCounts.doctor} bác sĩ ·{" "}
-            {roleCounts.manager} quản lý khoa
-          </p>
+      </section>
 
-          <div className={styles.filterChips}>
+      <section className="his-panel p-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--ink)]">
+              Nhân sự Khoa Cấp cứu
+            </h3>
+            <p className="text-xs text-[var(--muted-ink)]">
+              {roleCounts.nurse} ĐD · {roleCounts.doctor} BS · {roleCounts.manager} QL
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
             <FilterChip
               active={roleFilter === "all"}
               onClick={() => setRoleFilter("all")}
@@ -121,84 +126,48 @@ export default function AdminPage() {
               />
             ))}
           </div>
+        </div>
 
-          <ul className={styles.staffList}>
-            {filteredStaff.map((u) => (
-              <li
-                key={u.id}
-                className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div className={styles.staffInfo}>
-                  <p className={styles.staffName}>{u.name}</p>
-                  <p className={styles.staffEmail}>
+        <div className="mt-3 his-table-wrap">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[var(--line)] bg-[var(--mist)] text-[11px] uppercase tracking-wide text-[var(--muted-ink)]">
+              <tr>
+                <th className="px-3 py-2 font-semibold">Họ tên</th>
+                <th className="px-3 py-2 font-semibold">Email</th>
+                <th className="px-3 py-2 font-semibold">Vai trò</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {filteredStaff.map((u) => (
+                <tr key={u.id} className="hover:bg-[var(--mist)]/60">
+                  <td className="px-3 py-2 font-medium text-[var(--ink)]">
+                    {u.name}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs text-[var(--muted-ink)]">
                     {u.email}
-                  </p>
-                </div>
-                <span className={styles.roleBadge}>
-                  {roleMeta[u.role].label}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className={styles.patientsSection}>
-          <h2 className={styles.sectionTitle}>
-            BN đang trong ED (theo ESI)
-          </h2>
-          <ul className={styles.patientsList}>
-            {activePatients
-              .slice()
-              .sort(
-                (a, b) =>
-                  currentEsi(a) - currentEsi(b) || b.waitMinutes - a.waitMinutes
-              )
-              .map((p, index) => (
-                <li
-                  key={p.visitId}
-                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className={styles.patientInfo}>
-                    <p className={styles.patientMeta}>
-                      #{index + 1} · {p.visitId}
-                    </p>
-                    <p className={styles.patientName}>{p.name}</p>
-                    <p className={styles.patientComplaint}>
-                      {p.chiefComplaint}
-                    </p>
-                    <div className="mt-1">
-                      <WaitTimeBadge
-                        esi={currentEsi(p)}
-                        waitMinutes={p.waitMinutes}
-                      />
-                    </div>
-                  </div>
-                  <div className={styles.patientBadges}>
-                    <EsiBadge level={currentEsi(p)} compact />
-                    <BedBadge bedId={p.bedId} compact />
-                  </div>
-                </li>
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className="rounded-sm bg-[var(--blue-soft)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--blue-deep)]">
+                      {roleMeta[u.role].label}
+                    </span>
+                  </td>
+                </tr>
               ))}
-          </ul>
-        </section>
-      </div>
-
-      <div className={styles.mapContainer}>
-        <BedMap />
-      </div>
-
-      <PatientCarePanel title="Admin · Giường ED & kết thúc lần cấp cứu" />
+            </tbody>
+          </table>
+        </div>
+      </section>
     </AppShell>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Kpi({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[var(--line)] bg-white/90 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
-      <p className="text-[10px] uppercase tracking-wide text-[var(--muted-ink)] sm:text-xs">
+    <div className="his-panel px-3 py-2.5">
+      <p className="text-[10px] uppercase tracking-wide text-[var(--muted-ink)]">
         {label}
       </p>
-      <p className="mt-1 font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--ink)] sm:text-2xl">
+      <p className="mt-0.5 font-mono text-xl font-semibold text-[var(--ink)]">
         {value}
       </p>
     </div>
@@ -218,7 +187,12 @@ function FilterChip({
     <button
       type="button"
       onClick={onClick}
-      className={cn(styles.filterChip, active ? styles.active : styles.inactive)}
+      className={cn(
+        "h-7 rounded-md px-2.5 text-xs font-medium transition",
+        active
+          ? "bg-[var(--blue)] text-white"
+          : "border border-[var(--line)] bg-white text-[var(--muted-ink)] hover:text-[var(--ink)]"
+      )}
     >
       {label}
     </button>

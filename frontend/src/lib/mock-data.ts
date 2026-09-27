@@ -221,17 +221,17 @@ export const roleMeta: Record<
   nurse: {
     label: "Điều dưỡng",
     description: "Tiếp nhận BN tại ED, nhập sinh hiệu và gửi triage AI",
-    href: "/nurse",
+    href: "/nurse/dashboard",
   },
   doctor: {
     label: "Bác sĩ",
     description: "Xem hàng đợi ED, xác nhận/override ESI và giải thích XAI",
-    href: "/doctor",
+    href: "/doctor/dashboard",
   },
   manager: {
     label: "Quản lý khoa Cấp cứu",
     description: "Giám sát queue, giường ED và thống kê ca trực trong khoa",
-    href: "/manager",
+    href: "/manager/dashboard",
   },
 };
 

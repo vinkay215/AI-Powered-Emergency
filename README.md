@@ -57,6 +57,14 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
+backend:
+cd "/Users/mac/Desktop/github push/AI-Powered-Emergency"
+./scripts/setup_postgres.sh
+# script sẽ tự brew install postgresql@16 nếu chưa có
+./scripts/dev.sh
+
+/
+
 Frontend:
 
 ```bash

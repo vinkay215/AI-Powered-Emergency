@@ -1,18 +1,18 @@
 "use client";
 
 import { AppShell } from "@/components/layouts/app-shell";
+import { PageHeader } from "@/components/layouts/PageHeader";
 import { EsiBadge } from "@/components/esi-badge";
 import { BedBadge } from "@/components/bed-badge";
-import { PatientCarePanel } from "@/components/patient-care-panel";
 import { WaitTimeBadge } from "@/components/wait-time-badge";
 import { cn } from "@/lib/utils";
 import { useBeds } from "@/lib/bed-store";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 
 export default function DoctorDashboard() {
   const { activePatients, currentEsi } = useBeds();
 
-  // Sorting based on ESI level and wait minutes (Priority)
   const queue = activePatients
     .slice()
     .sort(
@@ -23,101 +23,88 @@ export default function DoctorDashboard() {
   return (
     <AppShell
       role="doctor"
-      title="Hàng đợi ED (Realtime)"
-      subtitle="Khoa Cấp cứu · Danh sách phân loại bệnh nhân"
+      title="Hàng đợi ưu tiên"
+      subtitle="Bác sĩ · ESI + thời gian chờ"
     >
-      <div className="mb-4 sm:mb-6">
-        <PatientCarePanel
-          title="Bác sĩ · Bảng theo dõi hàng đợi realtime"
-          showMap={false}
-        />
-      </div>
+      <PageHeader
+        title="Hàng đợi ED"
+        subtitle={`${queue.length} bệnh nhân đang mở`}
+        actions={
+          <Link
+            href="/doctor/beds/grid"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            Lưới giường
+          </Link>
+        }
+      />
 
-      <div className="grid gap-4 sm:gap-6">
-        <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-3 sm:p-5">
-          <header className="mb-3 flex items-end justify-between gap-2 sm:mb-4">
-            <div className="min-w-0">
-              <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
-                Hàng đợi ưu tiên
-              </h2>
-              <p className="text-xs text-[var(--muted-ink)] sm:text-sm">
-                Sắp xếp theo độ ưu tiên (ESI + thời gian chờ)
-              </p>
-            </div>
-            <span className="shrink-0 text-sm font-medium text-[var(--teal)]">
-              {queue.length} Bệnh nhân
-            </span>
-          </header>
+      <div className="his-table-wrap">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-[var(--line)] bg-[var(--mist)] text-[11px] uppercase tracking-wide text-[var(--muted-ink)]">
+            <tr>
+              <th className="px-3 py-2.5 font-semibold">Bệnh nhân</th>
+              <th className="px-3 py-2.5 font-semibold">Lý do khám</th>
+              <th className="px-3 py-2.5 font-semibold">TG chờ</th>
+              <th className="px-3 py-2.5 text-center font-semibold">Giường</th>
+              <th className="px-3 py-2.5 text-center font-semibold">ESI</th>
+              <th className="px-3 py-2.5 text-right font-semibold">Hành động</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--line)]">
+            {queue.map((p) => {
+              const esi = currentEsi(p);
+              const isCritical = esi === 1 || esi === 2;
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-[var(--ink)]">
-              <thead className="bg-[var(--mist)] uppercase text-[var(--muted-ink)]">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Bệnh nhân</th>
-                  <th className="px-4 py-3 font-semibold">Tình trạng / Triệu chứng</th>
-                  <th className="px-4 py-3 font-semibold">TG Chờ</th>
-                  <th className="px-4 py-3 font-semibold text-center">Giường</th>
-                  <th className="px-4 py-3 font-semibold text-center">ESI (AI)</th>
-                  <th className="px-4 py-3 font-semibold text-right">Hành động</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--line)]">
-                {queue.map((p) => {
-                  const esi = currentEsi(p);
-                  const isCritical = esi === 1 || esi === 2;
-                  
-                  return (
-                    <tr 
-                      key={p.id} 
-                      className={cn(
-                        "hover:bg-[var(--mist)]/50 transition-colors",
-                        isCritical ? "bg-red-50/50" : ""
-                      )}
+              return (
+                <tr
+                  key={p.id}
+                  className={cn(
+                    "hover:bg-[var(--mist)]/60",
+                    isCritical && "bg-red-50/40"
+                  )}
+                >
+                  <td className="px-3 py-2.5">
+                    <div className="font-medium text-[var(--ink)]">{p.name}</div>
+                    <div className="font-mono text-[11px] text-[var(--muted-ink)]">
+                      {p.visitId} · {p.age}t · {p.sex}
+                    </div>
+                  </td>
+                  <td className="max-w-[220px] truncate px-3 py-2.5">
+                    {p.chiefComplaint}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <WaitTimeBadge esi={esi} waitMinutes={p.waitMinutes} />
+                  </td>
+                  <td className="px-3 py-2.5 text-center">
+                    <BedBadge bedId={p.bedId} compact />
+                  </td>
+                  <td className="px-3 py-2.5 text-center">
+                    <EsiBadge level={esi} compact />
+                  </td>
+                  <td className="px-3 py-2.5 text-right">
+                    <Link
+                      href={`/doctor/ed-stays/${p.id}`}
+                      className="inline-flex h-7 items-center rounded-md bg-[var(--blue)] px-2.5 text-xs font-medium text-white hover:bg-[var(--blue-deep)]"
                     >
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-base">
-                          {p.name}
-                        </div>
-                        <div className="text-xs text-[var(--muted-ink)]">
-                          {p.visitId} · {p.age} tuổi · {p.sex}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 max-w-[250px] truncate">
-                        {p.chiefComplaint}
-                      </td>
-                      <td className="px-4 py-3">
-                        <WaitTimeBadge esi={esi} waitMinutes={p.waitMinutes} />
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <BedBadge bedId={p.bedId} compact />
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                         <div className={cn("inline-flex items-center justify-center", isCritical ? "animate-pulse" : "")}>
-                           <EsiBadge level={esi} compact />
-                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Link 
-                          href={`/doctor/ed-stays/${p.id}`}
-                          className="inline-flex h-9 items-center justify-center rounded-md bg-[var(--teal)] px-4 py-2 text-sm font-medium text-white shadow hover:bg-[var(--teal)]/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        >
-                          Khám & Xem XAI
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {queue.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-[var(--muted-ink)]">
-                      Không có bệnh nhân trong hàng đợi.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                      Khám
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+            {queue.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-3 py-10 text-center text-sm text-[var(--muted-ink)]"
+                >
+                  Không có bệnh nhân trong hàng đợi.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
       </div>
     </AppShell>
   );

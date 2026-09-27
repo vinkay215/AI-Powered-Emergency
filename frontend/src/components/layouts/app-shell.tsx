@@ -7,12 +7,8 @@ import { PageContainer } from "@/components/layouts/PageContainer";
 import type { UserRole } from "@/types";
 
 /**
- * Unified application shell for all authenticated pages.
- *
- * Provides:
- *  - Sticky glassmorphic **Header** (title, subtitle, actions, user info, logout)
- *  - Role-based **Sidebar** navigation (collapsible on desktop, drawer on mobile)
- *  - Centered **PageContainer** main content area
+ * Unified application shell for authenticated pages.
+ * Flat HIS chrome: white header/sidebar over gray workspace.
  */
 export function AppShell({
   role,
@@ -32,7 +28,7 @@ export function AppShell({
   const toggleMobile = useCallback(() => setMobileOpen((o) => !o), []);
 
   return (
-    <div className="min-h-full min-h-dvh clinical-surface pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <div className="clinical-surface min-h-full min-h-dvh pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       <Header
         title={title}
         subtitle={subtitle}
@@ -40,7 +36,7 @@ export function AppShell({
         menuOpen={mobileOpen}
         onMenuToggle={toggleMobile}
       />
-      <div className="relative flex min-h-[calc(100vh-4rem)]">
+      <div className="relative flex min-h-[calc(100vh-3.5rem)]">
         <Sidebar
           role={role}
           mobileOpen={mobileOpen}

@@ -11,10 +11,7 @@ export interface NavItemProps {
   onNavigate?: () => void;
 }
 
-/**
- * Navigation item used inside the Sidebar.
- * Highlights active route with a subtle teal indicator bar.
- */
+/** Sidebar link — active = soft blue fill (HIS). */
 export function NavItem({ href, label, icon, onNavigate }: NavItemProps) {
   const pathname = usePathname();
   const isActive = pathname === href || pathname.startsWith(href + "/");
@@ -25,19 +22,16 @@ export function NavItem({ href, label, icon, onNavigate }: NavItemProps) {
       title={label || undefined}
       onClick={onNavigate}
       className={cn(
-        "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200",
-        "hover:bg-[color-mix(in_oklab,var(--teal)_8%,transparent)]",
+        "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
+        "hover:bg-[var(--blue-soft)] hover:text-[var(--blue-deep)]",
         isActive
-          ? "bg-[color-mix(in_oklab,var(--teal)_12%,transparent)] text-[var(--teal)]"
+          ? "bg-[var(--blue-soft)] text-[var(--blue-deep)]"
           : "text-[var(--muted-ink)]",
         !label && "justify-center px-0"
       )}
     >
-      {isActive && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-[var(--teal)]" />
-      )}
-      {icon && <span className="shrink-0">{icon}</span>}
-      {label && <span className="truncate">{label}</span>}
+      {icon ? <span className="shrink-0">{icon}</span> : null}
+      {label ? <span className="truncate">{label}</span> : null}
     </Link>
   );
 }

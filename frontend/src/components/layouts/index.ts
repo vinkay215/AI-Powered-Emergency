@@ -9,5 +9,6 @@ export { Header } from "./Header";
 export { Sidebar } from "./Sidebar";
 export { NavItem } from "./NavItem";
 export { PageContainer } from "./PageContainer";
+export { PageHeader } from "./PageHeader";
 export { LoadingState } from "./LoadingState";
 export { ErrorState } from "./ErrorState";

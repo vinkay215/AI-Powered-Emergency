@@ -3,16 +3,16 @@
 import { use } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layouts/app-shell";
+import { PageHeader } from "@/components/layouts/PageHeader";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { ArrowLeft, Stethoscope } from "lucide-react";
-import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useBeds } from "@/lib/bed-store";
 import { buttonVariants } from "@/components/ui/button";
+import Link from "next/link";
 
 // Validation schema using Zod
 const triageSchema = z.object({
