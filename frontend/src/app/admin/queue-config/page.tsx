@@ -24,7 +24,7 @@ export default function AdminQueueConfig() {
       title="Cấu hình Hàng đợi (Queue Config)"
       subtitle="Quản trị · Tinh chỉnh công thức tính Priority Score"
     >
-      <div className="max-w-2xl mt-6 rounded-2xl border border-[var(--line)] bg-white/90 p-6 shadow-sm">
+      <div className="his-panel mt-6 max-w-2xl p-6">
         <h2 className="text-xl font-bold text-[var(--ink)] mb-4">Tham số Tính toán Priority Score</h2>
         <p className="text-sm text-[var(--muted-ink)] mb-6">
           Công thức hiện tại: <code>Priority = (6 - ESI) * ESI_WEIGHT + (WaitTime / WAIT_DIVISOR)</code>

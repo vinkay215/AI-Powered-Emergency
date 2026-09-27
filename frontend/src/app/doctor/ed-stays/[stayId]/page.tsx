@@ -68,7 +68,7 @@ export default function DoctorStayDetail({ params }: { params: Promise<{ stayId:
       </div>
 
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
-        <section className="animate-rise-delay rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-6">
+        <section className="his-panel animate-rise-delay p-4 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] pb-4">
             <div className="min-w-0">
               <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold text-[var(--ink)] sm:text-xl">
@@ -160,7 +160,7 @@ export default function DoctorStayDetail({ params }: { params: Promise<{ stayId:
         </section>
 
         {/* AI & SHAP Explainability Panel */}
-        <section className="animate-rise-delay rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-6">
+        <section className="his-panel animate-rise-delay p-4 sm:p-6">
           <div className="rounded-xl bg-[var(--mist)] p-4">
             <h3 className="font-semibold text-[var(--ink)]">
               Triệu chứng chính

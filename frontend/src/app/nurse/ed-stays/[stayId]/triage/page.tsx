@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { useBeds } from "@/lib/bed-store";
 import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
+import { ArrowLeft, Stethoscope } from "lucide-react";
 
 // Validation schema using Zod
 const triageSchema = z.object({
@@ -91,7 +92,7 @@ export default function NurseTriagePage({ params }: { params: Promise<{ stayId: 
         </Link>
       </div>
 
-      <div className="max-w-2xl mx-auto rounded-2xl border border-[var(--line)] bg-white p-6 shadow-sm">
+      <div className="his-panel mx-auto max-w-2xl p-6">
         <div className="flex items-center gap-3 mb-6 border-b border-[var(--line)] pb-4">
           <div className="bg-[var(--teal)]/10 p-2 rounded-full text-[var(--teal)]">
             <Stethoscope size={24} />
