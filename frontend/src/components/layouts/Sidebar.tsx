@@ -31,27 +31,37 @@ type NavSection = {
 const ROLE_NAV: Record<UserRole, NavSection[]> = {
   nurse: [
     {
-      title: "Quản lý",
+      title: "Tổng quan",
       items: [
         {
           href: "/nurse/dashboard",
-          label: "Danh sách bệnh nhân",
+          label: "Bảng điều khiển",
           icon: <LayoutDashboard className="size-4" />,
         },
+      ],
+    },
+    {
+      title: "Bệnh nhân",
+      items: [
         {
-          href: "/nurse/records",
-          label: "Hồ sơ bệnh án",
-          icon: <ClipboardList className="size-4" />,
+          href: "/nurse/patients/new",
+          label: "Tiếp nhận mới",
+          icon: <UserPlus className="size-4" />,
         },
         {
-          href: "/nurse/reports",
-          label: "Báo cáo",
-          icon: <BarChart3 className="size-4" />,
+          href: "/nurse/patients/search",
+          label: "Tìm bệnh nhân",
+          icon: <Search className="size-4" />,
         },
+      ],
+    },
+    {
+      title: "Giường",
+      items: [
         {
-          href: "/nurse/settings",
-          label: "Cài đặt",
-          icon: <Settings className="size-4" />,
+          href: "/nurse/beds/grid",
+          label: "Lưới giường",
+          icon: <BedDouble className="size-4" />,
         },
       ],
     },
