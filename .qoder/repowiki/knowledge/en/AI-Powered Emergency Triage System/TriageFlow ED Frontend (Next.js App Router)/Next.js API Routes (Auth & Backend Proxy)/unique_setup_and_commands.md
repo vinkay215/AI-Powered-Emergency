@@ -1,0 +1,1 @@
+Requires `BACKEND_API_URL` or `NEXT_PUBLIC_API_URL` environment variables pointing at the backend (default `http://localhost:8000`); the proxy strips trailing slashes from the base URL before forwarding.

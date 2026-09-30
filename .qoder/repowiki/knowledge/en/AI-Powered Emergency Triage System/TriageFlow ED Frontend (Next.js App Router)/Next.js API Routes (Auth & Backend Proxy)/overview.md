@@ -1,0 +1,1 @@
+Next.js App Router server routes that handle authentication (login, logout, me) and proxy all other requests to the external backend service while managing session cookies.

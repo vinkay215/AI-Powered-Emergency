@@ -1,0 +1,1 @@
+The middleware in `proxy.ts` is activated only when Next.js runs with the Edge runtime and its matcher includes the listed paths; no extra build step is required beyond a standard `next dev` / `next build`.

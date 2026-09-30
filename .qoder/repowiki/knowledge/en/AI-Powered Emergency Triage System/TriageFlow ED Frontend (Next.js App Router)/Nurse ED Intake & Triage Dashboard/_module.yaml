@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: frontend/nurse_role
+title: Nurse ED Intake & Triage Dashboard
+scope:
+    - frontend/src/app/nurse/
+source_files: []
+depends_on: []
+related_to: []

@@ -1,0 +1,1 @@
+Next.js App Router pages that let emergency doctors view the live patient queue, confirm or override AI-predicted ESI triage levels, and inspect SHAP-based explainability for each stay.

@@ -1,0 +1,1 @@
+Zustand with `persist` middleware for client-side stores; TanStack Query (`@tanstack/react-query`) for server-state caching with polling fallback; Zod for form schema validation; `socket.io-client` wrapped in a custom hook using `useSyncExternalStore`; Tailwind CSS via `clsx` + `tailwind-merge` for class composition.

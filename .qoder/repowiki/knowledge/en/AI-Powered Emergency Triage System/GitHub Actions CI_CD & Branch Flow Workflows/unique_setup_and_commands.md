@@ -1,0 +1,1 @@
+CI runs in separate working directories (`backend/` and `frontend/`) so each job installs its own dependencies independently. The frontend step tolerates missing `package.json` by checking existence before invoking npm. CD is intentionally empty — deploy targets must be added to `cd.yml` when release pipelines are ready.

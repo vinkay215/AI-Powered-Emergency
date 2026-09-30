@@ -1,0 +1,1 @@
+The bed store reads from multiple legacy localStorage keys (`triageflow_ed_v3`, `triageflow_beds_v2`, `triageflow_beds_v1`) during hydration and normalizes old `status` values to the current schema; the auth store uses the key `ai-emergency-auth-storage` for its persisted slice.

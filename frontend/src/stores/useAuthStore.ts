@@ -7,10 +7,9 @@ import type { UserRole } from "@/types";
 
 interface AuthState {
   user: AuthUser | null;
-  accessToken: string | null;
   isAuthenticated: boolean;
   hasHydrated: boolean;
-  setAuth: (user: AuthUser, accessToken?: string | null) => void;
+  setAuth: (user: AuthUser) => void;
   updateUser: (user: Partial<AuthUser>) => void;
   clearAuth: () => void;
   setHasHydrated: (value: boolean) => void;
@@ -21,14 +20,14 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       user: null,
-      accessToken: null,
       isAuthenticated: false,
       hasHydrated: false,
-      setAuth: (user, accessToken = null) =>
-        set({ user, accessToken, isAuthenticated: true }),
+      setAuth: (user) => set({ user, isAuthenticated: true }),
       updateUser: (user) =>
-        set((state) => ({ user: state.user ? { ...state.user, ...user } : null })),
-      clearAuth: () => set({ user: null, accessToken: null, isAuthenticated: false }),
+        set((state) => ({
+          user: state.user ? { ...state.user, ...user } : null,
+        })),
+      clearAuth: () => set({ user: null, isAuthenticated: false }),
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
       hasRole: (roles) => {
         const role = get().user?.role;
@@ -38,7 +37,10 @@ export const useAuthStore = create<AuthState>()(
     {
       name: "ai-emergency-auth-storage",
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ user: state.user, accessToken: state.accessToken, isAuthenticated: state.isAuthenticated }),
+      partialize: (state) => ({
+        user: state.user,
+        isAuthenticated: state.isAuthenticated,
+      }),
       onRehydrateStorage: () => (state) => state?.setHasHydrated(true),
     }
   )

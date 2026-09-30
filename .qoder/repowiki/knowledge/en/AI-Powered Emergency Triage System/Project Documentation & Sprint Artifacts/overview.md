@@ -1,0 +1,1 @@
+Centralized documentation repository for the AI-Powered Emergency Triage project, covering proposal, requirements, architecture, database design, API/UI specs, testing plans, deployment guide, and per-sprint Scrum artifacts.

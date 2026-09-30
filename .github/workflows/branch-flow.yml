@@ -1,0 +1,27 @@
+name: Enforce Branch Flow
+
+on:
+  pull_request:
+    branches:
+      - Developer
+      - Stagging
+      - main
+
+jobs:
+  check-source-branch:
+    name: Verify Source Branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check merge flow into Stagging
+        if: github.base_ref == 'Stagging' && github.head_ref != 'Developer'
+        run: |
+          echo "❌ LỖI: Nhánh 'Stagging' chỉ chấp nhận PR từ nhánh 'Developer'!"
+          echo "Nhánh hiện tại bạn đang gửi: ${{ github.head_ref }}"
+          exit 1
+
+      - name: Check merge flow into Main
+        if: github.base_ref == 'main' && github.head_ref != 'Stagging' && !startsWith(github.head_ref, 'hotfix/')
+        run: |
+          echo "❌ LỖI: Nhánh 'main' chỉ chấp nhận PR từ 'Stagging' hoặc 'hotfix/*'!"
+          echo "Nhánh hiện tại bạn đang gửi: ${{ github.head_ref }}"
+          exit 1

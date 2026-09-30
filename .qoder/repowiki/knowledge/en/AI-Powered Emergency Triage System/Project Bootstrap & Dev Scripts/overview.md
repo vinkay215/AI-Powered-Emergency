@@ -1,0 +1,1 @@
+Bash entry points that set up the Python virtual environment, copy .env defaults, build Docker images, and launch the backend with a running PostgreSQL container.

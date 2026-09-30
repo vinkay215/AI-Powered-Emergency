@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,26 +32,25 @@ export function PatientCarePanel({
   } = useBeds();
 
   const [patientId, setPatientId] = useState(activePatients[0]?.id ?? "");
-  const [bedId, setBedId] = useState("");
+  const [bedDrafts, setBedDrafts] = useState<Record<string, string>>({});
   const [disposition, setDisposition] =
     useState<EdDisposition>("discharged_home");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const selected = activePatients.find((p) => p.id === patientId);
+  const selected =
+    activePatients.find((p) => p.id === patientId) ?? activePatients[0];
+  const effectivePatientId = selected?.id ?? "";
+  const bedId =
+    bedDrafts[effectivePatientId] ?? selected?.bedId ?? "";
 
-  useEffect(() => {
-    if (!patientId && activePatients[0]) setPatientId(activePatients[0].id);
-    if (patientId && !activePatients.some((p) => p.id === patientId)) {
-      setPatientId(activePatients[0]?.id ?? "");
-    }
-  }, [activePatients, patientId]);
-
-  useEffect(() => {
-    setBedId(selected?.bedId ?? "");
-    setMessage(null);
-    setError(null);
-  }, [selected?.id, selected?.bedId]);
+  function setBedDraft(value: string) {
+    if (!effectivePatientId) return;
+    setBedDrafts((current) => ({
+      ...current,
+      [effectivePatientId]: value,
+    }));
+  }
 
   function flashOk(text: string) {
     setError(null);
@@ -64,8 +63,8 @@ export function PatientCarePanel({
   }
 
   function onAssignBed() {
-    if (!patientId) return;
-    const result = assignBed(patientId, bedId);
+    if (!effectivePatientId) return;
+    const result = assignBed(effectivePatientId, bedId);
     if (!result.ok) {
       flashErr(result.error ?? "Không thể đổi giường");
       return;
@@ -74,19 +73,19 @@ export function PatientCarePanel({
   }
 
   function onReleaseBed() {
-    if (!patientId) return;
-    const result = releaseBed(patientId);
+    if (!effectivePatientId) return;
+    const result = releaseBed(effectivePatientId);
     if (!result.ok) {
       flashErr(result.error ?? "Không thể giải phóng giường");
       return;
     }
-    setBedId("");
+    setBedDraft("");
     flashOk("Đã giải phóng giường ED của bệnh nhân");
   }
 
   function onChangeEsi(level: EsiLevel) {
-    if (!patientId) return;
-    const result = updateEsi(patientId, level);
+    if (!effectivePatientId) return;
+    const result = updateEsi(effectivePatientId, level);
     if (!result.ok) {
       flashErr(result.error ?? "Không thể đổi ESI");
       return;
@@ -95,8 +94,8 @@ export function PatientCarePanel({
   }
 
   function onCompleteVisit() {
-    if (!patientId || !selected) return;
-    const result = completeVisit(patientId, disposition);
+    if (!effectivePatientId || !selected) return;
+    const result = completeVisit(effectivePatientId, disposition);
     if (!result.ok) {
       flashErr(result.error ?? "Không thể kết thúc lần cấp cứu");
       return;
@@ -117,7 +116,7 @@ export function PatientCarePanel({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
+      <section className="his-panel p-4 sm:p-5">
         <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
           {title}
         </h2>
@@ -130,8 +129,12 @@ export function PatientCarePanel({
           <Label htmlFor="care-patient">Bệnh nhân đang trong ED</Label>
           <select
             id="care-patient"
-            value={patientId}
-            onChange={(e) => setPatientId(e.target.value)}
+            value={effectivePatientId}
+            onChange={(e) => {
+              setPatientId(e.target.value);
+              setMessage(null);
+              setError(null);
+            }}
             className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-base touch-manipulation sm:min-h-9 sm:text-sm"
           >
             {activePatients.length === 0 ? (
@@ -173,7 +176,7 @@ export function PatientCarePanel({
             <Input
               id="care-bed"
               value={bedId}
-              onChange={(e) => setBedId(e.target.value.toUpperCase())}
+              onChange={(e) => setBedDraft(e.target.value.toUpperCase())}
               placeholder="VD: G09"
               list="care-bed-options"
               className="min-h-11 bg-white text-base sm:min-h-8 sm:text-sm"
@@ -183,7 +186,7 @@ export function PatientCarePanel({
               {beds
                 .filter(
                   (b) =>
-                    b.status === "available" || b.patientId === patientId
+                    b.status === "available" || b.patientId === effectivePatientId
                 )
                 .map((b) => (
                   <option key={b.id} value={b.id} />
@@ -195,7 +198,7 @@ export function PatientCarePanel({
               size="lg"
               className="min-h-11 w-full touch-manipulation sm:w-auto"
               onClick={onAssignBed}
-              disabled={!patientId || !bedId.trim()}
+              disabled={!effectivePatientId || !bedId.trim()}
             >
               Lưu giường
             </Button>
@@ -295,7 +298,7 @@ export function PatientCarePanel({
         <BedMap
           interactive
           selectedBedId={bedId.trim().toUpperCase() || undefined}
-          onSelectBed={(id) => setBedId(id)}
+          onSelectBed={(id) => setBedDraft(id)}
         />
       ) : null}
     </div>

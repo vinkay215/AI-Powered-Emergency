@@ -25,7 +25,7 @@ type BedState = {
   patients: PatientRecord[];
 };
 
-type ActionResult = { ok: boolean; error?: string };
+type ActionResult = { ok: boolean; error?: string; patientId?: string };
 
 type BedContextValue = {
   beds: BedRecord[];
@@ -38,6 +38,7 @@ type BedContextValue = {
   getPatientBed: (patientId: string) => BedRecord | undefined;
   getBedPatient: (bedId: string) => PatientRecord | undefined;
   currentEsi: (patient: PatientRecord) => EsiLevel;
+  addPatient: (patient: Omit<PatientRecord, "id" | "visitId" | "status">) => ActionResult;
 };
 
 const BedContext = createContext<BedContextValue | null>(null);
@@ -97,6 +98,21 @@ export function BedProvider({ children }: { children: ReactNode }) {
     () => state.patients.filter((p) => isActiveEdVisit(p.status)),
     [state.patients]
   );
+
+  const addPatient = useCallback((patient: Omit<PatientRecord, "id" | "visitId" | "status">) => {
+    const id = `P${Date.now()}`;
+    const newPatient: PatientRecord = {
+      ...patient,
+      id,
+      visitId: `ED-${Date.now()}`,
+      status: "intake",
+    };
+    setState((prev) => ({
+      ...prev,
+      patients: [...prev.patients, newPatient],
+    }));
+    return { ok: true, patientId: id };
+  }, []);
 
   const assignBed = useCallback((patientId: string, bedId: string) => {
     const normalized = bedId.trim().toUpperCase();
@@ -331,6 +347,7 @@ export function BedProvider({ children }: { children: ReactNode }) {
       getPatientBed,
       getBedPatient,
       currentEsi: resolveEsi,
+      addPatient,
     }),
     [
       state,
@@ -341,6 +358,7 @@ export function BedProvider({ children }: { children: ReactNode }) {
       completeVisit,
       getPatientBed,
       getBedPatient,
+      addPatient,
     ]
   );
 

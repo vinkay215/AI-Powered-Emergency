@@ -1,0 +1,4 @@
+- Domain entities are defined as SQLAlchemy ORM classes in `app/models/` and validated/serialized through separate Pydantic schemas in `app/schemas/`.
+- Business rules are implemented in `app/services/` and data access in `app/repositories/`, with repositories raising custom exceptions (`ResourceNotFoundError`, `ConflictError`, `InvalidStateError`) handled centrally in `main.py`.
+- Request-scoped database sessions are obtained via a shared helper so services and repositories share a single transaction per HTTP request.
+- Configuration is loaded once at startup through pydantic-settings backed by `python-dotenv`, rather than per-module env reads.

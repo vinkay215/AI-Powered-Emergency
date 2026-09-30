@@ -1,0 +1,9 @@
+schema_version: 1
+module_path: frontend/api_routes
+title: Next.js API Routes (Auth & Backend Proxy)
+scope:
+    - frontend/src/app/api/
+source_files: []
+depends_on: []
+related_to:
+    - path: backend/api_layer

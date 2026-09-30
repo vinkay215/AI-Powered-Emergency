@@ -1,12 +1,15 @@
 "use client";
 
+import { useCallback, useState, type ReactNode } from "react";
 import { Header } from "@/components/layouts/Header";
 import { Sidebar } from "@/components/layouts/Sidebar";
-import { cn } from "@/lib/utils";
+import { PageContainer } from "@/components/layouts/PageContainer";
 import type { UserRole } from "@/types";
-import type { ReactNode } from "react";
-import { useUIStore } from "@/stores/useUIStore";
 
+/**
+ * Unified application shell for authenticated pages.
+ * Flat HIS chrome: white header/sidebar over gray workspace.
+ */
 export function AppShell({
   role,
   title,
@@ -20,17 +23,29 @@ export function AppShell({
   children: ReactNode;
   actions?: ReactNode;
 }) {
-  const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const toggleMobile = useCallback(() => setMobileOpen((o) => !o), []);
+
   return (
-    <div className="min-h-full clinical-surface pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className="flex">
-        <Sidebar role={role} className={isSidebarOpen ? undefined : "md:hidden"} />
-        <main className="flex-1">
-          {children}
+    <div className="clinical-surface min-h-full min-h-dvh pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <Header
+        title={title}
+        subtitle={subtitle}
+        actions={actions}
+        menuOpen={mobileOpen}
+        onMenuToggle={toggleMobile}
+      />
+      <div className="relative flex min-h-[calc(100vh-3.5rem)]">
+        <Sidebar
+          role={role}
+          mobileOpen={mobileOpen}
+          onMobileClose={closeMobile}
+        />
+        <main className="flex-1 overflow-y-auto">
+          <PageContainer>{children}</PageContainer>
         </main>
       </div>
     </div>
   );
 }
-"use client";

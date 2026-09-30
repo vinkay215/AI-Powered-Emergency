@@ -1,0 +1,1 @@
+Next.js 16 App Router with React 19, Tailwind CSS v4 + shadcn/ui for UI, TanStack Query for server state, Zustand for client state, Socket.IO client for realtime alerts, Zod for validation, and Vitest + React Testing Library for tests.

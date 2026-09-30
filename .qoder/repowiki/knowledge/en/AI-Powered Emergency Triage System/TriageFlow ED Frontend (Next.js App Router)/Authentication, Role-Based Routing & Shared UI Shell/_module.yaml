@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: frontend/auth_and_shared_ui
+title: Authentication, Role-Based Routing & Shared UI Shell
+scope:
+    - frontend/src/components/
+    - frontend/src/app/login/
+    - frontend/src/app/unauthorized/
+source_files: []
+depends_on: []
+related_to: []

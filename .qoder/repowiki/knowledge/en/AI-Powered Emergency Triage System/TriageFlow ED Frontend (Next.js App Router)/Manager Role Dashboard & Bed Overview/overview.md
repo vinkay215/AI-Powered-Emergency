@@ -1,0 +1,1 @@
+Next.js App Router pages for the manager role, providing an emergency department overview dashboard, a real-time bed grid view, and a placeholder reports section.

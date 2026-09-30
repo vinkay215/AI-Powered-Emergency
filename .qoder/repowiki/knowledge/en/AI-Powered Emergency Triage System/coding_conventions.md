@@ -1,0 +1,3 @@
+- Environment variables under `.env` drive both backend and frontend configuration rather than hard-coded values.
+- Line endings and encoding are normalized across platforms via `.gitattributes` and `.editorconfig` to prevent cross-OS diffs.
+- Generated artifacts (`.next`, `node_modules`, `__pycache__`, `.env`) are excluded from version control via `.gitignore`.

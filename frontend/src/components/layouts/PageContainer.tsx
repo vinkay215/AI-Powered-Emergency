@@ -1,17 +1,19 @@
-import React from "react";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 export interface PageContainerProps {
-  children: React.ReactNode;
+  children: ReactNode;
   className?: string;
 }
 
-/**
- * Consistent page wrapper with max‑width, padding and subtle entrance animation.
- */
+/** Tight HIS content wrapper. */
 export function PageContainer({ children, className }: PageContainerProps) {
   return (
     <section
-      className={`mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 ${className ?? ""}`}
+      className={cn(
+        "mx-auto w-full max-w-7xl px-3 py-3 sm:px-4 sm:py-4 lg:px-6",
+        className
+      )}
     >
       {children}
     </section>

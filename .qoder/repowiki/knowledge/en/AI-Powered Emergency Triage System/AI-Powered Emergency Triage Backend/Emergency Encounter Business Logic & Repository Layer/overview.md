@@ -1,0 +1,1 @@
+Implements transactional business rules for emergency department encounters, triage assessments, bed assignments, and related entities on top of SQLAlchemy models.

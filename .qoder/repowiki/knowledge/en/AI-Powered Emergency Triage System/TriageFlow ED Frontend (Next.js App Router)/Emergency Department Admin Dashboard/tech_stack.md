@@ -1,0 +1,1 @@
+Next.js App Router client components, React hooks, Tailwind CSS with CSS Modules scoping, Lucide icons, sonner for toast notifications, and a local `useBeds` store for ED state.

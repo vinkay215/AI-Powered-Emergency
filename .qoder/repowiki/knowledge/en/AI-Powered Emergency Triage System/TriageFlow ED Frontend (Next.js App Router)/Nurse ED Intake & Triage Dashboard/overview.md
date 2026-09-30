@@ -1,0 +1,1 @@
+Next.js App Router pages that let nurses admit new patients, collect triage vitals and symptoms, assign ED beds, and monitor waiting cases in the emergency department.

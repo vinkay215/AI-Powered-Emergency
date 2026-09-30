@@ -1,0 +1,1 @@
+Next.js App Router admin pages that display ED staff, active patients, bed occupancy, and queue-priority configuration for emergency department oversight.

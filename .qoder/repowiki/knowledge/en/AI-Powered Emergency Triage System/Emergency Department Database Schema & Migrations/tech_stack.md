@@ -1,0 +1,1 @@
+PostgreSQL 16 with the `pgcrypto` extension for UUID generation (`gen_random_uuid()`) and JSONB for flexible payloads (SHAP features in predictions, audit log payloads).

@@ -1,0 +1,1 @@
+Tests rely on the project's `@/` path alias and require the Vitest setup file `tests/setup.ts` to be loaded so that `@testing-library/react`'s `cleanup` runs after every test case.

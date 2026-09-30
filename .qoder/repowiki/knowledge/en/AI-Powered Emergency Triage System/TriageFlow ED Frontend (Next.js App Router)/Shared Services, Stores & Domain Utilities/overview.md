@@ -1,0 +1,1 @@
+Provides the frontend's shared API client layer, TanStack Query hooks, Zustand stores for auth/UI/queue, React context-based bed management, and domain utilities for authentication, navigation, triage validation, and queue wait-time evaluation.
