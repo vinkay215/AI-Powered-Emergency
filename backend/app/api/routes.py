@@ -4,7 +4,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.dependencies import get_current_user, get_repository, require_provisioning_key
+from app.api.dependencies import (
+    get_current_user,
+    get_repository,
+    require_doctor,
+    require_provisioning_key,
+)
 from app.core.security import SecurityConfigurationError, create_access_token
 from app.realtime import events as realtime_events
 from app.realtime.manager import emit_event
@@ -341,6 +346,7 @@ def infer_esi(
 def create_clinical_review(
     prediction_id: UUID,
     payload: ClinicalReviewCreate,
+    current_user: AuthenticatedUser = Depends(require_doctor),
     repository: EmergencyRepository = Depends(get_repository),
 ):
     return repository.create_review(prediction_id, payload)

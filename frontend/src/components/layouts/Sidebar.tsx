@@ -14,6 +14,7 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
+  Sparkles,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -26,6 +27,17 @@ type NavLink = {
 type NavSection = {
   title: string;
   items: NavLink[];
+};
+
+const AI_NAV_SECTION: NavSection = {
+  title: "Trí tuệ nhân tạo",
+  items: [
+    {
+      href: "/wireframes",
+      label: "Wireframe AI & XAI",
+      icon: <Sparkles className="size-4 text-amber-500" />,
+    },
+  ],
 };
 
 const ROLE_NAV: Record<UserRole, NavSection[]> = {
@@ -65,6 +77,7 @@ const ROLE_NAV: Record<UserRole, NavSection[]> = {
         },
       ],
     },
+    AI_NAV_SECTION,
   ],
   doctor: [
     {
@@ -87,6 +100,7 @@ const ROLE_NAV: Record<UserRole, NavSection[]> = {
         },
       ],
     },
+    AI_NAV_SECTION,
   ],
   manager: [
     {
@@ -104,6 +118,7 @@ const ROLE_NAV: Record<UserRole, NavSection[]> = {
         },
       ],
     },
+    AI_NAV_SECTION,
   ],
   admin: [
     {
@@ -121,6 +136,7 @@ const ROLE_NAV: Record<UserRole, NavSection[]> = {
         },
       ],
     },
+    AI_NAV_SECTION,
   ],
 };
 
