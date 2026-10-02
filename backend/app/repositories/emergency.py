@@ -461,6 +461,7 @@ class EmergencyRepository:
         )
         self._commit()
         self.db.refresh(prediction)
+        
         return prediction
 
     def create_esi_prediction(self, assessment_id: UUID) -> EsiPredictionResponse:
