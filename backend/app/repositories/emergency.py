@@ -42,9 +42,17 @@ from app.schemas.emergency import (
     NotificationCreate,
     PatientCreate,
     QueueEntryCreate,
+    QueueEntryCreate,
     QueueEntryUpdate,
     TriageAssessmentCreate,
 )
+from app.schemas.ai_prediction import (
+    EsiPredictionInput,
+    PatientDemographics,
+    VitalSignsSnapshot,
+    EsiPredictionResponse,
+)
+from app.services.ai_service import MockAiTriageEngine
 
 
 class RepositoryError(Exception):
@@ -52,15 +60,25 @@ class RepositoryError(Exception):
 
 
 class ResourceNotFoundError(RepositoryError):
-    pass
+    def __init__(self, message: str, code: str = "NOT_FOUND"):
+        super().__init__(message)
+        self.code = code
 
 
 class ConflictError(RepositoryError):
-    pass
+    def __init__(self, message: str, code: str = "CONFLICT"):
+        super().__init__(message)
+        self.code = code
 
 
 class InvalidStateError(RepositoryError):
     pass
+
+
+class PredictionPreconditionError(RepositoryError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
 
 
 class EmergencyRepository:
@@ -343,6 +361,140 @@ class EmergencyRepository:
         self._commit()
         self.db.refresh(prediction)
         return prediction
+
+    def create_esi_prediction(self, assessment_id: UUID) -> EsiPredictionResponse:
+        assessment = self.db.scalar(
+            select(TriageAssessment)
+            .where(TriageAssessment.assessment_id == assessment_id)
+            .with_for_update()
+        )
+        if not assessment:
+            raise ResourceNotFoundError(
+                "Không tìm thấy triage assessment với ID đã cho",
+                code="ASSESSMENT_NOT_FOUND"
+            )
+            
+        existing_prediction = self.db.scalar(
+            select(AiPrediction).where(AiPrediction.assessment_id == assessment_id)
+        )
+        if existing_prediction:
+            raise ConflictError(
+                "Assessment này đã có kết quả dự đoán AI. Sử dụng GET để xem kết quả hiện có.",
+                code="PREDICTION_ALREADY_EXISTS"
+            )
+            
+        if not assessment.ready_for_inference:
+            raise PredictionPreconditionError(
+                "ASSESSMENT_NOT_READY",
+                "Dữ liệu sinh hiệu chưa đầy đủ để chạy AI dự đoán"
+            )
+            
+        active_model = self.db.scalar(
+            select(ModelVersion)
+            .where(ModelVersion.status == 'active')
+            .order_by(ModelVersion.created_at.desc())
+            .limit(1)
+        )
+        if not active_model:
+            raise PredictionPreconditionError(
+                "NO_ACTIVE_MODEL",
+                "Không có model AI nào ở trạng thái active"
+            )
+            
+        visit = self.get_visit(assessment.visit_id)
+        patient = self.db.get(Patient, visit.patient_id)
+        if not patient.date_of_birth or patient.biological_sex not in ("male", "female"):
+            raise PredictionPreconditionError(
+                "PATIENT_DATA_INCOMPLETE",
+                "Thiếu thông tin bệnh nhân cần thiết (tuổi hoặc giới tính)"
+            )
+            
+        today = datetime.now(timezone.utc).date()
+        age = today.year - patient.date_of_birth.year - ((today.month, today.day) < (patient.date_of_birth.month, patient.date_of_birth.day))
+        
+        vitals = self.list_assessment_vitals(assessment_id)
+        if not vitals:
+            raise PredictionPreconditionError("ASSESSMENT_NOT_READY", "Không tìm thấy dữ liệu sinh hiệu")
+        
+        latest_vitals = vitals[-1]
+        required_fields = [
+            latest_vitals.temperature_c,
+            latest_vitals.heart_rate_bpm,
+            latest_vitals.respiratory_rate_bpm,
+            latest_vitals.spo2_percent,
+            latest_vitals.systolic_bp_mmhg,
+            latest_vitals.diastolic_bp_mmhg,
+        ]
+        if any(v is None for v in required_fields):
+            raise PredictionPreconditionError(
+                "ASSESSMENT_NOT_READY", 
+                "Bản ghi sinh hiệu mới nhất bị thiếu dữ liệu bắt buộc"
+            )
+        
+        input_data = EsiPredictionInput(
+            assessment_id=assessment_id,
+            chief_complaint=assessment.chief_complaint,
+            patient_demographics=PatientDemographics(
+                age=age,
+                biological_sex=patient.biological_sex
+            ),
+            vital_signs=VitalSignsSnapshot(
+                temperature_c=latest_vitals.temperature_c,
+                heart_rate_bpm=latest_vitals.heart_rate_bpm,
+                respiratory_rate_bpm=latest_vitals.respiratory_rate_bpm,
+                spo2_percent=latest_vitals.spo2_percent,
+                systolic_bp_mmhg=latest_vitals.systolic_bp_mmhg,
+                diastolic_bp_mmhg=latest_vitals.diastolic_bp_mmhg
+            )
+        )
+        
+        engine = MockAiTriageEngine()
+        predicted_esi, confidence, probabilities, xai_explanation, latency_ms = engine.predict(input_data)
+        
+        prediction = AiPrediction(
+            assessment_id=assessment_id,
+            model_version_id=active_model.model_version_id,
+            status="completed",
+            requested_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(timezone.utc),
+            predicted_esi=predicted_esi,
+            confidence=confidence,
+            input_snapshot=input_data.model_dump(mode="json"),
+            class_probabilities=probabilities.model_dump(mode="json"),
+            xai_explanation=xai_explanation.model_dump(mode="json"),
+            latency_ms=latency_ms
+        )
+        self.db.add(prediction)
+        
+        self._flush()
+        self._audit(
+            "AI_PREDICTION_CREATED",
+            "ai_predictions",
+            prediction.prediction_id,
+            visit_id=assessment.visit_id,
+            after_state={
+                "predicted_esi": prediction.predicted_esi,
+                "confidence": str(prediction.confidence),
+            },
+        )
+        self._commit()
+        self.db.refresh(prediction)
+        
+        model_version_str = f"{active_model.model_name}-{active_model.version}"
+        
+        return EsiPredictionResponse(
+            prediction_id=prediction.prediction_id,
+            assessment_id=assessment_id,
+            model_version_id=active_model.model_version_id,
+            model_version=model_version_str,
+            predicted_esi=predicted_esi,
+            confidence=confidence,
+            class_probabilities=probabilities,
+            xai_explanation=xai_explanation,
+            input_snapshot=input_data,
+            latency_ms=latency_ms,
+            predicted_at=prediction.completed_at
+        )
 
     def create_review(
         self, prediction_id: UUID, payload: ClinicalReviewCreate
