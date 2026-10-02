@@ -153,9 +153,71 @@ export function listBeds(): Promise<EmergencyBed[]> {
 }
 
 
+// ---------------------------------------------------------------------------
+// ESI Prediction types — mirrors backend EsiPredictionResponse + XAI schemas
+// ---------------------------------------------------------------------------
+
+export type ShapFeatureContribution = {
+  feature_name: string;
+  /** Actual value of the feature. Backend sends Decimal as string (e.g. "94.0"). */
+  feature_value: number | string;
+  /** SHAP contribution. Backend may send Decimal as string (e.g. "-0.22"). */
+  shap_value: number | string;
+};
+
+export type XaiExplanation = {
+  /** SHAP values per feature. Backend may send Decimal as string. */
+  shap_values: Record<string, number | string>;
+  top_contributing_factors: ShapFeatureContribution[];
+  /** Base prediction value (mean). Backend may send Decimal as string. */
+  base_value: number | string;
+};
+
+export type EsiClassProbabilities = {
+  esi_1: number | string;
+  esi_2: number | string;
+  esi_3: number | string;
+  esi_4: number | string;
+  esi_5: number | string;
+};
+
+export type EsiPredictionResponse = {
+  prediction_id: string;
+  assessment_id: string;
+  model_version_id: string;
+  model_version: string;
+  predicted_esi: number;
+  /** Backend may send Decimal as string. */
+  confidence: number | string;
+  class_probabilities: EsiClassProbabilities;
+  xai_explanation: XaiExplanation;
+  input_snapshot: Record<string, unknown>;
+  latency_ms: number;
+  predicted_at: string;
+};
+
+/**
+ * Gọi endpoint ESI prediction (POST /esi-prediction).
+ * Trả về kết quả dự đoán kèm SHAP explanation.
+ */
+export function requestEsiPrediction(
+  assessmentId: string
+): Promise<EsiPredictionResponse> {
+  return apiRequest(
+    `/api/v1/triage-assessments/${assessmentId}/esi-prediction`,
+    { method: "POST" }
+  );
+}
+
 export type TriagePrediction = {
   esiLevel: number;
+  /** Confidence (0-1). May be a Decimal string from backend — consumers should coerce. */
   confidence: number;
+  classProbabilities?: EsiClassProbabilities;
+  xaiExplanation?: XaiExplanation;
+  modelVersion?: string;
+  predictionId?: string;
+  latencyMs?: number;
 };
 
 export type SubmitIntakeResponse = {
@@ -239,7 +301,7 @@ export async function submitPatientIntake(
     });
   }
 
-  await createTriageAssessment(visit.visit_id, {
+  const assessment = await createTriageAssessment(visit.visit_id, {
     assessed_at: new Date().toISOString(),
     chief_complaint: data.chiefComplaint,
     medical_history: data.medicalHistory || null,
@@ -250,8 +312,34 @@ export async function submitPatientIntake(
     ready_for_inference: false
   });
 
+  // 4. Gọi ESI Prediction nếu assessment ready_for_inference
+  let prediction: TriagePrediction | undefined;
+  if (assessment.ready_for_inference) {
+    try {
+      const esiResult = await requestEsiPrediction(assessment.assessment_id);
+      const rawConf = esiResult.confidence;
+      prediction = {
+        esiLevel: esiResult.predicted_esi,
+        confidence: typeof rawConf === "string" ? parseFloat(rawConf) : rawConf,
+        classProbabilities: esiResult.class_probabilities,
+        xaiExplanation: esiResult.xai_explanation,
+        modelVersion: esiResult.model_version,
+        predictionId: esiResult.prediction_id,
+        latencyMs: esiResult.latency_ms,
+      };
+    } catch (err) {
+      // ESI prediction failed — vẫn trả success cho intake, chỉ thiếu prediction
+      console.warn("ESI prediction failed:", err);
+    }
+  }
+
   return {
     success: true,
-    message: "Dữ liệu patient encounter đã được lưu thành công vào hệ thống",
+    message: prediction
+      ? "Dữ liệu patient encounter đã được lưu và AI đã dự đoán ESI thành công"
+      : assessment.ready_for_inference
+        ? "Dữ liệu đã lưu nhưng AI prediction gặp lỗi. Vui lòng thử lại sau."
+        : "Dữ liệu đã lưu thành công. Vui lòng nhập đầy đủ 6 chỉ số sinh hiệu để AI dự đoán ESI.",
+    prediction,
   };
 }
