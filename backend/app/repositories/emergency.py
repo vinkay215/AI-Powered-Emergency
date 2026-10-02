@@ -3,6 +3,9 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
+import logging
+
+logger = logging.getLogger(__name__)
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -53,6 +56,7 @@ from app.schemas.ai_prediction import (
     EsiPredictionResponse,
 )
 from app.services.ai_service import MockAiTriageEngine
+from app.services.nlp_service import MockNlpService
 
 
 class RepositoryError(Exception):
@@ -430,10 +434,17 @@ class EmergencyRepository:
                 "ASSESSMENT_NOT_READY", 
                 "Bản ghi sinh hiệu mới nhất bị thiếu dữ liệu bắt buộc"
             )
+        nlp_engine = MockNlpService()
+        try:
+            processed_symptoms = nlp_engine.process_symptoms(assessment.chief_complaint)
+        except Exception as e:
+            logger.error(f"NLP Pipeline failed for assessment {assessment_id}: {e}")
+            processed_symptoms = []
         
         input_data = EsiPredictionInput(
             assessment_id=assessment_id,
             chief_complaint=assessment.chief_complaint,
+            processed_symptoms=processed_symptoms,
             patient_demographics=PatientDemographics(
                 age=age,
                 biological_sex=patient.biological_sex
