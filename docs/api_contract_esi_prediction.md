@@ -70,7 +70,8 @@ Dữ liệu đầu vào mà server gửi cho AI model và lưu lại để truy 
 ```json
 {
   "assessment_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "chief_complaint": "Đau ngực",
+  "chief_complaint": "Đau ngực dữ dội, khó thở",
+  "processed_symptoms": ["chest_pain", "shortness_of_breath", "severity_high"],
   "patient_demographics": {
     "age": 45,
     "biological_sex": "male"

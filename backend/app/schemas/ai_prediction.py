@@ -106,8 +106,13 @@ class EsiPredictionInput(BaseModel):
     )
     chief_complaint: str = Field(
         min_length=1,
-        description="Lý do đến khám chính",
-        examples=["Đau ngực"],
+        description="Lý do đến khám chính ban đầu (raw text)",
+        examples=["Đau ngực dữ dội, khó thở"],
+    )
+    processed_symptoms: list[str] = Field(
+        default_factory=list,
+        description="Danh sách các triệu chứng / từ khóa đã được NLP pipeline trích xuất từ chief_complaint",
+        examples=[["chest_pain", "shortness_of_breath", "severity_high"]],
     )
     patient_demographics: PatientDemographics
     vital_signs: VitalSignsSnapshot
