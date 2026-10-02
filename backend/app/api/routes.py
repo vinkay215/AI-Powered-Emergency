@@ -229,7 +229,7 @@ def create_model_version(
 
 @protected_router.post(
     "/triage-assessments/{assessment_id}/ai-predictions",
-    response_model=AiPredictionRead,
+    response_model=EsiPredictionResponse,
     status_code=status.HTTP_201_CREATED,
 )
 def create_ai_prediction(
