@@ -234,10 +234,9 @@ def create_model_version(
 )
 def create_ai_prediction(
     assessment_id: UUID,
-    payload: AiPredictionCreate,
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.create_prediction(assessment_id, payload)
+    return repository.create_prediction(assessment_id)
 
 
 @protected_router.post(
