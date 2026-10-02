@@ -61,10 +61,12 @@ class MockAiTriageEngine:
             "respiratory_rate_bpm": Decimal(str(round(random.uniform(-0.5, 0.5), 3))),
             "temperature_c": Decimal(str(round(random.uniform(-0.5, 0.5), 3))),
             "diastolic_bp_mmhg": Decimal(str(round(random.uniform(-0.5, 0.5), 3))),
-            "chief_complaint": Decimal(str(round(random.uniform(-0.5, 0.5), 3))),
             "age": Decimal(str(round(random.uniform(-0.5, 0.5), 3))),
             "biological_sex": Decimal(str(round(random.uniform(-0.1, 0.1), 3))),
         }
+        
+        for sym in input_data.processed_symptoms:
+            shap_values_dict[f"symptom_{sym}"] = Decimal(str(round(random.uniform(-0.4, 0.4), 3)))
 
         # Trích xuất values từ input_data để điền vào feature_value
         feature_values = {
@@ -74,10 +76,12 @@ class MockAiTriageEngine:
             "respiratory_rate_bpm": Decimal(input_data.vital_signs.respiratory_rate_bpm),
             "temperature_c": input_data.vital_signs.temperature_c,
             "diastolic_bp_mmhg": Decimal(input_data.vital_signs.diastolic_bp_mmhg),
-            "chief_complaint": input_data.chief_complaint,
             "age": Decimal(input_data.patient_demographics.age),
             "biological_sex": input_data.patient_demographics.biological_sex,
         }
+        
+        for sym in input_data.processed_symptoms:
+            feature_values[f"symptom_{sym}"] = "present"
 
         contributions = [
             ShapFeatureContribution(
