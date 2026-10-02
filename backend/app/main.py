@@ -12,6 +12,8 @@ from app.repositories import (
     InvalidStateError, 
     ResourceNotFoundError,
     PredictionPreconditionError,
+    NlpProcessingError,
+    AiServiceError,
 )
 
 app = FastAPI(
@@ -99,6 +101,22 @@ def handle_conflict(_: Request, exc: ConflictError) -> JSONResponse:
 def handle_prediction_precondition(_: Request, exc: PredictionPreconditionError) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content=format_error_response(exc.code, str(exc)),
+    )
+
+
+@app.exception_handler(NlpProcessingError)
+def handle_nlp_processing(_: Request, exc: NlpProcessingError) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content=format_error_response(exc.code, str(exc)),
+    )
+
+
+@app.exception_handler(AiServiceError)
+def handle_ai_service(_: Request, exc: AiServiceError) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content=format_error_response(exc.code, str(exc)),
     )
 

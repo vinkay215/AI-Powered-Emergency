@@ -85,6 +85,20 @@ class PredictionPreconditionError(RepositoryError):
         self.code = code
 
 
+class NlpProcessingError(Exception):
+    """Raised when the NLP pipeline fails to process symptoms."""
+    def __init__(self, message: str, code: str = "NLP_PROCESSING_FAILED"):
+        super().__init__(message)
+        self.code = code
+
+
+class AiServiceError(Exception):
+    """Raised when the AI model/service encounters an error during prediction."""
+    def __init__(self, message: str, code: str = "AI_SERVICE_FAILED"):
+        super().__init__(message)
+        self.code = code
+
+
 class EmergencyRepository:
     def __init__(self, db: Session):
         self.db = db
@@ -411,7 +425,7 @@ class EmergencyRepository:
             processed_symptoms = nlp_engine.process_symptoms(full_symptom_text)
         except Exception as e:
             logger.error(f"NLP Pipeline failed for assessment {assessment_id}: {e}")
-            processed_symptoms = []
+            raise NlpProcessingError(f"Quá trình trích xuất triệu chứng NLP thất bại: {str(e)}")
 
         input_data = EsiPredictionInput(
             assessment_id=assessment_id,
@@ -432,13 +446,31 @@ class EmergencyRepository:
         )
         
         engine = MockAiTriageEngine()
-        predicted_esi, confidence, probabilities, xai_explanation, latency_ms = engine.predict(input_data)
+        requested_at = datetime.now(timezone.utc)
+        try:
+            predicted_esi, confidence, probabilities, xai_explanation, latency_ms = engine.predict(input_data)
+        except Exception as e:
+            logger.error(f"AI Triage Engine failed for assessment {assessment_id}: {e}")
+            # Lưu lịch sử dự đoán thất bại vào DB
+            failed_prediction = AiPrediction(
+                assessment_id=assessment_id,
+                model_version_id=active_model.model_version_id,
+                status="failed",
+                requested_at=requested_at,
+                completed_at=datetime.now(timezone.utc),
+                input_snapshot=input_data.model_dump(mode="json"),
+                error_code="AI_SERVICE_FAILED",
+                error_message=str(e),
+            )
+            self.db.add(failed_prediction)
+            self._commit()  # Commit immediately to ensure failure record is saved despite the exception
+            raise AiServiceError(f"Mô hình AI gặp lỗi khi dự đoán: {str(e)}")
         
         prediction = AiPrediction(
             assessment_id=assessment_id,
             model_version_id=active_model.model_version_id,
             status="succeeded",
-            requested_at=datetime.now(timezone.utc),
+            requested_at=requested_at,
             completed_at=datetime.now(timezone.utc),
             predicted_esi=predicted_esi,
             confidence=confidence,

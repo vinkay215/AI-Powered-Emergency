@@ -5,6 +5,8 @@ from app.repositories.emergency import (
     RepositoryError,
     ResourceNotFoundError,
     PredictionPreconditionError,
+    NlpProcessingError,
+    AiServiceError,
 )
 
 __all__ = [
@@ -14,4 +16,6 @@ __all__ = [
     "RepositoryError",
     "ResourceNotFoundError",
     "PredictionPreconditionError",
+    "NlpProcessingError",
+    "AiServiceError",
 ]
