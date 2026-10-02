@@ -7,7 +7,12 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import health, v1
-from app.repositories import ConflictError, InvalidStateError, ResourceNotFoundError
+from app.repositories import (
+    ConflictError, 
+    InvalidStateError, 
+    ResourceNotFoundError,
+    PredictionPreconditionError,
+)
 
 app = FastAPI(
     title="AI-Powered Emergency Triage API",
@@ -78,7 +83,7 @@ def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResp
 def handle_not_found(_: Request, exc: ResourceNotFoundError) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_404_NOT_FOUND,
-        content=format_error_response("NOT_FOUND", str(exc)),
+        content=format_error_response(getattr(exc, "code", "NOT_FOUND"), str(exc)),
     )
 
 
@@ -86,7 +91,15 @@ def handle_not_found(_: Request, exc: ResourceNotFoundError) -> JSONResponse:
 def handle_conflict(_: Request, exc: ConflictError) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_409_CONFLICT,
-        content=format_error_response("CONFLICT", str(exc)),
+        content=format_error_response(getattr(exc, "code", "CONFLICT"), str(exc)),
+    )
+
+
+@app.exception_handler(PredictionPreconditionError)
+def handle_prediction_precondition(_: Request, exc: PredictionPreconditionError) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content=format_error_response(exc.code, str(exc)),
     )
 
 

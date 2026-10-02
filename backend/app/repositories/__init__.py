@@ -4,6 +4,7 @@ from app.repositories.emergency import (
     InvalidStateError,
     RepositoryError,
     ResourceNotFoundError,
+    PredictionPreconditionError,
 )
 
 __all__ = [
@@ -12,4 +13,5 @@ __all__ = [
     "InvalidStateError",
     "RepositoryError",
     "ResourceNotFoundError",
+    "PredictionPreconditionError",
 ]
