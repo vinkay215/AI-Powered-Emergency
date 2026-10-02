@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { submitPatientIntake, TriagePrediction } from "@/services/api";
 import { patientIntakeSchema, PatientIntakeFormValues } from "@/lib/triage-schema";
+import { ShapExplanation } from "./shap-explanation";
 
 export function PatientIntakeForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -91,7 +92,13 @@ export function PatientIntakeForm() {
       )}
 
       {successMsg && (
-        <div className="rounded-xl bg-green-50 p-4 text-green-800 border border-green-200">
+        <div
+          className={`rounded-xl p-4 border ${
+            prediction
+              ? "bg-green-50 text-green-800 border-green-200"
+              : "bg-amber-50 text-amber-800 border-amber-200"
+          }`}
+        >
           <p className="font-medium">{successMsg}</p>
           {prediction && (
             <div className="mt-2 text-sm">
@@ -100,6 +107,15 @@ export function PatientIntakeForm() {
             </div>
           )}
         </div>
+      )}
+
+      {/* ── SHAP Explanation ── */}
+      {prediction?.xaiExplanation && (
+        <ShapExplanation
+          xaiExplanation={prediction.xaiExplanation}
+          predictedEsi={prediction.esiLevel}
+          confidence={prediction.confidence}
+        />
       )}
 
       {errorMsg && (
