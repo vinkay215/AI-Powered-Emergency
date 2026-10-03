@@ -14,6 +14,7 @@ from app.repositories import (
     PredictionPreconditionError,
     NlpProcessingError,
     AiServiceError,
+    AiTimeoutError,
 )
 
 app = FastAPI(
@@ -117,6 +118,14 @@ def handle_nlp_processing(_: Request, exc: NlpProcessingError) -> JSONResponse:
 def handle_ai_service(_: Request, exc: AiServiceError) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content=format_error_response(exc.code, str(exc)),
+    )
+
+
+@app.exception_handler(AiTimeoutError)
+def handle_ai_timeout(_: Request, exc: AiTimeoutError) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_504_GATEWAY_TIMEOUT,
         content=format_error_response(exc.code, str(exc)),
     )
 
