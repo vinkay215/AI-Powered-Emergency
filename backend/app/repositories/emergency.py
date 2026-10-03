@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 import logging
+import concurrent.futures
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,13 @@ class NlpProcessingError(Exception):
 class AiServiceError(Exception):
     """Raised when the AI model/service encounters an error during prediction."""
     def __init__(self, message: str, code: str = "AI_SERVICE_FAILED"):
+        super().__init__(message)
+        self.code = code
+
+
+class AiTimeoutError(Exception):
+    """Raised when AI inference exceeds the maximum allowed time."""
+    def __init__(self, message: str, code: str = "TIMEOUT"):
         super().__init__(message)
         self.code = code
 
@@ -447,8 +455,28 @@ class EmergencyRepository:
         
         engine = MockAiTriageEngine()
         requested_at = datetime.now(timezone.utc)
+        
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         try:
-            predicted_esi, confidence, probabilities, xai_explanation, latency_ms = engine.predict(input_data)
+            future = executor.submit(engine.predict, input_data)
+            # Giới hạn thời gian tối đa là 5 giây
+            predicted_esi, confidence, probabilities, xai_explanation, latency_ms = future.result(timeout=5.0)
+        except concurrent.futures.TimeoutError:
+            logger.error(f"AI Triage Engine timed out for assessment {assessment_id}")
+            # Lưu lịch sử dự đoán thất bại do timeout
+            failed_prediction = AiPrediction(
+                assessment_id=assessment_id,
+                model_version_id=active_model.model_version_id,
+                status="failed",
+                requested_at=requested_at,
+                completed_at=datetime.now(timezone.utc),
+                input_snapshot=input_data.model_dump(mode="json"),
+                error_code="TIMEOUT",
+                error_message="Quá thời gian chờ dự đoán (5 giây)",
+            )
+            self.db.add(failed_prediction)
+            self._commit()
+            raise AiTimeoutError("Mô hình AI phản hồi quá chậm (vượt quá 5 giây).")
         except Exception as e:
             logger.error(f"AI Triage Engine failed for assessment {assessment_id}: {e}")
             # Lưu lịch sử dự đoán thất bại vào DB
@@ -465,6 +493,8 @@ class EmergencyRepository:
             self.db.add(failed_prediction)
             self._commit()  # Commit immediately to ensure failure record is saved despite the exception
             raise AiServiceError(f"Mô hình AI gặp lỗi khi dự đoán: {str(e)}")
+        finally:
+            executor.shutdown(wait=False)
         
         prediction = AiPrediction(
             assessment_id=assessment_id,
