@@ -228,18 +228,6 @@ def create_model_version(
 
 
 @protected_router.post(
-    "/triage-assessments/{assessment_id}/ai-predictions",
-    response_model=EsiPredictionResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_ai_prediction(
-    assessment_id: UUID,
-    repository: EmergencyRepository = Depends(get_repository),
-):
-    return repository.create_prediction(assessment_id)
-
-
-@protected_router.post(
     "/triage-assessments/{assessment_id}/esi-prediction",
     response_model=EsiPredictionResponse,
     status_code=status.HTTP_201_CREATED,
