@@ -14,8 +14,8 @@ export function ProtectedRoute({ children, allowedRoles }: { children: ReactNode
 
   useEffect(() => {
     if (user) setAuth(user);
-    if (!loading && !user) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    if (!loading && user && allowedRoles && !allowedRoles.includes(user.role)) router.replace("/unauthorized");
+    if (!loading && !user) router.replace(`/dang-nhap?next=${encodeURIComponent(pathname)}`);
+    if (!loading && user && allowedRoles && !allowedRoles.includes(user.role)) router.replace("/khong-co-quyen");
   }, [allowedRoles, loading, pathname, router, setAuth, user]);
 
   if (loading || !user || (allowedRoles && !allowedRoles.includes(user.role))) {

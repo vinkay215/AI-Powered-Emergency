@@ -3,8 +3,10 @@
 import { Activity, AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FieldError, UseFormReturn } from "react-hook-form";
+import { Controller } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CustomSelect } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { IntakeFormData } from "@/lib/validations/intake";
 
@@ -65,7 +67,7 @@ const painLabels = [
 ];
 
 export function VitalSignsSection({ form }: VitalSignsSectionProps) {
-  const { register, watch, formState: { errors } } = form;
+  const { register, watch, control, formState: { errors } } = form;
   const values = watch("vital_signs");
   const fieldErrors = errors.vital_signs;
 
@@ -173,16 +175,25 @@ export function VitalSignsSection({ form }: VitalSignsSectionProps) {
           <Input id="vital-temperature" type="number" inputMode="decimal" min={32} max={43} step={0.1} placeholder="37.0" {...register("vital_signs.temperature", { valueAsNumber: true })} {...stateProps("temperature")} />
         </VitalField>
         <VitalField id="vital-pain_scale" label="Thang điểm đau" unit="0–10" error={fieldErrors?.pain_scale} warning={warnings.pain_scale}>
-          <select
-            id="vital-pain_scale"
-            {...register("vital_signs.pain_scale", { valueAsNumber: true })}
-            {...stateProps("pain_scale")}
-          >
-            <option value="">Chọn mức độ đau</option>
-            {painLabels.map((label, score) => (
-              <option key={score} value={score}>{score} - {label}</option>
-            ))}
-          </select>
+          <Controller
+            name="vital_signs.pain_scale"
+            control={control}
+            render={({ field }) => (
+              <CustomSelect
+                id="vital-pain_scale"
+                value={typeof field.value === "number" ? String(field.value) : ""}
+                onValueChange={(val) => field.onChange(val === "" ? undefined : Number(val))}
+                placeholder="Chọn mức độ đau"
+                options={[
+                  { value: "", label: "Chọn mức độ đau" },
+                  ...painLabels.map((label, score) => ({
+                    value: String(score),
+                    label: `${score} - ${label}`,
+                  })),
+                ]}
+              />
+            )}
+          />
         </VitalField>
       </div>
     </fieldset>

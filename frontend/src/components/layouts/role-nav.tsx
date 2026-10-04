@@ -47,11 +47,11 @@ const ROLE_NAV: Record<UserRole, NavGroup[]> = {
     {
       title: "Làm việc",
       items: [
-        { href: "/nurse/dashboard", label: "Bảng điều khiển", icon: LayoutDashboard },
-        { href: "/nurse/patients/new", label: "Tiếp nhận BN mới", icon: ClipboardPlus },
-        { href: "/nurse/queue", label: "Hàng đợi chờ", icon: ListOrdered },
-        { href: "/nurse/beds", label: "Quản lý giường", icon: BedDouble },
-        { href: "/nurse/patients", label: "Tìm bệnh nhân", icon: ClipboardList },
+        { href: "/nurse/bang-dieu-khien", label: "Bảng điều khiển", icon: LayoutDashboard },
+        { href: "/nurse/tiep-nhan", label: "Tiếp nhận BN mới", icon: ClipboardPlus },
+        { href: "/nurse/hang-doi", label: "Hàng đợi chờ", icon: ListOrdered },
+        { href: "/nurse/giuong", label: "Quản lý giường", icon: BedDouble },
+        { href: "/nurse/benh-nhan", label: "Danh sách bệnh nhân", icon: ClipboardList },
       ],
     },
   ],
@@ -59,10 +59,10 @@ const ROLE_NAV: Record<UserRole, NavGroup[]> = {
     {
       title: "Lâm sàng",
       items: [
-        { href: "/doctor/dashboard", label: "Hàng đợi ưu tiên", icon: LayoutDashboard },
-        { href: "/doctor/cases", label: "Danh sách ca bệnh", icon: Stethoscope },
-        { href: "/doctor/ai", label: "AI / XAI", icon: Brain },
-        { href: "/doctor/beds", label: "Gán giường", icon: BedDouble },
+        { href: "/doctor/bang-dieu-khien", label: "Hàng đợi ưu tiên", icon: LayoutDashboard },
+        { href: "/doctor/ca-benh", label: "Danh sách ca bệnh", icon: Stethoscope },
+        { href: "/doctor/ho-tro-ai", label: "AI / XAI", icon: Brain },
+        { href: "/doctor/giuong", label: "Gán giường", icon: BedDouble },
       ],
     },
   ],
@@ -70,11 +70,11 @@ const ROLE_NAV: Record<UserRole, NavGroup[]> = {
     {
       title: "Quản lý",
       items: [
-        { href: "/manager/dashboard", label: "Tổng quan KPI", icon: BarChart3 },
-        { href: "/manager/queue", label: "Hàng đợi ED", icon: ListOrdered },
-        { href: "/manager/beds", label: "Lưới giường", icon: BedDouble },
-        { href: "/manager/performance", label: "Hiệu suất ED", icon: Activity },
-        { href: "/manager/alerts", label: "Cảnh báo", icon: AlertTriangle },
+        { href: "/manager/bang-dieu-khien", label: "Tổng quan KPI", icon: BarChart3 },
+        { href: "/manager/hang-doi", label: "Hàng đợi ED", icon: ListOrdered },
+        { href: "/manager/giuong", label: "Lưới giường", icon: BedDouble },
+        { href: "/manager/hieu-suat", label: "Hiệu suất ED", icon: Activity },
+        { href: "/manager/canh-bao", label: "Cảnh báo", icon: AlertTriangle },
       ],
     },
   ],
@@ -82,27 +82,73 @@ const ROLE_NAV: Record<UserRole, NavGroup[]> = {
     {
       title: "Quản trị",
       items: [
-        { href: "/admin/dashboard", label: "Tổng quan hệ thống", icon: LayoutDashboard },
-        { href: "/admin/users", label: "Quản lý người dùng", icon: Users },
-        { href: "/admin/roles", label: "Vai trò & Quyền", icon: Shield },
-        { href: "/admin/resources", label: "Tài nguyên ED", icon: Database },
+        { href: "/admin/bang-dieu-khien", label: "Tổng quan hệ thống", icon: LayoutDashboard },
+        { href: "/admin/nguoi-dung", label: "Quản lý người dùng", icon: Users },
+        { href: "/admin/vai-tro", label: "Vai trò & Quyền", icon: Shield },
+        { href: "/admin/tai-nguyen", label: "Tài nguyên ED", icon: Database },
       ],
     },
     {
       title: "Hệ thống",
       items: [
-        { href: "/admin/ai-models", label: "AI Models", icon: Brain },
-        { href: "/admin/audit", label: "Audit Logs", icon: ScrollText },
-        { href: "/admin/monitoring", label: "Giám sát", icon: MonitorDot },
-        { href: "/admin/settings", label: "Cài đặt", icon: Settings },
+        { href: "/admin/mo-hinh-ai", label: "AI Models", icon: Brain },
+        { href: "/admin/nhat-ky", label: "Audit Logs", icon: ScrollText },
+        { href: "/admin/giam-sat", label: "Giám sát", icon: MonitorDot },
+        { href: "/admin/cai-dat", label: "Cài đặt", icon: Settings },
       ],
     },
   ],
 };
 
-function NavGroupSection({ group }: { group: NavGroup }) {
-  const pathname = usePathname();
+export function getActiveNavHref(pathname: string, items: NavLink[]): string | null {
+  const current = pathname.replace(/\/+$/, "") || "/";
 
+  const contextualParent =
+    current.startsWith("/nurse/phan-loai/") || current.startsWith("/nurse/luot-cap-cuu/")
+      ? "/nurse/hang-doi"
+      : current.startsWith("/doctor/luot-cap-cuu/")
+        ? "/doctor/bang-dieu-khien"
+        : null;
+  if (contextualParent && items.some((item) => item.href === contextualParent)) {
+    return contextualParent;
+  }
+
+  // 1. Ưu tiên cao nhất: Exact match chính xác URL hiện tại
+  const exactMatch = items.find((item) => {
+    const itemPath = item.href.replace(/\/+$/, "") || "/";
+    return current === itemPath;
+  });
+  if (exactMatch) {
+    return exactMatch.href;
+  }
+
+  // 2. Ưu tiên thứ hai: Sub-route match (chỉ áp dụng cho các trang con thực sự thuộc cùng module)
+  // Bỏ qua trang gốc hoặc dashboard để tránh match nhầm toàn bộ trang khác
+  const prefixMatches = items.filter((item) => {
+    const itemPath = item.href.replace(/\/+$/, "") || "/";
+    if (itemPath === "/" || itemPath.endsWith("/bang-dieu-khien")) {
+      return false;
+    }
+    return current.startsWith(`${itemPath}/`);
+  });
+
+  if (prefixMatches.length > 0) {
+    // Nếu có nhiều route cùng prefix, chọn route cụ thể nhất.
+    // chọn route cụ thể và dài nhất (most specific match)
+    prefixMatches.sort((a, b) => b.href.length - a.href.length);
+    return prefixMatches[0].href;
+  }
+
+  return null;
+}
+
+function NavGroupSection({
+  group,
+  activeHref,
+}: {
+  group: NavGroup;
+  activeHref: string | null;
+}) {
   return (
     <SidebarGroup>
       <SidebarGroupLabel className="text-sidebar-foreground/50 tracking-wider uppercase">
@@ -110,9 +156,7 @@ function NavGroupSection({ group }: { group: NavGroup }) {
       </SidebarGroupLabel>
       <SidebarMenu>
         {group.items.map((item) => {
-          const isActive =
-            pathname === item.href ||
-            (item.href !== "/" && pathname.startsWith(item.href));
+          const isActive = item.href === activeHref;
           return (
             <SidebarMenuItem key={item.href}>
               <SidebarMenuButton
@@ -140,11 +184,19 @@ function NavGroupSection({ group }: { group: NavGroup }) {
 }
 
 export function RoleNavGroups({ role }: { role: UserRole }) {
+  const pathname = usePathname();
   const groups = ROLE_NAV[role] ?? [];
+  const allItems = groups.flatMap((group) => group.items);
+  const activeHref = getActiveNavHref(pathname, allItems);
+
   return (
     <>
       {groups.map((group) => (
-        <NavGroupSection key={group.title} group={group} />
+        <NavGroupSection
+          key={group.title}
+          group={group}
+          activeHref={activeHref}
+        />
       ))}
     </>
   );

@@ -7,7 +7,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -40,6 +40,7 @@ from app.schemas.emergency import (
     BedAssignmentTransition,
     ClinicalReviewCreate,
     EdVisitCreate,
+    EmergencyReceptionCreate,
     EmergencyBedCreate,
     EmergencyBedUpdate,
     EmergencyContactCreate,
@@ -246,6 +247,8 @@ class EmergencyRepository:
             stmt = stmt.where(
                 or_(
                     Patient.patient_code.ilike(pattern),
+                    Patient.full_name.ilike(pattern),
+                    Patient.identity_document_number.ilike(pattern),
                     Patient.phone.ilike(pattern),
                     Patient.address.ilike(pattern),
                 )
@@ -306,8 +309,189 @@ class EmergencyRepository:
         self.db.refresh(visit)
         return visit
 
+    def find_patient_duplicates(
+        self,
+        *,
+        identity_document_number: str | None = None,
+        full_name: str | None = None,
+        date_of_birth=None,
+        phone: str | None = None,
+    ) -> list[dict]:
+        """Return likely patient matches with the reasons that caused each match."""
+        identity = (identity_document_number or "").strip().upper().replace(" ", "")
+        name = " ".join((full_name or "").strip().split())
+        normalized_phone = "".join(
+            char for char in (phone or "") if char.isdigit() or char == "+"
+        )
+        conditions = []
+        if identity:
+            conditions.append(func.upper(Patient.identity_document_number) == identity)
+        elif name and date_of_birth and normalized_phone:
+            conditions.append(
+                (func.lower(Patient.full_name) == name.casefold())
+                & (Patient.date_of_birth == date_of_birth)
+                & (Patient.phone == normalized_phone)
+            )
+        if not conditions:
+            return []
+
+        patients = list(
+            self.db.scalars(
+                select(Patient)
+                .where(or_(*conditions))
+                .order_by(Patient.created_at.desc())
+                .limit(10)
+            )
+        )
+        results = []
+        for patient in patients:
+            reasons = []
+            if identity and (patient.identity_document_number or "").upper() == identity:
+                reasons.append("identity_document")
+            if (
+                name
+                and date_of_birth
+                and (patient.full_name or "").casefold() == name.casefold()
+                and patient.date_of_birth == date_of_birth
+            ):
+                reasons.append("full_name_and_date_of_birth")
+            if normalized_phone and patient.phone == normalized_phone:
+                reasons.append("phone")
+            results.append({**patient.__dict__, "match_reasons": reasons})
+        return results
+
+    def create_emergency_reception(
+        self, payload: EmergencyReceptionCreate, actor_id: UUID
+    ) -> dict:
+        """Create or reuse a patient and create the ED encounter in one transaction."""
+        try:
+            patient_data = payload.patient
+            reused_existing_patient = patient_data.existing_patient_id is not None
+
+            if reused_existing_patient:
+                patient = self.get_patient(patient_data.existing_patient_id)
+            else:
+                if patient_data.identity_document_number:
+                    duplicate = self.db.scalar(
+                        select(Patient).where(
+                            func.upper(Patient.identity_document_number)
+                            == patient_data.identity_document_number.upper()
+                        )
+                    )
+                    if duplicate is not None:
+                        raise ConflictError(
+                            "Giấy tờ tùy thân đã thuộc một bệnh nhân khác. "
+                            "Hãy chọn hồ sơ đã tìm thấy để tạo lượt cấp cứu mới."
+                        )
+
+                patient_sequence = int(
+                    self.db.scalar(
+                        text(
+                            "SELECT nextval('ai_emergency_research.patient_code_seq')"
+                        )
+                    )
+                )
+                current_year = datetime.now(timezone.utc).year
+                patient_code = f"PAT-{current_year}-{patient_sequence:06d}"
+                full_name = patient_data.full_name
+                if patient_data.is_unknown_identity and not full_name:
+                    full_name = f"CHƯA XÁC ĐỊNH {patient_sequence:06d}"
+
+                data = patient_data.model_dump(exclude={"existing_patient_id"})
+                data["full_name"] = full_name
+                patient = Patient(
+                    **data,
+                    patient_code=patient_code,
+                    is_deidentified=False,
+                    created_by=actor_id,
+                    updated_by=actor_id,
+                )
+                self.db.add(patient)
+                self.db.flush()
+
+                if payload.emergency_contact is not None:
+                    self.db.add(
+                        EmergencyContact(
+                            patient_id=patient.patient_id,
+                            **payload.emergency_contact.model_dump(),
+                        )
+                    )
+
+                self._audit(
+                    "PATIENT_CREATED",
+                    "patients",
+                    patient.patient_id,
+                    actor_id=actor_id,
+                    after_state={
+                        "patient_code": patient.patient_code,
+                        "is_unknown_identity": patient.is_unknown_identity,
+                    },
+                )
+
+            visit_sequence = int(
+                self.db.scalar(
+                    text("SELECT nextval('ai_emergency_research.ed_visit_code_seq')")
+                )
+            )
+            visit_code = (
+                f"ED-{datetime.now(timezone.utc):%Y%m%d}-{visit_sequence:06d}"
+            )
+            visit = EdVisit(
+                visit_code=visit_code,
+                patient_id=patient.patient_id,
+                arrived_at=payload.encounter.arrived_at,
+                arrival_method=payload.encounter.arrival_method,
+                encounter_type="EMERGENCY",
+                transfer_from_facility=payload.encounter.transfer_from_facility,
+                transfer_from_department=payload.encounter.transfer_from_department,
+                chief_complaint=payload.encounter.chief_complaint,
+                department_code="EMERGENCY",
+            status="waiting_triage",
+                created_by=actor_id,
+                received_by=actor_id,
+                updated_by=actor_id,
+            )
+            self.db.add(visit)
+            self.db.flush()
+            self._audit(
+                "EMERGENCY_RECEPTION_CREATED",
+                "ed_visits",
+                visit.visit_id,
+                actor_id=actor_id,
+                visit_id=visit.visit_id,
+                after_state={
+                    "visit_code": visit.visit_code,
+                    "patient_code": patient.patient_code,
+                    "status": visit.status,
+                    "department_code": visit.department_code,
+                },
+            )
+            self.db.commit()
+            self.db.refresh(patient)
+            self.db.refresh(visit)
+            return {
+                "patient": patient,
+                "encounter": visit,
+                "reused_existing_patient": reused_existing_patient,
+            }
+        except ConflictError:
+            self.db.rollback()
+            raise
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError("Dữ liệu tiếp nhận xung đột với hồ sơ hiện có") from exc
+        except Exception:
+            self.db.rollback()
+            raise
+
     def get_visit(self, visit_id: UUID) -> EdVisit:
         visit = self.db.get(EdVisit, visit_id)
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+        return visit
+
+    def get_visit_by_code(self, visit_code: str) -> EdVisit:
+        visit = self.db.scalar(select(EdVisit).where(EdVisit.visit_code == visit_code))
         if visit is None:
             raise ResourceNotFoundError("ED visit not found")
         return visit
@@ -1192,4 +1376,3 @@ class EmergencyRepository:
             "average_waiting_seconds": average_waiting_seconds,
             "esi_distribution": esi_distribution,
         }
-

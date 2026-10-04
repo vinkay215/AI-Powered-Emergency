@@ -49,21 +49,21 @@ export const roleMeta: Record<UserRole, { label: string; description: string; hr
   admin: {
     label: "Admin",
     description: "Quản trị hệ thống Khoa Cấp cứu: nhân sự, giường ED và giám sát ca trực",
-    href: "/admin/dashboard",
+    href: "/admin/bang-dieu-khien",
   },
   nurse: {
     label: "Điều dưỡng",
     description: "Tiếp nhận bệnh nhân, nhập sinh hiệu và gửi triage AI",
-    href: "/nurse/dashboard",
+    href: "/nurse/bang-dieu-khien",
   },
   doctor: {
     label: "Bác sĩ",
     description: "Xem hàng đợi ED, xác nhận ESI và giải thích XAI",
-    href: "/doctor/dashboard",
+    href: "/doctor/bang-dieu-khien",
   },
   manager: {
     label: "Quản lý khoa",
     description: "Giám sát queue, giường ED và hiệu suất Khoa Cấp cứu",
-    href: "/manager/dashboard",
+    href: "/manager/bang-dieu-khien",
   },
 };

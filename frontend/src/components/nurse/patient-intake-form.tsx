@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CustomSelect } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { submitPatientIntake, TriagePrediction } from "@/services/api";
@@ -19,6 +20,7 @@ export function PatientIntakeForm() {
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
     reset,
@@ -141,16 +143,22 @@ export function PatientIntakeForm() {
 
         <div className="space-y-1.5">
           <Label htmlFor="gender" className="text-foreground">Giới tính <span className="text-red-500">*</span></Label>
-          <select 
-            id="gender" 
-            {...register("gender")}
-            className="flex min-h-11 w-full rounded-xl border border-border bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <option value="">Chọn giới tính</option>
-            <option value="Nam">Nam</option>
-            <option value="Nữ">Nữ</option>
-            <option value="Khác">Khác</option>
-          </select>
+          <Controller
+            name="gender"
+            control={control}
+            render={({ field }) => (
+              <CustomSelect
+                id="gender"
+                value={field.value ?? ""}
+                onValueChange={field.onChange}
+                placeholder="Chọn giới tính"
+                options={[
+                  { value: "Nam", label: "Nam" },
+                  { value: "Nữ", label: "Nữ" },
+                ]}
+              />
+            )}
+          />
           {errors.gender && <p className="text-sm text-red-500">{errors.gender.message}</p>}
         </div>
 
@@ -214,17 +222,25 @@ export function PatientIntakeForm() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="mentalStatus" className="text-foreground">Tình trạng ý thức</Label>
-          <select 
-            id="mentalStatus" 
-            {...register("mentalStatus")}
-            className="flex min-h-11 w-full rounded-xl border border-border bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <option value="">Chọn tình trạng</option>
-            <option value="Tỉnh táo">Tỉnh táo</option>
-            <option value="Lơ mơ">Lơ mơ</option>
-            <option value="Hôn mê">Hôn mê</option>
-            <option value="Kích thích">Kích thích</option>
-          </select>
+          <Controller
+            name="mentalStatus"
+            control={control}
+            render={({ field }) => (
+              <CustomSelect
+                id="mentalStatus"
+                value={field.value ?? ""}
+                onValueChange={field.onChange}
+                placeholder="Chọn tình trạng"
+                options={[
+                  { value: "", label: "Chọn tình trạng" },
+                  { value: "Tỉnh táo", label: "Tỉnh táo" },
+                  { value: "Lơ mơ", label: "Lơ mơ" },
+                  { value: "Hôn mê", label: "Hôn mê" },
+                  { value: "Kích thích", label: "Kích thích" },
+                ]}
+              />
+            )}
+          />
           {errors.mentalStatus && <p className="text-sm text-red-500">{errors.mentalStatus.message}</p>}
         </div>
         <div className="sm:col-span-2 space-y-1.5">

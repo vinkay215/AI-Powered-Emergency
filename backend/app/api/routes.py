@@ -1,5 +1,6 @@
 """REST endpoints for the core emergency-department workflows."""
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -29,6 +30,8 @@ from app.schemas.emergency import (
     EmergencyBedUpdate,
     EmergencyContactCreate,
     EmergencyContactRead,
+    EmergencyReceptionCreate,
+    EmergencyReceptionRead,
     LoginRequest,
     LoginResponse,
     ModelVersionCreate,
@@ -36,6 +39,7 @@ from app.schemas.emergency import (
     NotificationCreate,
     NotificationRead,
     PatientCreate,
+    PatientDuplicateCandidate,
     PatientRead,
     QueueEntryCreate,
     QueueEntryRead,
@@ -131,6 +135,25 @@ def list_patients(
     return repository.list_patients(limit=limit, offset=offset)
 
 
+@protected_router.get(
+    "/patients/duplicate-check",
+    response_model=list[PatientDuplicateCandidate],
+)
+def check_patient_duplicates(
+    identity_document_number: str | None = Query(default=None, max_length=80),
+    full_name: str | None = Query(default=None, max_length=150),
+    date_of_birth: date | None = Query(default=None),
+    phone: str | None = Query(default=None, max_length=30),
+    repository: EmergencyRepository = Depends(get_repository),
+):
+    return repository.find_patient_duplicates(
+        identity_document_number=identity_document_number,
+        full_name=full_name,
+        date_of_birth=date_of_birth,
+        phone=phone,
+    )
+
+
 @protected_router.get("/patients/{patient_id}", response_model=PatientRead)
 def get_patient(
     patient_id: UUID,
@@ -166,9 +189,35 @@ def add_patient_contact(
 @protected_router.post("/visits", response_model=EdVisitRead, status_code=status.HTTP_201_CREATED)
 def create_visit(
     payload: EdVisitCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.create_visit(payload)
+    return repository.create_visit(
+        payload.model_copy(update={"created_by": current_user.user_id})
+    )
+
+
+@protected_router.post(
+    "/emergency-receptions",
+    response_model=EmergencyReceptionRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_emergency_reception(
+    payload: EmergencyReceptionCreate,
+    current_user: AuthenticatedUser = Depends(
+        require_roles("nurse", "administrator", "ed_manager")
+    ),
+    repository: EmergencyRepository = Depends(get_repository),
+):
+    return repository.create_emergency_reception(payload, current_user.user_id)
+
+
+@protected_router.get("/visits/by-code/{visit_code}", response_model=EdVisitRead)
+def get_visit_by_code(
+    visit_code: str,
+    repository: EmergencyRepository = Depends(get_repository),
+):
+    return repository.get_visit_by_code(visit_code)
 
 
 @protected_router.get("/visits/{visit_id}", response_model=EdVisitRead)

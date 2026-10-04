@@ -23,7 +23,7 @@ export function AppSidebar({ role }: { role: UserRole }) {
             <SidebarMenuButton
               size="lg"
               className="gap-2.5 bg-transparent! [&>svg]:size-8"
-              render={<Link href={`/${role}/dashboard`} />}
+              render={<Link href={`/${role}/bang-dieu-khien`} />}
             >
               <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                 <Activity className="size-4" />

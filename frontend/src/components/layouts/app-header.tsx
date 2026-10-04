@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
+import {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { ModeToggle } from "./mode-toggle";
 import { Bell, Languages } from "lucide-react";
 import { UserMenu } from "./user-menu";
@@ -19,46 +27,54 @@ type BreadcrumbSegment = {
 
 // Map của pathname prefix -> label để tạo breadcrumb
 const SEGMENT_LABELS: Record<string, string> = {
-  // Roles
-  nurse: "Điều dưỡng",
-  doctor: "Bác sĩ",
-  manager: "Quản lý khoa",
-  admin: "Quản trị",
-  // Feature pages
-  dashboard: "Bảng điều khiển",
-  patients: "Bệnh nhân",
-  new: "Tiếp nhận mới",
-  queue: "Hàng đợi",
-  beds: "Giường bệnh",
-  triage: "Phân loại",
-  cases: "Ca bệnh",
-  ai: "AI / XAI",
-  performance: "Hiệu suất",
-  alerts: "Cảnh báo",
-  users: "Người dùng",
-  roles: "Vai trò",
-  resources: "Tài nguyên",
-  "ai-models": "AI Models",
-  audit: "Audit Logs",
-  monitoring: "Giám sát",
-  settings: "Cài đặt",
-  "queue-config": "Cấu hình hàng đợi",
-  "ed-stays": "Lần vào ED",
-  grid: "Lưới giường",
+  "bang-dieu-khien": "Bảng điều khiển",
+  "benh-nhan": "Bệnh nhân",
+  "tiep-nhan": "Tiếp nhận mới",
+  "hang-doi": "Hàng đợi",
+  giuong: "Giường bệnh",
+  "phan-loai": "Phân loại",
+  "luot-cap-cuu": "Lượt cấp cứu",
+  "ca-benh": "Ca bệnh",
+  "ho-tro-ai": "AI / XAI",
+  "hieu-suat": "Hiệu suất",
+  "canh-bao": "Cảnh báo",
+  "nguoi-dung": "Người dùng",
+  "vai-tro": "Vai trò",
+  "tai-nguyen": "Tài nguyên",
+  "mo-hinh-ai": "Mô hình AI",
+  "nhat-ky": "Nhật ký kiểm toán",
+  "giam-sat": "Giám sát",
+  "cai-dat": "Cài đặt",
+  "cau-hinh-hang-doi": "Cấu hình hàng đợi",
+  "so-do": "Sơ đồ giường",
 };
 
-function buildBreadcrumbs(pathname: string): BreadcrumbSegment[] {
-  const segments = pathname.split("/").filter(Boolean);
-  const crumbs: BreadcrumbSegment[] = [];
+const ROLE_SEGMENTS = new Set(["nurse", "doctor", "manager", "admin"]);
 
-  let accPath = "";
+function buildBreadcrumbs(pathname: string): BreadcrumbSegment[] {
+  const allSegments = pathname.split("/").filter(Boolean);
+  if (!allSegments.length) return [];
+
+  // Exclude the role segment ("nurse", "doctor", "manager", "admin")
+  // to avoid redundant breadcrumbs since user is already in that role context
+  const hasRolePrefix = ROLE_SEGMENTS.has(allSegments[0]);
+  const roleBase = hasRolePrefix ? `/${allSegments[0]}` : "";
+  const segments = hasRolePrefix ? allSegments.slice(1) : allSegments;
+
+  if (!segments.length) {
+    return [{ label: "Bảng điều khiển", href: `${roleBase}/bang-dieu-khien` }];
+  }
+
+  const crumbs: BreadcrumbSegment[] = [];
+  let accPath = roleBase;
+
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
     accPath += `/${seg}`;
 
-    // Skip dynamic segments (UUIDs/IDs)
-    if (seg.match(/^[0-9a-f-]{10,}$/) || seg.match(/^\[/)) {
-      crumbs.push({ label: "Chi tiết" });
+    // Mã nghiệp vụ và UUID là tham số động, không tạo link tới route cha không tồn tại.
+    if (seg.match(/^[0-9a-f-]{10,}$/i) || seg.match(/^ED-/i) || seg.match(/^DEMO-ED-/i) || seg.match(/^\[/)) {
+      crumbs.push({ label: seg.match(/^[0-9a-f-]{10,}$/i) ? "Chi tiết" : seg });
       continue;
     }
 
@@ -67,7 +83,7 @@ function buildBreadcrumbs(pathname: string): BreadcrumbSegment[] {
 
     crumbs.push({
       label,
-      href: isLast ? undefined : accPath,
+      href: isLast || ["phan-loai", "luot-cap-cuu"].includes(seg) ? undefined : accPath,
     });
   }
 
@@ -102,57 +118,65 @@ export function AppHeader({ className, fixed, title, children, ...props }: AppHe
       )}
       {...props}
     >
-      <div className="mx-auto flex w-full max-w-360 items-center justify-between gap-6 px-4 py-2 sm:px-6">
-      <div className="flex min-w-0 items-center gap-4">
-      <SidebarTrigger className="[&_svg]:size-5!" />
-      <Separator orientation="vertical" className="hidden h-4! self-center sm:block" />
+      <div className="mx-auto flex w-full max-w-360 items-center justify-between gap-4 px-4 py-2 sm:px-6">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+          <SidebarTrigger className="-ml-1 text-muted-foreground hover:text-foreground" />
+          <Separator orientation="vertical" className="mx-2 hidden h-4 sm:block" />
 
-      <span className="min-w-0 flex-1 truncate text-sm font-medium sm:hidden">
-        {title ?? breadcrumbs.at(-1)?.label}
-      </span>
+          {/* Mobile page title */}
+          <span className="min-w-0 flex-1 truncate text-sm font-medium sm:hidden">
+            {title ?? breadcrumbs.at(-1)?.label}
+          </span>
 
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 items-center sm:flex">
-        <ol className="flex items-center gap-1 text-sm text-muted-foreground">
-          {breadcrumbs.map((crumb, index) => (
-            <li key={index} className="flex items-center gap-1">
-              {index > 0 && (
-                <span className="mx-1 text-muted-foreground/50">/</span>
-              )}
-              {crumb.href ? (
-                <Link
-                  href={crumb.href}
-                  className="hover:text-foreground transition-colors truncate max-w-[120px]"
-                >
-                  {crumb.label}
-                </Link>
-              ) : (
-                <span className="text-foreground font-medium truncate max-w-[180px]">
-                  {title ?? crumb.label}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-      </nav>
-      </div>
+          {/* Desktop Breadcrumb */}
+          <Breadcrumb className="hidden min-w-0 flex-1 sm:block">
+            <BreadcrumbList className="flex-nowrap text-sm">
+              {breadcrumbs.map((crumb, index) => {
+                const isLast = index === breadcrumbs.length - 1;
+                const displayText = isLast ? (title ?? crumb.label) : crumb.label;
 
-      {/* Right side actions */}
-      <div className="ml-auto flex items-center gap-1.5">
-        <div className="hidden sm:contents">{children}</div>
-        <Button type="button" variant="ghost" size="icon-lg" aria-label="Thông báo">
-          <Bell className="size-4" />
-        </Button>
-        <ModeToggle />
-        <LanguageDropdown
-          trigger={
-            <Button type="button" variant="ghost" size="icon-lg" aria-label="Đổi ngôn ngữ">
-              <Languages className="size-4" />
-            </Button>
-          }
-        />
-        <UserMenu />
-      </div>
+                return (
+                  <Fragment key={index}>
+                    {index > 0 && <BreadcrumbSeparator />}
+                    <BreadcrumbItem className="min-w-0">
+                      {crumb.href && !isLast ? (
+                        <BreadcrumbLink asChild>
+                          <Link
+                            href={crumb.href}
+                            className="max-w-[160px] truncate text-muted-foreground transition-colors hover:text-foreground"
+                          >
+                            {displayText}
+                          </Link>
+                        </BreadcrumbLink>
+                      ) : (
+                        <BreadcrumbPage className="max-w-[260px] truncate font-medium text-foreground">
+                          {displayText}
+                        </BreadcrumbPage>
+                      )}
+                    </BreadcrumbItem>
+                  </Fragment>
+                );
+              })}
+            </BreadcrumbList>
+          </Breadcrumb>
+        </div>
+
+        {/* Right side actions */}
+        <div className="ml-auto flex items-center gap-1.5">
+          <div className="hidden sm:contents">{children}</div>
+          <Button type="button" variant="ghost" size="icon" aria-label="Thông báo">
+            <Bell className="size-4" />
+          </Button>
+          <ModeToggle />
+          <LanguageDropdown
+            trigger={
+              <Button type="button" variant="ghost" size="icon" aria-label="Đổi ngôn ngữ">
+                <Languages className="size-4" />
+              </Button>
+            }
+          />
+          <UserMenu />
+        </div>
       </div>
     </header>
   );

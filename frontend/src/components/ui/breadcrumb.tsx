@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Slot } from '@radix-ui/react-slot'
 import { ChevronRightIcon, MoreHorizontalIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -20,9 +21,14 @@ function BreadcrumbItem({ className, ...props }: React.ComponentProps<'li'>) {
   return <li data-slot='breadcrumb-item' className={cn('inline-flex items-center gap-1.5', className)} {...props} />
 }
 
-function BreadcrumbLink({ className, ...props }: React.ComponentProps<'a'>) {
+function BreadcrumbLink({
+  asChild,
+  className,
+  ...props
+}: React.ComponentProps<'a'> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot : 'a'
   return (
-    <a data-slot='breadcrumb-link' className={cn('hover:text-foreground transition-colors', className)} {...props} />
+    <Comp data-slot='breadcrumb-link' className={cn('hover:text-foreground transition-colors', className)} {...props} />
   )
 }
 

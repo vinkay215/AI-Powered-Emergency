@@ -33,12 +33,27 @@ export type DatabaseHealth = {
 export type Patient = {
   patient_id: string;
   patient_code: string;
+  full_name: string | null;
   date_of_birth: string | null;
   biological_sex: "female" | "male" | "other" | "unknown" | null;
   phone: string | null;
   address: string | null;
+  province_code?: string | null;
+  province?: string | null;
+  district?: string | null;
+  ward_code?: string | null;
+  ward?: string | null;
+  street?: string | null;
   is_deidentified: boolean;
+  is_unknown_identity?: boolean;
+  estimated_age?: number | null;
   created_at: string;
+};
+
+export type PatientDuplicateCandidate = Patient & {
+  identity_document_type: string | null;
+  identity_document_number: string | null;
+  match_reasons: string[];
 };
 
 export type EdVisit = {
@@ -48,9 +63,59 @@ export type EdVisit = {
   arrived_at: string;
   departed_at: string | null;
   arrival_method: string | null;
+  chief_complaint: string | null;
+  department_code: string;
   status: string;
   disposition: string | null;
   created_by: string | null;
+};
+
+export type EmergencyReceptionPayload = {
+  patient: {
+    existing_patient_id?: string;
+    full_name?: string;
+    date_of_birth?: string;
+    biological_sex?: string;
+    identity_document_type?: string;
+    identity_document_number?: string;
+    phone?: string;
+    ethnicity?: string;
+    nationality?: string;
+    occupation?: string;
+    address?: string;
+    province_code?: string;
+    province?: string;
+    district?: string;
+    ward_code?: string;
+    ward?: string;
+    street?: string;
+    is_unknown_identity: boolean;
+    estimated_age?: number;
+    payment_type?: string;
+    health_insurance_number?: string;
+    insurance_provider?: string;
+    insurance_valid_from?: string;
+    insurance_valid_to?: string;
+  };
+  encounter: {
+    arrived_at: string;
+    arrival_method: string;
+    transfer_from_facility?: string;
+    transfer_from_department?: string;
+    chief_complaint: string;
+  };
+  emergency_contact?: {
+    full_name: string;
+    relationship?: string;
+    phone: string;
+    is_primary: boolean;
+  };
+};
+
+export type EmergencyReception = {
+  patient: Patient;
+  encounter: EdVisit;
+  reused_existing_patient: boolean;
 };
 
 export type TriageAssessment = {
@@ -75,6 +140,7 @@ export type SymptomsMedicalHistoryPayload = {
 export type QueueEntry = {
   queue_entry_id: string;
   visit_id: string;
+  visit_code: string;
   effective_esi: number | null;
   priority_score: string | null;
   waiting_seconds: number;
@@ -103,8 +169,33 @@ export function listPatients(search?: string): Promise<Patient[]> {
   return apiRequest(url);
 }
 
+export function getPatient(patientId: string): Promise<Patient> {
+  return apiRequest(`/api/v1/patients/${patientId}`);
+}
+
 export function createPatient(payload: Record<string, unknown>): Promise<Patient> {
   return apiRequest("/api/v1/patients", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function checkPatientDuplicates(params: {
+  identity_document_number?: string;
+  full_name?: string;
+  date_of_birth?: string;
+  phone?: string;
+}): Promise<PatientDuplicateCandidate[]> {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value?.trim()) query.set(key, value.trim());
+  });
+  if (!query.size) return Promise.resolve([]);
+  return apiRequest(`/api/v1/patients/duplicate-check?${query.toString()}`, { cache: "no-store" });
+}
+
+export function createEmergencyReception(payload: EmergencyReceptionPayload): Promise<EmergencyReception> {
+  return apiRequest("/api/v1/emergency-receptions", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -119,6 +210,15 @@ export function createEdVisit(payload: Record<string, unknown>): Promise<EdVisit
 
 export function getEdVisit(visitId: string): Promise<EdVisit> {
   return apiRequest(`/api/v1/visits/${visitId}`);
+}
+
+export function getEdVisitByCode(visitCode: string): Promise<EdVisit> {
+  return apiRequest(`/api/v1/visits/by-code/${encodeURIComponent(visitCode)}`);
+}
+
+export function getEdVisitByReference(reference: string): Promise<EdVisit> {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reference);
+  return isUuid ? getEdVisit(reference) : getEdVisitByCode(reference);
 }
 
 export function getTriageAssessments(visitId: string): Promise<TriageAssessment[]> {

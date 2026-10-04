@@ -94,7 +94,7 @@ export function AuthProvider({
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     clearStoredAuth();
-    router.replace("/login");
+    router.replace("/dang-nhap");
     router.refresh();
   }, [clearStoredAuth, router]);
 

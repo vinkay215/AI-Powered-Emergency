@@ -38,7 +38,7 @@ export default function HomePage() {
           </p>
           <div className="mt-5 sm:mt-6">
             <Link
-              href="/login"
+              href="/dang-nhap"
               className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition touch-manipulation hover:bg-primary/80 sm:h-11 sm:w-auto"
             >
               Đăng nhập để tiếp tục

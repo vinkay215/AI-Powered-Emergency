@@ -8,8 +8,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
   if (response.status === 401 || response.status === 403) {
     useAuthStore.getState().clearAuth();
-    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-      window.location.replace("/login");
+    if (typeof window !== "undefined" && window.location.pathname !== "/dang-nhap") {
+      window.location.replace("/dang-nhap");
     }
   }
   if (!response.ok) {

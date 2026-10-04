@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function DoctorEntryPage() {
-  redirect("/doctor/dashboard");
+  redirect("/doctor/bang-dieu-khien");
 }

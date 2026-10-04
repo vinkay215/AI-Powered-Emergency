@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function NurseEntryPage() {
-  redirect("/nurse/dashboard");
+  redirect("/nurse/bang-dieu-khien");
 }
