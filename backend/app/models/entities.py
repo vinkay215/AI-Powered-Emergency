@@ -21,7 +21,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 DB_SCHEMA = "ai_emergency_research"
@@ -164,6 +164,15 @@ class AiPrediction(Base):
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(String(80))
     error_message: Mapped[str | None] = mapped_column(Text)
+    
+    # Relationship to ModelVersion for easy access
+    model: Mapped["ModelVersion"] = relationship("ModelVersion", lazy="joined")
+    
+    @property
+    def model_version(self) -> str | None:
+        if self.model:
+            return f"{self.model.model_name}-{self.model.version}"
+        return None
 
 
 class ClinicalReview(Base):

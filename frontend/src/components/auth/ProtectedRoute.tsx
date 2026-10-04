@@ -19,7 +19,7 @@ export function ProtectedRoute({ children, allowedRoles }: { children: ReactNode
   }, [allowedRoles, loading, pathname, router, setAuth, user]);
 
   if (loading || !user || (allowedRoles && !allowedRoles.includes(user.role))) {
-    return <div className="p-8 text-center text-sm text-[var(--muted-ink)]">Đang kiểm tra quyền truy cập...</div>;
+    return <div className="p-8 text-center text-sm text-muted-foreground">Đang kiểm tra quyền truy cập...</div>;
   }
   return <>{children}</>;
 }

@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: UserRole;
+  token?: string;
 }
 
 export const ACCESS_TOKEN_COOKIE = "triage_access_token";
@@ -44,7 +45,7 @@ export const STAFF_DIRECTORY: AuthUser[] = [
 ];
 
 export const ROLE_HOME: Record<UserRole, string> = {
-  admin: "/admin",
+  admin: "/admin/dashboard",
   nurse: "/nurse/dashboard",
   doctor: "/doctor/dashboard",
   manager: "/manager/dashboard",

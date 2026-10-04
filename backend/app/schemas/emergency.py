@@ -104,9 +104,11 @@ class PatientCreate(BaseModel):
     emergency_contacts: list[EmergencyContactCreate] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def one_primary_contact(self) -> "PatientCreate":
+    def validate_patient(self) -> "PatientCreate":
+        if self.date_of_birth and self.date_of_birth > date.today():
+            raise ValueError("Ngày sinh không thể ở trong tương lai")
         if sum(contact.is_primary for contact in self.emergency_contacts) > 1:
-            raise ValueError("A patient can have at most one primary emergency contact")
+            raise ValueError("Bệnh nhân chỉ có thể có tối đa một người liên hệ khẩn cấp chính")
         return self
 
 
@@ -159,8 +161,28 @@ class VitalSignCreate(BaseModel):
             and self.diastolic_bp_mmhg is not None
             and self.systolic_bp_mmhg < self.diastolic_bp_mmhg
         ):
-            raise ValueError("Systolic blood pressure must be >= diastolic blood pressure")
+            raise ValueError("Huyết áp tâm thu phải lớn hơn hoặc bằng huyết áp tâm trương")
         return self
+
+    @property
+    def is_complete_for_inference(self) -> bool:
+        """Whether this measured snapshot is safe to send to the current model.
+
+        An assessment may keep partial or explicitly invalid observations for
+        clinical history.  They must not make an assessment AI-ready.
+        """
+
+        return self.validation_status == "valid" and all(
+            value is not None
+            for value in (
+                self.temperature_c,
+                self.heart_rate_bpm,
+                self.respiratory_rate_bpm,
+                self.spo2_percent,
+                self.systolic_bp_mmhg,
+                self.diastolic_bp_mmhg,
+            )
+        )
 
 
 class VitalSignRead(VitalSignCreate, OrmModel):
@@ -179,9 +201,21 @@ class TriageAssessmentCreate(BaseModel):
         "alert", "voice", "pain", "unresponsive", "unknown"
     ] | None = None
     initial_esi: int | None = Field(default=None, ge=1, le=5)
-    ready_for_inference: bool = False
+    ready_for_inference: bool = Field(
+        default=False,
+        description=(
+            "Deprecated client hint. The server derives the stored value from "
+            "complete, valid vital-sign snapshots."
+        ),
+    )
     recorded_by: UUID
     vital_signs: list[VitalSignCreate] = Field(default_factory=list)
+
+    @property
+    def is_ready_for_inference(self) -> bool:
+        """Return the server-side readiness decision for this assessment."""
+
+        return any(vital.is_complete_for_inference for vital in self.vital_signs)
 
 
 class TriageAssessmentRead(OrmModel):
@@ -227,6 +261,12 @@ class AiPredictionCreate(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0)
     completed_at: datetime | None = None
 
+    @model_validator(mode="after")
+    def require_input_snapshot(self) -> "AiPredictionCreate":
+        if not self.input_snapshot:
+            raise ValueError("Dự đoán AI yêu cầu bản ghi dữ liệu đầu vào không được rỗng")
+        return self
+
 
 class AiPredictionRead(OrmModel):
     prediction_id: UUID
@@ -255,9 +295,9 @@ class ClinicalReviewCreate(BaseModel):
     def validate_override(self) -> "ClinicalReviewCreate":
         reason = (self.override_reason or "").strip()
         if self.decision == "overridden" and len(reason) < 5:
-            raise ValueError("Override reason must contain at least 5 characters")
+            raise ValueError("Lý do thay đổi kết quả (override) phải có ít nhất 5 ký tự")
         if self.decision == "confirmed" and self.override_reason is not None:
-            raise ValueError("Confirmed reviews cannot include an override reason")
+            raise ValueError("Không thể kèm lý do thay đổi khi đã xác nhận kết quả")
         return self
 
 
@@ -362,3 +402,71 @@ class NotificationRead(NotificationCreate, OrmModel):
     created_at: datetime
     delivered_at: datetime | None
     read_at: datetime | None
+
+
+class UserAdminRead(OrmModel):
+    user_id: UUID
+    role_id: int
+    role_code: str
+    display_name: str
+    username: str
+    status: str
+    last_login_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class UserAdminCreate(BaseModel):
+    role_code: Literal["administrator", "doctor", "ed_manager", "nurse"]
+    display_name: str = Field(min_length=1, max_length=150)
+    username: str = Field(min_length=3, max_length=80)
+    password: SecretStr = Field(min_length=8)
+
+
+class UserAdminUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=150)
+    role_code: Literal["administrator", "doctor", "ed_manager", "nurse"] | None = None
+    status: Literal["active", "disabled"] | None = None
+    password: SecretStr | None = Field(default=None, min_length=8)
+
+
+class EmergencyBedCreate(BaseModel):
+    bed_number: str = Field(min_length=1, max_length=30)
+    area: str | None = Field(default=None, max_length=80)
+    status: Literal["available", "reserved", "occupied", "cleaning", "maintenance", "out_of_service"] = "available"
+    is_active: bool = True
+
+
+class EmergencyBedUpdate(BaseModel):
+    bed_number: str | None = Field(default=None, min_length=1, max_length=30)
+    area: str | None = Field(default=None, max_length=80)
+    status: Literal["available", "reserved", "occupied", "cleaning", "maintenance", "out_of_service"] | None = None
+    is_active: bool | None = None
+
+
+class AuditEventRead(OrmModel):
+    audit_event_id: int
+    occurred_at: datetime
+    actor_id: UUID | None
+    action: str
+    entity_type: str
+    entity_id: str | None
+    visit_id: UUID | None
+    before_state: dict[str, Any] | None
+    after_state: dict[str, Any] | None
+
+
+class DashboardMetrics(BaseModel):
+    total_active_patients: int
+    waiting_patients: int
+    in_treatment_patients: int
+    critical_cases: int
+    available_beds: int
+    occupied_beds: int
+    cleaning_beds: int
+    maintenance_beds: int
+    total_beds: int
+    bed_occupancy_rate: float
+    average_waiting_seconds: int
+    esi_distribution: dict[int, int]
+

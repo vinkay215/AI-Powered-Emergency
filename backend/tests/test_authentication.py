@@ -37,7 +37,7 @@ class FakeAuthRepository:
     def get_authenticated_user(self, user_id):
         return USER.copy() if user_id == USER_ID else None
 
-    def list_patients(self, *, limit: int, offset: int):
+    def list_patients(self, *, limit: int, offset: int, **kwargs):
         return []
 
 
@@ -156,7 +156,7 @@ def test_tampered_token_is_rejected(auth_client):
         role=USER["role"],
         display_name=USER["display_name"],
     )
-    tampered = token[:-1] + ("a" if token[-1] != "a" else "b")
+    tampered = token.rsplit(".", 1)[0] + ".invalidsignature"
 
     response = auth_client.get(
         "/api/v1/patients",

@@ -28,13 +28,13 @@ export function LoadingState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 py-16 text-[var(--muted-ink)]",
+        "flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground",
         className
       )}
       role="status"
       aria-live="polite"
     >
-      <Loader2 className={cn(SIZES[size], "animate-spin text-[var(--teal)]")} />
+      <Loader2 className={cn(SIZES[size], "animate-spin text-primary")} />
       {message && <p className="text-sm animate-pulse">{message}</p>}
     </div>
   );

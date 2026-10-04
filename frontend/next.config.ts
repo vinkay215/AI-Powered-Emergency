@@ -6,22 +6,22 @@ const nextConfig: NextConfig = {
       {
         source: '/nurse',
         destination: '/nurse/dashboard',
-        permanent: true,
+        permanent: false,
       },
       {
         source: '/doctor',
         destination: '/doctor/dashboard',
-        permanent: true,
+        permanent: false,
       },
       {
         source: '/manager',
         destination: '/manager/dashboard',
-        permanent: true,
+        permanent: false,
       },
       {
         source: '/admin',
-        destination: '/admin/queue-config',
-        permanent: true,
+        destination: '/admin/dashboard',
+        permanent: false,
       },
     ];
   },

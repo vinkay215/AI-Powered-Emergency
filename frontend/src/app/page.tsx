@@ -6,7 +6,7 @@ import {
   LineChart,
   Shield,
 } from "lucide-react";
-import { roleMeta } from "@/lib/mock-data";
+import { roleMeta } from "@/lib/clinical-constants";
 import type { UserRole } from "@/types";
 
 const icons: Record<UserRole, typeof Stethoscope> = {
@@ -18,28 +18,28 @@ const icons: Record<UserRole, typeof Stethoscope> = {
 
 export default function HomePage() {
   return (
-    <main className="relative flex min-h-full min-h-dvh flex-1 flex-col overflow-hidden clinical-surface">
+    <main className="relative flex min-h-full min-h-dvh flex-1 flex-col overflow-hidden bg-background">
       <div className="pointer-events-none absolute inset-0 hero-grid" />
 
       <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 py-8 sm:px-6 sm:py-12">
         <div className="animate-fade mb-6 max-w-2xl sm:mb-8">
-          <div className="mb-4 inline-flex items-center gap-2 text-[var(--teal)] sm:mb-5">
+          <div className="mb-4 inline-flex items-center gap-2 text-primary sm:mb-5">
             <Activity className="size-5" />
             <span className="text-xs font-semibold uppercase tracking-[0.2em]">
               TriageFlow
             </span>
           </div>
-          <h1 className="font-[family-name:var(--font-display)] text-[1.75rem] font-semibold leading-tight tracking-tight text-[var(--ink)] sm:text-4xl md:text-5xl">
+          <h1 className="font-heading text-[1.75rem] font-semibold leading-tight tracking-tight text-foreground sm:text-4xl md:text-5xl">
             Phân loại cấp cứu bằng AI — trong phạm vi Khoa Cấp cứu.
           </h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--muted-ink)] sm:mt-4 sm:text-base md:text-lg">
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:mt-4 sm:text-base md:text-lg">
             Hệ thống hỗ trợ tiếp nhận, triage ESI, hàng đợi và giường ED (G01–G20).
             Không mở rộng ra nội trú hay quản lý toàn viện.
           </p>
           <div className="mt-5 sm:mt-6">
             <Link
               href="/login"
-              className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-[var(--teal)] px-4 text-sm font-medium text-white transition touch-manipulation hover:bg-[var(--teal-deep)] sm:h-11 sm:w-auto"
+              className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition touch-manipulation hover:bg-primary/80 sm:h-11 sm:w-auto"
             >
               Đăng nhập để tiếp tục
             </Link>
@@ -53,15 +53,15 @@ export default function HomePage() {
             return (
               <div
                 key={role}
-                className="rounded-2xl border border-[var(--line)] bg-white/80 p-4 backdrop-blur sm:p-5"
+                className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
               >
-                <div className="mb-3 inline-flex size-10 items-center justify-center rounded-xl bg-[var(--mist)] text-[var(--teal)] sm:mb-4">
+                <div className="mb-3 inline-flex size-10 items-center justify-center rounded-lg bg-muted text-foreground sm:mb-4">
                   <Icon className="size-5" />
                 </div>
-                <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold text-[var(--ink)] sm:text-xl">
+                <h2 className="font-heading text-lg font-semibold text-card-foreground sm:text-xl">
                   {meta.label}
                 </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted-ink)] sm:mt-2">
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground sm:mt-2">
                   {meta.description}
                 </p>
               </div>

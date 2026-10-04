@@ -12,8 +12,8 @@ export interface LoadingStateProps {
 export function LoadingState({ message }: LoadingStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-12 space-y-4">
-      <Loader2 className="animate-spin size-12 text-[var(--teal)]" />
-      {message && <p className="text-sm text-[var(--muted-ink)]">{message}</p>}
+      <Loader2 className="animate-spin size-12 text-primary" />
+      {message && <p className="text-sm text-muted-foreground">{message}</p>}
     </div>
   );
 }

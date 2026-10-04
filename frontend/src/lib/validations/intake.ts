@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+// Zod v4 uses a single `error` callback/message instead of the removed
+// `required_error`/`invalid_type_error` options from Zod v3.
 const requiredNumber = (message: string) => z.number({ error: message });
 
 export const vitalSignsSchema = z

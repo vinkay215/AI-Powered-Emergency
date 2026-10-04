@@ -80,3 +80,20 @@ def require_provisioning_key(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid provisioning key",
         )
+
+
+def require_roles(*roles: str):
+    """Authorize an endpoint server-side by the authenticated role."""
+    allowed = frozenset(roles)
+
+    def dependency(
+        current_user: AuthenticatedUser = Depends(get_current_user),
+    ) -> AuthenticatedUser:
+        if current_user.role not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to perform this action",
+            )
+        return current_user
+
+    return dependency

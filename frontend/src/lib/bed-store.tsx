@@ -11,12 +11,7 @@ import {
 } from "react";
 import type { EdDisposition, EsiLevel } from "@/types";
 import { isActiveEdVisit } from "@/types";
-import {
-  INITIAL_BEDS,
-  INITIAL_PATIENTS,
-  type BedRecord,
-  type PatientRecord,
-} from "@/lib/mock-data";
+import { INITIAL_BEDS, type BedRecord, type PatientRecord } from "@/lib/clinical-constants";
 
 const STORAGE_KEY = "triageflow_ed_v3";
 
@@ -26,6 +21,9 @@ type BedState = {
 };
 
 type ActionResult = { ok: boolean; error?: string };
+type NewPatientInput = Pick<PatientRecord, "name" | "age" | "sex"> & {
+  chiefComplaint?: string;
+};
 
 type BedContextValue = {
   beds: BedRecord[];
@@ -38,7 +36,7 @@ type BedContextValue = {
   getPatientBed: (patientId: string) => BedRecord | undefined;
   getBedPatient: (bedId: string) => PatientRecord | undefined;
   currentEsi: (patient: PatientRecord) => EsiLevel;
-  addPatient: (patient: Omit<PatientRecord, "id" | "visitId" | "status">) => ActionResult;
+  addPatient: (patient: NewPatientInput) => ActionResult;
 };
 
 const BedContext = createContext<BedContextValue | null>(null);
@@ -60,19 +58,19 @@ function normalizePatient(raw: PatientRecord): PatientRecord {
 
 function loadState(): BedState {
   if (typeof window === "undefined") {
-    return { beds: INITIAL_BEDS, patients: INITIAL_PATIENTS };
+    return { beds: INITIAL_BEDS, patients: [] };
   }
   try {
     const keys = [STORAGE_KEY, "triageflow_beds_v2", "triageflow_beds_v1"];
     const raw = keys.map((k) => localStorage.getItem(k)).find(Boolean);
-    if (!raw) return { beds: INITIAL_BEDS, patients: INITIAL_PATIENTS };
+    if (!raw) return { beds: INITIAL_BEDS, patients: [] };
     const parsed = JSON.parse(raw) as BedState;
     return {
       beds: parsed.beds ?? INITIAL_BEDS,
-      patients: (parsed.patients ?? INITIAL_PATIENTS).map(normalizePatient),
+      patients: (parsed.patients ?? []).map(normalizePatient),
     };
   } catch {
-    return { beds: INITIAL_BEDS, patients: INITIAL_PATIENTS };
+    return { beds: INITIAL_BEDS, patients: [] };
   }
 }
 
@@ -99,12 +97,19 @@ export function BedProvider({ children }: { children: ReactNode }) {
     [state.patients]
   );
 
-  const addPatient = useCallback((patient: Omit<PatientRecord, "id" | "visitId" | "status">) => {
+  const addPatient = useCallback((patient: NewPatientInput) => {
     const newPatient: PatientRecord = {
       ...patient,
       id: `P${Date.now()}`,
       visitId: `ED-${Date.now()}`,
       status: "intake",
+      chiefComplaint: patient.chiefComplaint ?? "Chưa ghi nhận triệu chứng",
+      arrivalAt: nowTimeLabel(),
+      waitMinutes: 0,
+      vitals: { hr: 0, rr: 0, sbp: 0, dbp: 0, spo2: 0, temp: 0 },
+      aiEsi: 5,
+      aiConfidence: 0,
+      shap: [],
     };
     setState((prev) => ({
       ...prev,

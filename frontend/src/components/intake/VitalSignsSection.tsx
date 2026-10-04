@@ -29,9 +29,9 @@ function VitalField({ id, label, unit, error, warning, children }: VitalFieldPro
   const messageId = `${id}-message`;
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-xs font-medium text-[var(--ink)] sm:text-sm">
+      <Label htmlFor={id} className="text-xs font-medium text-foreground sm:text-sm">
         {label}
-        <span className="font-normal text-[var(--muted-ink)]">({unit})</span>
+        <span className="font-normal text-muted-foreground">({unit})</span>
       </Label>
       {children}
       {(error?.message || warning) && (
@@ -105,21 +105,21 @@ export function VitalSignsSection({ form }: VitalSignsSectionProps) {
   });
 
   return (
-    <fieldset className="mt-5 rounded-xl border border-[var(--line)] bg-[var(--surface)]/60 p-3 sm:mt-6 sm:p-4">
+    <fieldset className="mt-5 rounded-xl border border-border bg-muted/30 p-3 sm:mt-6 sm:p-4">
       <legend className="px-2">
-        <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-[var(--teal)]">
+        <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-primary">
           <Activity className="size-4" aria-hidden="true" />
           Chỉ số sinh hiệu
         </span>
       </legend>
-      <p className="mb-4 text-xs text-[var(--muted-ink)]">
+      <p className="mb-4 text-xs text-muted-foreground">
         Nhập đầy đủ 7 chỉ số để AI Triage có thể đánh giá. Cảnh báo màu đỏ cần được kiểm tra ngay.
       </p>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-[var(--ink)] sm:text-sm">
-            Huyết áp <span className="font-normal text-[var(--muted-ink)]">(mmHg)</span>
+          <Label className="text-xs font-medium text-foreground sm:text-sm">
+            Huyết áp <span className="font-normal text-muted-foreground">(mmHg)</span>
           </Label>
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             <Input
@@ -134,7 +134,7 @@ export function VitalSignsSection({ form }: VitalSignsSectionProps) {
               {...register("vital_signs.systolic_bp", { valueAsNumber: true })}
               {...stateProps("systolic_bp")}
             />
-            <span className="font-bold text-[var(--muted-ink)]" aria-hidden="true">/</span>
+            <span className="font-bold text-muted-foreground" aria-hidden="true">/</span>
             <Input
               id="vital-diastolic_bp"
               aria-label="Huyết áp tâm trương"
