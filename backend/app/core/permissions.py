@@ -61,7 +61,6 @@ ROLE_PERMISSIONS: Final[dict[str, frozenset[str]]] = {
             "ai.infer",
             "queue.view",
             "queue.manage",
-            "bed.view",
             "dashboard.view",
         }
     ),
@@ -85,7 +84,6 @@ ROLE_PERMISSIONS: Final[dict[str, frozenset[str]]] = {
             "queue.view",
             "queue.manage",
             "bed.view",
-            "bed.transition",
             "dashboard.view",
             "alert.manage",
         }
