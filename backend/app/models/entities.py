@@ -21,7 +21,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 DB_SCHEMA = "ai_emergency_research"
@@ -65,12 +65,34 @@ class Patient(Base):
     __tablename__ = "patients"
     patient_id: Mapped[UUID] = mapped_column(UUID_PK, primary_key=True, server_default=text("gen_random_uuid()"))
     patient_code: Mapped[str] = mapped_column(String(40), unique=True)
+    full_name: Mapped[str | None] = mapped_column(String(150))
     date_of_birth: Mapped[date | None] = mapped_column(Date)
     biological_sex: Mapped[str | None] = mapped_column(String(10))
     phone: Mapped[str | None] = mapped_column(String(30))
     address: Mapped[str | None] = mapped_column(Text)
+    identity_document_type: Mapped[str | None] = mapped_column(String(30))
+    identity_document_number: Mapped[str | None] = mapped_column(String(80))
+    ethnicity: Mapped[str | None] = mapped_column(String(100))
+    nationality: Mapped[str | None] = mapped_column(String(100))
+    occupation: Mapped[str | None] = mapped_column(String(150))
+    province_code: Mapped[str | None] = mapped_column(String(20))
+    province: Mapped[str | None] = mapped_column(String(120))
+    district: Mapped[str | None] = mapped_column(String(120))
+    ward_code: Mapped[str | None] = mapped_column(String(20))
+    ward: Mapped[str | None] = mapped_column(String(120))
+    street: Mapped[str | None] = mapped_column(String(255))
+    is_unknown_identity: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    estimated_age: Mapped[int | None] = mapped_column(SmallInteger)
+    payment_type: Mapped[str | None] = mapped_column(String(30))
+    health_insurance_number: Mapped[str | None] = mapped_column(String(40))
+    insurance_provider: Mapped[str | None] = mapped_column(String(150))
+    insurance_valid_from: Mapped[date | None] = mapped_column(Date)
+    insurance_valid_to: Mapped[date | None] = mapped_column(Date)
     is_deidentified: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey(f"{DB_SCHEMA}.users.user_id"))
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey(f"{DB_SCHEMA}.users.user_id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
 
 
 class EmergencyContact(Base):
@@ -93,9 +115,16 @@ class EdVisit(Base):
     arrived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     departed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     arrival_method: Mapped[str | None] = mapped_column(String(30))
+    encounter_type: Mapped[str] = mapped_column(String(30), server_default=text("'EMERGENCY'"))
+    transfer_from_facility: Mapped[str | None] = mapped_column(String(200))
+    transfer_from_department: Mapped[str | None] = mapped_column(String(200))
+    chief_complaint: Mapped[str | None] = mapped_column(Text)
+    department_code: Mapped[str] = mapped_column(String(50), server_default=text("'EMERGENCY'"))
     status: Mapped[str] = mapped_column(String(30), server_default=text("'registered'"))
     disposition: Mapped[str | None] = mapped_column(String(40))
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey(f"{DB_SCHEMA}.users.user_id"))
+    received_by: Mapped[UUID | None] = mapped_column(ForeignKey(f"{DB_SCHEMA}.users.user_id"))
+    updated_by: Mapped[UUID | None] = mapped_column(ForeignKey(f"{DB_SCHEMA}.users.user_id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
 
@@ -164,6 +193,15 @@ class AiPrediction(Base):
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(String(80))
     error_message: Mapped[str | None] = mapped_column(Text)
+    
+    # Relationship to ModelVersion for easy access
+    model: Mapped["ModelVersion"] = relationship("ModelVersion", lazy="joined")
+    
+    @property
+    def model_version(self) -> str | None:
+        if self.model:
+            return f"{self.model.model_name}-{self.model.version}"
+        return None
 
 
 class ClinicalReview(Base):
@@ -201,6 +239,11 @@ class QueueEntry(Base):
     entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reassessment_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    visit: Mapped["EdVisit"] = relationship(lazy="joined")
+
+    @property
+    def visit_code(self) -> str:
+        return self.visit.visit_code
 
 
 class EmergencyBed(Base):

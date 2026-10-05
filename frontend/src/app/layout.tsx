@@ -1,30 +1,39 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/components/auth-provider";
 import { BedProvider } from "@/lib/bed-store";
-import { QueryProvider } from "@/components/query-provider";
-import { RealtimeAlerts } from "@/components/realtime-alerts";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
-const ibmPlexSans = IBM_Plex_Sans({
+const geistSans = Geist({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-ibm-plex-sans",
+  variable: "--font-geist-sans",
   display: "swap",
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-ibm-plex-mono",
+const geistMono = Geist_Mono({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-geist-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "TriageFlow · AI Emergency Triage",
+  title: {
+    default: "TriageFlow · ED Management",
+    template: "%s · TriageFlow",
+  },
   description:
-    "Hệ thống phân loại bệnh nhân tại Khoa Cấp cứu (ED) và điều phối luồng trong khoa bằng AI",
+    "Hệ thống quản lý Khoa Cấp cứu (Emergency Department) — Tiếp nhận, phân loại ESI và điều phối bằng AI",
+  applicationName: "TriageFlow",
+  keywords: ["TriageFlow", "Emergency Department", "ESI", "Triage", "AI", "Hospital"],
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: ["/icon.svg"],
+    apple: [{ url: "/icon.svg", type: "image/svg+xml" }],
+  },
   appleWebApp: {
     capable: true,
     title: "TriageFlow",
@@ -36,24 +45,26 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f5f7fa",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="vi"
-      className={`h-full antialiased ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
+      className={`${geistSans.variable} ${geistMono.variable} flex min-h-full w-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full min-h-dvh flex flex-col overflow-x-hidden font-sans">
-        <QueryProvider>
+      <body className="flex min-h-full w-full flex-auto flex-col font-sans">
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <AuthProvider>
             <BedProvider>
-              {children}
-              <RealtimeAlerts />
+              <TooltipProvider>
+                {children}
+                <Toaster richColors position="top-right" />
+              </TooltipProvider>
             </BedProvider>
           </AuthProvider>
-        </QueryProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

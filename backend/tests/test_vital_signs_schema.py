@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from app.schemas.emergency import AiPredictionCreate, TriageAssessmentCreate, VitalSignCreate
 from app.models import TriageAssessment
-from app.repositories.emergency import EmergencyRepository, InvalidStateError
+from app.repositories.emergency import EmergencyRepository, PredictionPreconditionError
 
 
 NOW = datetime(2026, 9, 18, tzinfo=timezone.utc)
@@ -56,12 +56,12 @@ def test_invalid_snapshot_is_not_ready_for_inference() -> None:
 
 
 def test_rejects_diastolic_pressure_greater_than_systolic() -> None:
-    with pytest.raises(ValidationError, match="Systolic blood pressure"):
+    with pytest.raises(ValidationError, match="Huyết áp tâm thu"):
         complete_vitals(systolic_bp_mmhg=70, diastolic_bp_mmhg=80)
 
 
 def test_ai_prediction_requires_an_input_snapshot() -> None:
-    with pytest.raises(ValidationError, match="input snapshot"):
+    with pytest.raises(ValidationError, match="dữ liệu đầu vào"):
         AiPredictionCreate(
             model_version_id=uuid4(),
             predicted_esi=2,
@@ -72,18 +72,12 @@ def test_ai_prediction_requires_an_input_snapshot() -> None:
 
 def test_repository_rejects_prediction_for_an_assessment_not_ready_for_inference() -> None:
     class InferenceGateDatabase:
-        def get(self, model, _identifier):
-            if model is TriageAssessment:
-                return SimpleNamespace(ready_for_inference=False)
-            raise AssertionError("The model version must not be queried before readiness")
+        def scalar(self, stmt):
+            if "ai_predictions" in str(stmt):
+                return None
+            return SimpleNamespace(ready_for_inference=False)
 
     repository = EmergencyRepository(InferenceGateDatabase())
-    payload = AiPredictionCreate(
-        model_version_id=uuid4(),
-        predicted_esi=2,
-        confidence=0.9,
-        input_snapshot={"heart_rate_bpm": 88},
-    )
 
-    with pytest.raises(InvalidStateError, match="complete, valid vital-sign"):
-        repository.create_prediction(uuid4(), payload)
+    with pytest.raises(PredictionPreconditionError, match="Dữ liệu sinh hiệu chưa đầy đủ để chạy AI dự đoán"):
+        repository.create_prediction(uuid4())

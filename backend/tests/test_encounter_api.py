@@ -52,8 +52,13 @@ class CaptureRepository:
 
 
 def test_patient_visit_assessment_route_derives_inference_readiness() -> None:
+    from app.api.dependencies import get_current_user
+    from app.schemas.emergency import AuthenticatedUser
     repository = CaptureRepository()
     app.dependency_overrides[get_repository] = lambda: repository
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        user_id=uuid4(), username="test@local", display_name="Test", role="nurse"
+    )
     client = TestClient(app)
     now = datetime.now(timezone.utc).isoformat()
 

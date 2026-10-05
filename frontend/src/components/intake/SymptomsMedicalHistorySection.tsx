@@ -40,9 +40,9 @@ export function SymptomsMedicalHistorySection({
   onChange,
 }: SymptomsMedicalHistorySectionProps) {
   return (
-    <fieldset className="mt-5 rounded-xl border border-[var(--line)] bg-[var(--surface)]/60 p-3 sm:mt-6 sm:p-4">
+    <fieldset className="mt-5 rounded-xl border border-border bg-muted/30 p-3 sm:mt-6 sm:p-4">
       <legend className="px-2">
-        <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-[var(--teal)]">
+        <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-primary">
           <ClipboardPlus className="size-4" aria-hidden="true" />
           Triệu chứng & tiền sử bệnh
         </span>
@@ -50,7 +50,7 @@ export function SymptomsMedicalHistorySection({
 
       <div className="grid gap-4">
         <div className="space-y-1.5">
-          <Label htmlFor="chief_complaint" className="text-[var(--ink)]">
+          <Label htmlFor="chief_complaint" className="text-foreground">
             Chief Complaint (Lý do chính đến khám) <span aria-hidden="true">*</span>
           </Label>
           <Input
@@ -67,7 +67,7 @@ export function SymptomsMedicalHistorySection({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="symptom_description" className="text-[var(--ink)]">
+          <Label htmlFor="symptom_description" className="text-foreground">
             Symptom Description (Mô tả triệu chứng)
           </Label>
           <Textarea
@@ -84,7 +84,7 @@ export function SymptomsMedicalHistorySection({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="medical_history" className="text-[var(--ink)]">
+          <Label htmlFor="medical_history" className="text-foreground">
             Medical History (Tiền sử bệnh)
           </Label>
           <Textarea

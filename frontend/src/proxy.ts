@@ -15,7 +15,7 @@ export function proxy(request: NextRequest) {
 
   if (getRequiredRoles(pathname)) {
     if (!role) {
-      const loginUrl = new URL("/login", request.url);
+      const loginUrl = new URL("/dang-nhap", request.url);
       loginUrl.searchParams.set("next", `${pathname}${search}`);
       return NextResponse.redirect(loginUrl);
     }
@@ -27,7 +27,7 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  if (pathname === "/login" && role) {
+  if (pathname === "/dang-nhap" && role) {
     return NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
   }
 
@@ -37,7 +37,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/",
-    "/login",
+    "/dang-nhap",
     "/admin/:path*",
     "/nurse/:path*",
     "/doctor/:path*",

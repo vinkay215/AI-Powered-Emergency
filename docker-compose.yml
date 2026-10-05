@@ -38,9 +38,6 @@ services:
     volumes:
       - ./backend:/app
       - ./ai:/ai
-    depends_on:
-      postgres:
-        condition: service_healthy
     command: >-
       uvicorn app.main:app
       --host 0.0.0.0
@@ -68,6 +65,5 @@ services:
       - backend
 
 volumes:
-  postgres_data:
   frontend_node_modules:
   frontend_next_cache:

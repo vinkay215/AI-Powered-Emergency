@@ -14,7 +14,7 @@ export function BedBadge({
     return (
       <span
         className={cn(
-          "inline-flex items-center rounded-md border border-dashed border-[var(--line)] px-2 py-0.5 text-xs text-[var(--muted-ink)]",
+          "inline-flex items-center rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground",
           className
         )}
       >

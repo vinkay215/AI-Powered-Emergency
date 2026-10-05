@@ -72,7 +72,7 @@ export function useDatabaseHealth() {
 export function useApiPatients(enabled = true) {
   return useQuery({
     queryKey: queryKeys.patients,
-    queryFn: listPatients,
+    queryFn: () => listPatients(),
     refetchInterval: PATIENT_POLL_MS,
     enabled,
     retry: false,

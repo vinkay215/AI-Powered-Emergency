@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CustomSelect } from "@/components/ui/select";
 import { BedMap } from "@/components/bed-map";
 import { BedBadge } from "@/components/bed-badge";
 import { EsiBadge } from "@/components/esi-badge";
@@ -116,51 +117,48 @@ export function PatientCarePanel({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <section className="his-panel p-4 sm:p-5">
-        <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
+      <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+        <h2 className="font-heading text-base font-semibold text-foreground sm:text-lg">
           {title}
         </h2>
-        <p className="mt-1 text-sm text-[var(--muted-ink)]">
+        <p className="mt-1 text-sm text-muted-foreground">
           Điều phối trong phạm vi Khoa Cấp cứu — giường ED (G01–G20) và xếp
           hạng ESI.
         </p>
 
         <div className="mt-4 space-y-1.5">
           <Label htmlFor="care-patient">Bệnh nhân đang trong ED</Label>
-          <select
+          <CustomSelect
             id="care-patient"
             value={effectivePatientId}
-            onChange={(e) => {
-              setPatientId(e.target.value);
+            onValueChange={(val) => {
+              setPatientId(val);
               setMessage(null);
               setError(null);
             }}
-            className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-base touch-manipulation sm:min-h-9 sm:text-sm"
-          >
-            {activePatients.length === 0 ? (
-              <option value="">Không có BN đang trong ca</option>
-            ) : (
-              activePatients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {p.visitId} · giường {p.bedId ?? "—"} · ESI{" "}
-                  {p.confirmedEsi ?? p.aiEsi}
-                </option>
-              ))
-            )}
-          </select>
+            placeholder="Chọn bệnh nhân..."
+            options={
+              activePatients.length === 0
+                ? [{ value: "", label: "Không có BN đang trong ca" }]
+                : activePatients.map((p) => ({
+                    value: p.id,
+                    label: `${p.name} · ${p.visitId} · giường ${p.bedId ?? "—"} · ESI ${p.confirmedEsi ?? p.aiEsi}`,
+                  }))
+            }
+          />
         </div>
 
         {selected ? (
-          <div className="mt-4 rounded-xl bg-[var(--mist)] p-3">
+          <div className="mt-4 rounded-xl bg-muted p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-medium text-[var(--ink)]">{selected.name}</p>
+              <p className="font-medium text-foreground">{selected.name}</p>
               <EsiBadge level={currentEsi(selected)} compact />
               <BedBadge bedId={selected.bedId} compact />
             </div>
-            <p className="mt-1 text-sm text-[var(--muted-ink)]">
+            <p className="mt-1 text-sm text-muted-foreground">
               {selected.visitId} · {selected.chiefComplaint}
             </p>
-            <p className="mt-1 text-xs text-[var(--muted-ink)]">
+            <p className="mt-1 text-xs text-muted-foreground">
               AI gợi ý ESI {selected.aiEsi} (
               {(selected.aiConfidence * 100).toFixed(0)}%)
               {selected.confirmedEsi
@@ -214,8 +212,8 @@ export function PatientCarePanel({
           </div>
         </div>
 
-        <div className="mt-5 border-t border-[var(--line)] pt-4">
-          <p className="mb-2 text-sm font-medium text-[var(--ink)]">
+        <div className="mt-5 border-t border-border pt-4">
+          <p className="mb-2 text-sm font-medium text-foreground">
             Xếp hạng ESI theo tình trạng
           </p>
           <div className="flex flex-wrap gap-2">
@@ -230,8 +228,8 @@ export function PatientCarePanel({
                   className={cn(
                     "size-11 rounded-lg border text-sm font-semibold transition touch-manipulation sm:size-9",
                     active
-                      ? "border-[var(--teal)] bg-[var(--teal)] text-white"
-                      : "border-[var(--line)] bg-white text-[var(--ink)] hover:border-[var(--teal)]",
+                      ? "border-primary bg-primary text-white"
+                      : "border-border bg-white text-foreground hover:border-primary",
                     !selected && "opacity-50"
                   )}
                 >
@@ -243,31 +241,28 @@ export function PatientCarePanel({
         </div>
 
         {showDisposition ? (
-          <div className="mt-5 border-t border-[var(--line)] pt-4">
-            <p className="mb-2 text-sm font-medium text-[var(--ink)]">
+          <div className="mt-5 border-t border-border pt-4">
+            <p className="mb-2 text-sm font-medium text-foreground">
               Kết thúc lần cấp cứu (rời ED)
             </p>
-            <p className="mb-3 text-xs text-[var(--muted-ink)]">
+            <p className="mb-3 text-xs text-muted-foreground">
               Chọn disposition khi bệnh nhân rời Khoa Cấp cứu. Nhập viện nội
               trú chỉ ghi nhận kết thúc tại ED — không quản lý ngoài khoa.
             </p>
             <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
               <div className="space-y-1.5">
                 <Label htmlFor="care-disposition">Disposition</Label>
-                <select
+                <CustomSelect
                   id="care-disposition"
                   value={disposition}
-                  onChange={(e) =>
-                    setDisposition(e.target.value as EdDisposition)
+                  onValueChange={(val) =>
+                    setDisposition(val as EdDisposition)
                   }
-                  className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-white px-3 text-base sm:min-h-9 sm:text-sm"
-                >
-                  {dispositionOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  options={dispositionOptions.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
               </div>
               <Button
                 size="lg"
@@ -288,7 +283,7 @@ export function PatientCarePanel({
           </p>
         ) : null}
         {message ? (
-          <p className="mt-3 rounded-lg bg-[var(--mist)] px-3 py-2 text-sm text-[var(--ink)]">
+          <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
             {message}
           </p>
         ) : null}

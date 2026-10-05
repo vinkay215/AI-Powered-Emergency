@@ -35,8 +35,8 @@ export function ErrorState({
         <AlertTriangle className="size-8 text-[var(--urgent)]" />
       </div>
       <div className="space-y-1">
-        <h3 className="text-base font-semibold text-[var(--ink)]">{title}</h3>
-        <p className="max-w-md text-sm text-[var(--muted-ink)]">{message}</p>
+        <h3 className="text-base font-semibold text-foreground">{title}</h3>
+        <p className="max-w-md text-sm text-muted-foreground">{message}</p>
       </div>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry} className="gap-1.5">

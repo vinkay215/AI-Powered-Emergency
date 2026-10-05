@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: UserRole;
+  token?: string;
 }
 
 export const ACCESS_TOKEN_COOKIE = "triage_access_token";
@@ -44,10 +45,10 @@ export const STAFF_DIRECTORY: AuthUser[] = [
 ];
 
 export const ROLE_HOME: Record<UserRole, string> = {
-  admin: "/admin",
-  nurse: "/nurse/dashboard",
-  doctor: "/doctor/dashboard",
-  manager: "/manager/dashboard",
+  admin: "/admin/bang-dieu-khien",
+  nurse: "/nurse/bang-dieu-khien",
+  doctor: "/doctor/bang-dieu-khien",
+  manager: "/manager/bang-dieu-khien",
 };
 
 /** Central RBAC policy shared by middleware and the client-side app shell. */
@@ -55,10 +56,13 @@ export const ROLE_ACCESS: ReadonlyArray<{
   prefix: string;
   roles: readonly UserRole[];
 }> = [
+  // Legacy page kept temporarily for compatibility, but Nurse no longer has
+  // bed-management permission in the SRS-aligned policy.
+  { prefix: "/nurse/giuong", roles: [] },
   { prefix: "/admin", roles: ["admin"] },
-  { prefix: "/nurse", roles: ["nurse", "admin"] },
-  { prefix: "/doctor", roles: ["doctor", "admin"] },
-  { prefix: "/manager", roles: ["manager", "admin"] },
+  { prefix: "/nurse", roles: ["nurse"] },
+  { prefix: "/doctor", roles: ["doctor"] },
+  { prefix: "/manager", roles: ["manager"] },
 ];
 
 export function getRequiredRoles(pathname: string): readonly UserRole[] | null {

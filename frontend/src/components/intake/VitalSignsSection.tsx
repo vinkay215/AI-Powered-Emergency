@@ -3,8 +3,10 @@
 import { Activity, AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FieldError, UseFormReturn } from "react-hook-form";
+import { Controller } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CustomSelect } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { IntakeFormData } from "@/lib/validations/intake";
 
@@ -29,9 +31,9 @@ function VitalField({ id, label, unit, error, warning, children }: VitalFieldPro
   const messageId = `${id}-message`;
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-xs font-medium text-[var(--ink)] sm:text-sm">
+      <Label htmlFor={id} className="text-xs font-medium text-foreground sm:text-sm">
         {label}
-        <span className="font-normal text-[var(--muted-ink)]">({unit})</span>
+        <span className="font-normal text-muted-foreground">({unit})</span>
       </Label>
       {children}
       {(error?.message || warning) && (
@@ -65,7 +67,7 @@ const painLabels = [
 ];
 
 export function VitalSignsSection({ form }: VitalSignsSectionProps) {
-  const { register, watch, formState: { errors } } = form;
+  const { register, watch, control, formState: { errors } } = form;
   const values = watch("vital_signs");
   const fieldErrors = errors.vital_signs;
 
@@ -105,21 +107,21 @@ export function VitalSignsSection({ form }: VitalSignsSectionProps) {
   });
 
   return (
-    <fieldset className="mt-5 rounded-xl border border-[var(--line)] bg-[var(--surface)]/60 p-3 sm:mt-6 sm:p-4">
+    <fieldset className="mt-5 rounded-xl border border-border bg-muted/30 p-3 sm:mt-6 sm:p-4">
       <legend className="px-2">
-        <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-[var(--teal)]">
+        <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-primary">
           <Activity className="size-4" aria-hidden="true" />
           Chỉ số sinh hiệu
         </span>
       </legend>
-      <p className="mb-4 text-xs text-[var(--muted-ink)]">
+      <p className="mb-4 text-xs text-muted-foreground">
         Nhập đầy đủ 7 chỉ số để AI Triage có thể đánh giá. Cảnh báo màu đỏ cần được kiểm tra ngay.
       </p>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-[var(--ink)] sm:text-sm">
-            Huyết áp <span className="font-normal text-[var(--muted-ink)]">(mmHg)</span>
+          <Label className="text-xs font-medium text-foreground sm:text-sm">
+            Huyết áp <span className="font-normal text-muted-foreground">(mmHg)</span>
           </Label>
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             <Input
@@ -134,7 +136,7 @@ export function VitalSignsSection({ form }: VitalSignsSectionProps) {
               {...register("vital_signs.systolic_bp", { valueAsNumber: true })}
               {...stateProps("systolic_bp")}
             />
-            <span className="font-bold text-[var(--muted-ink)]" aria-hidden="true">/</span>
+            <span className="font-bold text-muted-foreground" aria-hidden="true">/</span>
             <Input
               id="vital-diastolic_bp"
               aria-label="Huyết áp tâm trương"
@@ -173,16 +175,25 @@ export function VitalSignsSection({ form }: VitalSignsSectionProps) {
           <Input id="vital-temperature" type="number" inputMode="decimal" min={32} max={43} step={0.1} placeholder="37.0" {...register("vital_signs.temperature", { valueAsNumber: true })} {...stateProps("temperature")} />
         </VitalField>
         <VitalField id="vital-pain_scale" label="Thang điểm đau" unit="0–10" error={fieldErrors?.pain_scale} warning={warnings.pain_scale}>
-          <select
-            id="vital-pain_scale"
-            {...register("vital_signs.pain_scale", { valueAsNumber: true })}
-            {...stateProps("pain_scale")}
-          >
-            <option value="">Chọn mức độ đau</option>
-            {painLabels.map((label, score) => (
-              <option key={score} value={score}>{score} - {label}</option>
-            ))}
-          </select>
+          <Controller
+            name="vital_signs.pain_scale"
+            control={control}
+            render={({ field }) => (
+              <CustomSelect
+                id="vital-pain_scale"
+                value={typeof field.value === "number" ? String(field.value) : ""}
+                onValueChange={(val) => field.onChange(val === "" ? undefined : Number(val))}
+                placeholder="Chọn mức độ đau"
+                options={[
+                  { value: "", label: "Chọn mức độ đau" },
+                  ...painLabels.map((label, score) => ({
+                    value: String(score),
+                    label: `${score} - ${label}`,
+                  })),
+                ]}
+              />
+            )}
+          />
         </VitalField>
       </div>
     </fieldset>

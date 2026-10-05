@@ -1,51 +1,45 @@
-"use client";
-
-import { useCallback, useState, type ReactNode } from "react";
-import { Header } from "@/components/layouts/Header";
-import { Sidebar } from "@/components/layouts/Sidebar";
-import { PageContainer } from "@/components/layouts/PageContainer";
+import type { ReactNode } from "react";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AppSidebar } from "./app-sidebar";
+import { AppHeader } from "./app-header";
 import type { UserRole } from "@/types";
 
 /**
- * Unified application shell for authenticated pages.
- * Flat HIS chrome: white header/sidebar over gray workspace.
+ * Unified application shell for all authenticated pages.
+ * Uses shadcn-admin layout pattern:
+ *   - AppSidebar (collapsible, role-based, icon tooltips)
+ *   - SidebarInset with AppHeader (breadcrumb, fixed sticky)
+ *   - Main content area
  */
 export function AppShell({
   role,
   title,
   subtitle,
   children,
-  actions,
+  headerActions,
 }: {
   role: UserRole;
-  title: string;
+  title?: string;
   subtitle?: string;
   children: ReactNode;
-  actions?: ReactNode;
+  headerActions?: ReactNode;
 }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const closeMobile = useCallback(() => setMobileOpen(false), []);
-  const toggleMobile = useCallback(() => setMobileOpen((o) => !o), []);
-
   return (
-    <div className="clinical-surface min-h-full min-h-dvh pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <Header
-        title={title}
-        subtitle={subtitle}
-        actions={actions}
-        menuOpen={mobileOpen}
-        onMenuToggle={toggleMobile}
-      />
-      <div className="relative flex min-h-[calc(100vh-3.5rem)]">
-        <Sidebar
-          role={role}
-          mobileOpen={mobileOpen}
-          onMobileClose={closeMobile}
-        />
-        <main className="flex-1 overflow-y-auto">
-          <PageContainer>{children}</PageContainer>
+    <SidebarProvider className="flex h-svh max-h-svh w-full min-w-0 overflow-hidden">
+      <AppSidebar role={role} />
+      <SidebarInset className="flex h-svh min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <AppHeader fixed title={title}>
+          {headerActions}
+        </AppHeader>
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <div className="mx-auto flex w-full min-w-0 max-w-360 flex-col gap-6 px-4 py-6 sm:px-6">
+            {subtitle && (
+              <p className="-mt-2 text-sm text-muted-foreground">{subtitle}</p>
+            )}
+            {children}
+          </div>
         </main>
-      </div>
-    </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

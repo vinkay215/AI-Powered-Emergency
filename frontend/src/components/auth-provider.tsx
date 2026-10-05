@@ -91,16 +91,11 @@ export function AuthProvider({
   );
 
   const logout = useCallback(async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // Still clear client state if the API call fails
-    } finally {
-      setUser(null);
-      clearStoredAuth();
-      router.replace("/login");
-      router.refresh();
-    }
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    clearStoredAuth();
+    router.replace("/dang-nhap");
+    router.refresh();
   }, [clearStoredAuth, router]);
 
   const value = useMemo(
