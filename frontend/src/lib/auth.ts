@@ -57,9 +57,9 @@ export const ROLE_ACCESS: ReadonlyArray<{
   roles: readonly UserRole[];
 }> = [
   { prefix: "/admin", roles: ["admin"] },
-  { prefix: "/nurse", roles: ["nurse", "admin"] },
-  { prefix: "/doctor", roles: ["doctor", "admin"] },
-  { prefix: "/manager", roles: ["manager", "admin"] },
+  { prefix: "/nurse", roles: ["nurse"] },
+  { prefix: "/doctor", roles: ["doctor"] },
+  { prefix: "/manager", roles: ["manager"] },
 ];
 
 export function getRequiredRoles(pathname: string): readonly UserRole[] | null {
