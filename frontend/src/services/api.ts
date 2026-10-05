@@ -614,3 +614,23 @@ export function confirmOrOverrideEsi(
 ) {
   return reviewAiPrediction(predictionId, payload);
 }
+
+
+export type RbacRole = {
+  role_code: "administrator" | "doctor" | "ed_manager" | "nurse";
+  role_name: string;
+  permissions: string[];
+};
+
+export type RbacPermission = {
+  code: string;
+  description: string;
+};
+
+export function listRbacRoles(): Promise<RbacRole[]> {
+  return apiRequest("/api/v1/rbac/roles", { cache: "no-store" });
+}
+
+export function listRbacPermissions(): Promise<RbacPermission[]> {
+  return apiRequest("/api/v1/rbac/permissions", { cache: "no-store" });
+}
