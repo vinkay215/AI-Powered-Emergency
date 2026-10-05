@@ -50,7 +50,6 @@ const ROLE_NAV: Record<UserRole, NavGroup[]> = {
         { href: "/nurse/bang-dieu-khien", label: "Bảng điều khiển", icon: LayoutDashboard },
         { href: "/nurse/tiep-nhan", label: "Tiếp nhận BN mới", icon: ClipboardPlus },
         { href: "/nurse/hang-doi", label: "Hàng đợi chờ", icon: ListOrdered },
-        { href: "/nurse/giuong", label: "Quản lý giường", icon: BedDouble },
         { href: "/nurse/benh-nhan", label: "Danh sách bệnh nhân", icon: ClipboardList },
       ],
     },
