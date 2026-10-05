@@ -68,4 +68,7 @@ docker-data/
 # Secrets & local overrides
 *.pem
 secrets/
-
+*.tmp
+.pgpass*
+.app-db-secret*
+.postgres-admin-secret*
