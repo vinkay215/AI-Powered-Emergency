@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.dependencies import get_current_user, get_repository, require_provisioning_key, require_roles
+from app.api.dependencies import get_current_user, get_repository, require_permissions, require_provisioning_key, require_roles
 from app.core.security import SecurityConfigurationError, create_access_token
 from app.repositories import EmergencyRepository
 from app.schemas.emergency import (
@@ -115,7 +115,7 @@ def get_authenticated_profile(
     return current_user
 
 
-@protected_router.post("/patients", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
+@protected_router.post("/patients", response_model=PatientRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("patient.create"))])
 def create_patient(
     payload: PatientCreate,
     repository: EmergencyRepository = Depends(get_repository),
@@ -123,7 +123,7 @@ def create_patient(
     return repository.create_patient(payload)
 
 
-@protected_router.get("/patients", response_model=list[PatientRead])
+@protected_router.get("/patients", response_model=list[PatientRead], dependencies=[Depends(require_permissions("patient.view"))])
 def list_patients(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -138,6 +138,7 @@ def list_patients(
 @protected_router.get(
     "/patients/duplicate-check",
     response_model=list[PatientDuplicateCandidate],
+    dependencies=[Depends(require_permissions("patient.view"))],
 )
 def check_patient_duplicates(
     identity_document_number: str | None = Query(default=None, max_length=80),
@@ -154,7 +155,7 @@ def check_patient_duplicates(
     )
 
 
-@protected_router.get("/patients/{patient_id}", response_model=PatientRead)
+@protected_router.get("/patients/{patient_id}", response_model=PatientRead, dependencies=[Depends(require_permissions("patient.view"))])
 def get_patient(
     patient_id: UUID,
     repository: EmergencyRepository = Depends(get_repository),
@@ -165,6 +166,7 @@ def get_patient(
 @protected_router.get(
     "/patients/{patient_id}/emergency-contacts",
     response_model=list[EmergencyContactRead],
+    dependencies=[Depends(require_permissions("patient.view"))],
 )
 def list_patient_contacts(
     patient_id: UUID,
@@ -177,6 +179,7 @@ def list_patient_contacts(
     "/patients/{patient_id}/emergency-contacts",
     response_model=EmergencyContactRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permissions("patient.update"))],
 )
 def add_patient_contact(
     patient_id: UUID,
@@ -186,7 +189,7 @@ def add_patient_contact(
     return repository.add_patient_contact(patient_id, payload)
 
 
-@protected_router.post("/visits", response_model=EdVisitRead, status_code=status.HTTP_201_CREATED)
+@protected_router.post("/visits", response_model=EdVisitRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("patient.create"))])
 def create_visit(
     payload: EdVisitCreate,
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -204,15 +207,13 @@ def create_visit(
 )
 def create_emergency_reception(
     payload: EmergencyReceptionCreate,
-    current_user: AuthenticatedUser = Depends(
-        require_roles("nurse", "administrator", "ed_manager")
-    ),
+    current_user: AuthenticatedUser = Depends(require_permissions("patient.create")),
     repository: EmergencyRepository = Depends(get_repository),
 ):
     return repository.create_emergency_reception(payload, current_user.user_id)
 
 
-@protected_router.get("/visits/by-code/{visit_code}", response_model=EdVisitRead)
+@protected_router.get("/visits/by-code/{visit_code}", response_model=EdVisitRead, dependencies=[Depends(require_permissions("patient.view"))])
 def get_visit_by_code(
     visit_code: str,
     repository: EmergencyRepository = Depends(get_repository),
@@ -220,7 +221,7 @@ def get_visit_by_code(
     return repository.get_visit_by_code(visit_code)
 
 
-@protected_router.get("/visits/{visit_id}", response_model=EdVisitRead)
+@protected_router.get("/visits/{visit_id}", response_model=EdVisitRead, dependencies=[Depends(require_permissions("patient.view"))])
 def get_visit(
     visit_id: UUID,
     repository: EmergencyRepository = Depends(get_repository),
@@ -232,6 +233,7 @@ def get_visit(
     "/visits/{visit_id}/triage-assessments",
     response_model=TriageAssessmentRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permissions("triage.create"))],
 )
 def create_triage_assessment(
     visit_id: UUID,
@@ -244,6 +246,7 @@ def create_triage_assessment(
 @protected_router.get(
     "/visits/{visit_id}/triage-assessments",
     response_model=list[TriageAssessmentRead],
+    dependencies=[Depends(require_permissions("triage.view"))],
 )
 def list_visit_triage_assessments(
     visit_id: UUID,
@@ -255,6 +258,7 @@ def list_visit_triage_assessments(
 @protected_router.get(
     "/triage-assessments/{assessment_id}",
     response_model=TriageAssessmentRead,
+    dependencies=[Depends(require_permissions("triage.view"))],
 )
 def get_triage_assessment(
     assessment_id: UUID,
@@ -266,6 +270,7 @@ def get_triage_assessment(
 @protected_router.get(
     "/triage-assessments/{assessment_id}/vital-signs",
     response_model=list[VitalSignRead],
+    dependencies=[Depends(require_permissions("triage.view"))],
 )
 def list_assessment_vitals(
     assessment_id: UUID,
@@ -278,7 +283,7 @@ def list_assessment_vitals(
     "/model-versions",
     response_model=ModelVersionRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("administrator"))],
+    dependencies=[Depends(require_permissions("model.manage"))],
 )
 def create_model_version(
     payload: ModelVersionCreate,
@@ -291,7 +296,7 @@ def create_model_version(
     "/triage-assessments/{assessment_id}/ai-predictions",
     response_model=EsiPredictionResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("nurse", "doctor"))],
+    dependencies=[Depends(require_permissions("ai.infer"))],
 )
 def create_ai_prediction(
     assessment_id: UUID,
@@ -308,10 +313,8 @@ def create_ai_prediction(
 def create_esi_prediction(
     assessment_id: UUID,
     repository: EmergencyRepository = Depends(get_repository),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_permissions("ai.infer")),
 ):
-    if current_user.role not in ("nurse", "doctor"):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role không hợp lệ")
     return repository.create_esi_prediction(assessment_id)
 
 
@@ -319,7 +322,7 @@ def create_esi_prediction(
     "/ai-predictions/{prediction_id}/clinical-review",
     response_model=ClinicalReviewRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("doctor"))],
+    dependencies=[Depends(require_permissions("ai.override"))],
 )
 def create_clinical_review(
     prediction_id: UUID,
@@ -333,7 +336,7 @@ def create_clinical_review(
     "/visits/{visit_id}/queue",
     response_model=QueueEntryRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("nurse", "doctor", "ed_manager"))],
+    dependencies=[Depends(require_permissions("queue.manage"))],
 )
 def create_queue_entry(
     visit_id: UUID,
@@ -343,7 +346,7 @@ def create_queue_entry(
     return repository.create_queue_entry(visit_id, payload)
 
 
-@protected_router.get("/queue", response_model=list[QueueEntryRead])
+@protected_router.get("/queue", response_model=list[QueueEntryRead], dependencies=[Depends(require_permissions("queue.view"))])
 def list_queue(
     limit: int = Query(default=100, ge=1, le=500),
     repository: EmergencyRepository = Depends(get_repository),
@@ -364,7 +367,7 @@ def update_queue_entry(
     return repository.update_queue_entry(queue_entry_id, payload)
 
 
-@protected_router.get("/beds", response_model=list[EmergencyBedRead])
+@protected_router.get("/beds", response_model=list[EmergencyBedRead], dependencies=[Depends(require_permissions("bed.view"))])
 def list_beds(repository: EmergencyRepository = Depends(get_repository)):
     return repository.list_beds()
 
@@ -373,7 +376,7 @@ def list_beds(repository: EmergencyRepository = Depends(get_repository)):
     "/beds/{bed_id}/assignments",
     response_model=BedAssignmentRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("doctor", "administrator"))],
+    dependencies=[Depends(require_permissions("bed.assign"))],
 )
 def assign_bed(
     bed_id: UUID,
@@ -386,7 +389,7 @@ def assign_bed(
 @protected_router.patch(
     "/bed-assignments/{assignment_id}",
     response_model=BedAssignmentRead,
-    dependencies=[Depends(require_roles("doctor", "administrator"))],
+    dependencies=[Depends(require_permissions("bed.transition"))],
 )
 def transition_bed_assignment(
     assignment_id: UUID,
@@ -396,7 +399,7 @@ def transition_bed_assignment(
     return repository.transition_bed_assignment(assignment_id, payload)
 
 
-@protected_router.post("/alerts", response_model=AlertRead, status_code=status.HTTP_201_CREATED)
+@protected_router.post("/alerts", response_model=AlertRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("alert.manage"))])
 def create_alert(
     payload: AlertCreate,
     repository: EmergencyRepository = Depends(get_repository),
@@ -408,6 +411,7 @@ def create_alert(
     "/notifications",
     response_model=NotificationRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permissions("notification.manage"))],
 )
 def create_notification(
     payload: NotificationCreate,
@@ -419,7 +423,7 @@ def create_notification(
 @protected_router.get(
     "/users",
     response_model=list[UserAdminRead],
-    dependencies=[Depends(require_roles("administrator"))],
+    dependencies=[Depends(require_permissions("user.view"))],
 )
 def list_users(
     limit: int = Query(default=50, ge=1, le=200),
@@ -433,7 +437,7 @@ def list_users(
     "/users",
     response_model=UserAdminRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("administrator"))],
+    dependencies=[Depends(require_permissions("user.create"))],
 )
 def create_user(
     payload: UserAdminCreate,
@@ -446,7 +450,7 @@ def create_user(
 @protected_router.patch(
     "/users/{user_id}",
     response_model=UserAdminRead,
-    dependencies=[Depends(require_roles("administrator"))],
+    dependencies=[Depends(require_permissions("user.update"))],
 )
 def update_user(
     user_id: UUID,
@@ -461,7 +465,7 @@ def update_user(
     "/beds",
     response_model=EmergencyBedRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("administrator"))],
+    dependencies=[Depends(require_permissions("resource.manage"))],
 )
 def create_bed(
     payload: EmergencyBedCreate,
@@ -474,7 +478,7 @@ def create_bed(
 @protected_router.patch(
     "/beds/{bed_id}",
     response_model=EmergencyBedRead,
-    dependencies=[Depends(require_roles("administrator", "doctor", "nurse"))],
+    dependencies=[Depends(require_permissions("resource.manage"))],
 )
 def update_bed(
     bed_id: UUID,
@@ -488,7 +492,7 @@ def update_bed(
 @protected_router.get(
     "/audit-events",
     response_model=list[AuditEventRead],
-    dependencies=[Depends(require_roles("administrator"))],
+    dependencies=[Depends(require_permissions("audit.view"))],
 )
 def list_audit_events(
     actor_id: UUID | None = Query(default=None),
@@ -512,7 +516,7 @@ def list_audit_events(
 @protected_router.get(
     "/dashboard/metrics",
     response_model=DashboardMetrics,
-    dependencies=[Depends(require_roles("administrator", "ed_manager", "doctor", "nurse"))],
+    dependencies=[Depends(require_permissions("dashboard.view"))],
 )
 def get_dashboard_metrics(
     repository: EmergencyRepository = Depends(get_repository),
