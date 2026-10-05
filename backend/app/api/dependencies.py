@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.permissions import role_has_permissions
 from app.core.security import (
     AuthenticationTokenError,
     SecurityConfigurationError,
@@ -93,6 +94,29 @@ def require_roles(*roles: str):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have permission to perform this action",
+            )
+        return current_user
+
+    return dependency
+
+
+def require_permissions(*permissions: str):
+    """Authorize an endpoint by centralized permission keys.
+
+    Role membership remains encoded in the authenticated account, while the
+    permission policy is defined once in app.core.permissions.  This avoids
+    duplicated role checks and keeps API enforcement aligned with the RBAC
+    matrix shown to administrators.
+    """
+    required = frozenset(permissions)
+
+    def dependency(
+        current_user: AuthenticatedUser = Depends(get_current_user),
+    ) -> AuthenticatedUser:
+        if not role_has_permissions(current_user.role, required):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have the required permission for this action",
             )
         return current_user
 
