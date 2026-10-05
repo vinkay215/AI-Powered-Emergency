@@ -5,7 +5,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.dependencies import get_current_user, get_repository, require_permissions, require_provisioning_key, require_roles
+from app.api.dependencies import get_current_user, get_repository, require_permissions, require_provisioning_key
+from app.core.permissions import serialized_permission_catalog, serialized_role_matrix
 from app.core.security import SecurityConfigurationError, create_access_token
 from app.repositories import EmergencyRepository
 from app.schemas.emergency import (
@@ -327,9 +328,11 @@ def create_esi_prediction(
 def create_clinical_review(
     prediction_id: UUID,
     payload: ClinicalReviewCreate,
+    current_user: AuthenticatedUser = Depends(require_permissions("ai.override")),
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.create_review(prediction_id, payload)
+    safe_payload = payload.model_copy(update={"doctor_id": current_user.user_id})
+    return repository.create_review(prediction_id, safe_payload)
 
 
 @protected_router.post(
@@ -357,7 +360,7 @@ def list_queue(
 @protected_router.patch(
     "/queue/{queue_entry_id}",
     response_model=QueueEntryRead,
-    dependencies=[Depends(require_roles("nurse", "doctor", "ed_manager"))],
+    dependencies=[Depends(require_permissions("queue.manage"))],
 )
 def update_queue_entry(
     queue_entry_id: UUID,
@@ -381,9 +384,11 @@ def list_beds(repository: EmergencyRepository = Depends(get_repository)):
 def assign_bed(
     bed_id: UUID,
     payload: BedAssignmentCreate,
+    current_user: AuthenticatedUser = Depends(require_permissions("bed.assign")),
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.assign_bed(bed_id, payload)
+    safe_payload = payload.model_copy(update={"assigned_by": current_user.user_id})
+    return repository.assign_bed(bed_id, safe_payload)
 
 
 @protected_router.patch(
@@ -394,9 +399,11 @@ def assign_bed(
 def transition_bed_assignment(
     assignment_id: UUID,
     payload: BedAssignmentTransition,
+    current_user: AuthenticatedUser = Depends(require_permissions("bed.transition")),
     repository: EmergencyRepository = Depends(get_repository),
 ):
-    return repository.transition_bed_assignment(assignment_id, payload)
+    safe_payload = payload.model_copy(update={"actor_id": current_user.user_id})
+    return repository.transition_bed_assignment(assignment_id, safe_payload)
 
 
 @protected_router.post("/alerts", response_model=AlertRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("alert.manage"))])
@@ -522,6 +529,22 @@ def get_dashboard_metrics(
     repository: EmergencyRepository = Depends(get_repository),
 ):
     return repository.get_dashboard_metrics()
+
+
+@protected_router.get(
+    "/rbac/roles",
+    dependencies=[Depends(require_permissions("rbac.view"))],
+)
+def list_rbac_roles():
+    return serialized_role_matrix()
+
+
+@protected_router.get(
+    "/rbac/permissions",
+    dependencies=[Depends(require_permissions("rbac.view"))],
+)
+def list_rbac_permissions():
+    return serialized_permission_catalog()
 
 
 router.include_router(protected_router)
