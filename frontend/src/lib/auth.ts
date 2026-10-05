@@ -56,6 +56,9 @@ export const ROLE_ACCESS: ReadonlyArray<{
   prefix: string;
   roles: readonly UserRole[];
 }> = [
+  // Legacy page kept temporarily for compatibility, but Nurse no longer has
+  // bed-management permission in the SRS-aligned policy.
+  { prefix: "/nurse/giuong", roles: [] },
   { prefix: "/admin", roles: ["admin"] },
   { prefix: "/nurse", roles: ["nurse"] },
   { prefix: "/doctor", roles: ["doctor"] },
