@@ -295,10 +295,19 @@ def test_rbac_bed_management(client):
     assert res.status_code == 201
     bed_id = res.json()["bed_id"]
 
-    # Nurse can update bed status (e.g. to cleaning after patient discharge)
+    # Nurse cannot configure bed/resource status. Resource configuration is an
+    # Administrator responsibility in the SRS.
     res = client.patch(
         f"/api/v1/beds/{bed_id}",
         headers={"Authorization": f"Bearer {nurse_token}"},
+        json={"status": "cleaning"},
+    )
+    assert res.status_code == 403
+
+    # Admin can update the configured resource.
+    res = client.patch(
+        f"/api/v1/beds/{bed_id}",
+        headers={"Authorization": f"Bearer {admin_token}"},
         json={"status": "cleaning"},
     )
     assert res.status_code == 200
@@ -339,3 +348,26 @@ def test_dashboard_metrics_accessible_to_manager_and_admin(client):
     assert "bed_occupancy_rate" in data
     assert "esi_distribution" in data
     assert data["waiting_patients"] == 3
+
+
+def test_admin_can_read_server_side_rbac_catalog(client):
+    admin_token = make_token(ADMIN_USER)
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    roles = client.get("/api/v1/rbac/roles", headers=headers)
+    assert roles.status_code == 200
+    role_codes = {item["role_code"] for item in roles.json()}
+    assert role_codes == {"administrator", "doctor", "ed_manager", "nurse"}
+
+    permissions = client.get("/api/v1/rbac/permissions", headers=headers)
+    assert permissions.status_code == 200
+    permission_codes = {item["code"] for item in permissions.json()}
+    assert "user.update" in permission_codes
+    assert "ai.override" in permission_codes
+
+    nurse_token = make_token(NURSE_USER)
+    denied = client.get(
+        "/api/v1/rbac/roles",
+        headers={"Authorization": f"Bearer {nurse_token}"},
+    )
+    assert denied.status_code == 403
