@@ -12,6 +12,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import health, v1
+from app.core.config import settings
+from app.realtime.manager import capture_event_loop, get_sio
 from app.repositories import (
     ConflictError, 
     InvalidStateError, 
