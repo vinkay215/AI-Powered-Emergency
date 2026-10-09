@@ -21,6 +21,7 @@ from app.repositories import (
     PredictionPreconditionError,
     NlpProcessingError,
     AiServiceError,
+    AiTimeoutError,
 )
 
 
@@ -30,7 +31,6 @@ async def lifespan(_: FastAPI):
     # single loop that serves the ASGI application.
     capture_event_loop(asyncio.get_running_loop())
     yield
-
 
 app = FastAPI(
     title="AI-Powered Emergency Triage API",
@@ -130,6 +130,53 @@ def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResp
     )
 
 
+def format_error_response(code: str, message: str, details: list = None) -> dict:
+    return {
+        "success": False,
+        "error": {
+            "code": code,
+            "message": message,
+            "details": details or [],
+        },
+    }
+
+
+@app.exception_handler(RequestValidationError)
+def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    details = []
+    for err in exc.errors():
+        field = err["loc"][-1] if err["loc"] else "unknown"
+        msg = err.get("msg", "Dữ liệu không hợp lệ")
+        
+        # Dịch các lỗi phổ biến của Pydantic sang tiếng Việt
+        err_type = err.get("type", "")
+        if err_type == "greater_than_equal":
+            ge = err.get("ctx", {}).get("ge")
+            msg = f"Giá trị phải lớn hơn hoặc bằng {ge}"
+        elif err_type == "less_than_equal":
+            le = err.get("ctx", {}).get("le")
+            msg = f"Giá trị phải nhỏ hơn hoặc bằng {le}"
+        elif err_type == "missing":
+            msg = "Trường dữ liệu này là bắt buộc"
+        elif err_type == "string_too_short":
+            min_len = err.get("ctx", {}).get("min_length")
+            msg = f"Chuỗi quá ngắn, yêu cầu ít nhất {min_len} ký tự"
+        elif err_type == "string_too_long":
+            max_len = err.get("ctx", {}).get("max_length")
+            msg = f"Chuỗi quá dài, tối đa {max_len} ký tự"
+        elif "Value error, " in msg:
+            msg = msg.replace("Value error, ", "")
+
+        details.append({
+            "field": str(field),
+            "message": msg
+        })
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content=format_error_response("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", details),
+    )
+
+
 @app.exception_handler(ResourceNotFoundError)
 def handle_not_found(_: Request, exc: ResourceNotFoundError) -> JSONResponse:
     return JSONResponse(
@@ -166,6 +213,14 @@ def handle_nlp_processing(_: Request, exc: NlpProcessingError) -> JSONResponse:
 def handle_ai_service(_: Request, exc: AiServiceError) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content=format_error_response(exc.code, str(exc)),
+    )
+
+
+@app.exception_handler(AiTimeoutError)
+def handle_ai_timeout(_: Request, exc: AiTimeoutError) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_504_GATEWAY_TIMEOUT,
         content=format_error_response(exc.code, str(exc)),
     )
 

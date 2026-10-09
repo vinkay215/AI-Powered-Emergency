@@ -7,6 +7,7 @@ from app.repositories.emergency import (
     PredictionPreconditionError,
     NlpProcessingError,
     AiServiceError,
+    AiTimeoutError,
 )
 
 __all__ = [
@@ -18,4 +19,6 @@ __all__ = [
     "PredictionPreconditionError",
     "NlpProcessingError",
     "AiServiceError",
+    "AiTimeoutError",
 ]
+

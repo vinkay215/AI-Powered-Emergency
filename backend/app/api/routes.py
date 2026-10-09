@@ -313,28 +313,35 @@ def create_model_version(
 
 
 @protected_router.post(
-    "/triage-assessments/{assessment_id}/ai-predictions",
+    "/triage-assessments/{assessment_id}/esi-prediction",
     response_model=EsiPredictionResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_permissions("ai.infer"))],
 )
-def create_ai_prediction(
-    assessment_id: UUID,
-    repository: EmergencyRepository = Depends(get_repository),
-):
-    return repository.create_prediction(assessment_id)
-
-
-@protected_router.post(
-    "/triage-assessments/{assessment_id}/esi-prediction",
-    response_model=EsiPredictionResponse,
-    status_code=status.HTTP_201_CREATED,
-)
 def create_esi_prediction(
     assessment_id: UUID,
     repository: EmergencyRepository = Depends(get_repository),
-    current_user: AuthenticatedUser = Depends(require_permissions("ai.infer")),
+    current_user: AuthenticatedUser = Depends(get_current_user),
 ):
+    if current_user.role not in ("nurse", "doctor"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role không hợp lệ")
+    return repository.create_esi_prediction(assessment_id)
+
+
+@protected_router.post(
+    "/triage-assessments/{assessment_id}/ai-predictions",
+    response_model=EsiPredictionResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permissions("ai.infer"))],
+    include_in_schema=False,
+)
+def create_ai_prediction_legacy(
+    assessment_id: UUID,
+    repository: EmergencyRepository = Depends(get_repository),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    if current_user.role not in ("nurse", "doctor"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role không hợp lệ")
     return repository.create_esi_prediction(assessment_id)
 
 

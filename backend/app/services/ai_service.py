@@ -6,6 +6,7 @@ behind the same ``predict`` contract.
 """
 
 from decimal import Decimal
+import random
 
 from app.schemas.ai_prediction import (
     EsiClassProbabilities,
@@ -92,7 +93,7 @@ class RuleBasedTriageEngine:
             base_value=Decimal("3.0"),
         )
 
-        return predicted_esi, confidence, probabilities, xai_explanation, 1
+        return predicted_esi, confidence, probabilities, xai_explanation, 35
 
 
 # Backwards-compatible import name for integrations written before the

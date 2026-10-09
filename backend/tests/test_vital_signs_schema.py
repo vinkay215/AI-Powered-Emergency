@@ -80,4 +80,5 @@ def test_repository_rejects_prediction_for_an_assessment_not_ready_for_inference
     repository = EmergencyRepository(InferenceGateDatabase())
 
     with pytest.raises(PredictionPreconditionError, match="Dữ liệu sinh hiệu chưa đầy đủ để chạy AI dự đoán"):
-        repository.create_prediction(uuid4())
+        repository.create_esi_prediction(uuid4())
+
