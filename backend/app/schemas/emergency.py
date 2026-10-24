@@ -140,6 +140,12 @@ class EdVisitRead(EdVisitCreate, OrmModel):
     updated_at: datetime
 
 
+class EdVisitUpdate(BaseModel):
+    status: VisitStatus | None = None
+    disposition: str | None = Field(default=None, max_length=40)
+    departed_at: datetime | None = None
+
+
 class VitalSignCreate(BaseModel):
     measured_at: datetime
     temperature_c: Decimal | None = Field(default=None, ge=20, le=50)

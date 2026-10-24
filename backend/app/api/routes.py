@@ -22,6 +22,7 @@ from app.schemas.emergency import (
     ClinicalReviewRead,
     EdVisitCreate,
     EdVisitRead,
+    EdVisitUpdate,
     EmergencyBedRead,
     EmergencyContactCreate,
     EmergencyContactRead,
@@ -167,6 +168,19 @@ def get_visit(
     repository: EmergencyRepository = Depends(get_repository),
 ):
     return repository.get_visit(visit_id)
+
+
+@protected_router.patch(
+    "/visits/{visit_id}",
+    response_model=EdVisitRead,
+    summary="Cập nhật trạng thái ca bệnh và đồng bộ hàng đợi",
+)
+def update_visit(
+    visit_id: UUID,
+    payload: EdVisitUpdate,
+    repository: EmergencyRepository = Depends(get_repository),
+):
+    return repository.update_visit(visit_id, payload)
 
 
 @protected_router.post(
