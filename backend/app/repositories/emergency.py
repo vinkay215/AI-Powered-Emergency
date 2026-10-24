@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 import logging
 import concurrent.futures
 
@@ -41,11 +41,11 @@ from app.schemas.emergency import (
     BedAssignmentTransition,
     ClinicalReviewCreate,
     EdVisitCreate,
+    EdVisitUpdate,
     EmergencyContactCreate,
     ModelVersionCreate,
     NotificationCreate,
     PatientCreate,
-    QueueEntryCreate,
     QueueEntryCreate,
     QueueEntryUpdate,
     TriageAssessmentCreate,
@@ -107,6 +107,14 @@ class AiTimeoutError(Exception):
         self.code = code
 
 
+def _ensure_utc(dt: datetime | None) -> datetime:
+    if dt is None:
+        return datetime.now(timezone.utc)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
 class EmergencyRepository:
     def __init__(self, db: Session):
         self.db = db
@@ -138,6 +146,7 @@ class EmergencyRepository:
     ) -> None:
         self.db.add(
             AuditEvent(
+                audit_event_id=uuid4(),
                 actor_id=actor_id,
                 action=action,
                 entity_type=entity_type,
@@ -285,6 +294,75 @@ class EmergencyRepository:
         visit = self.db.get(EdVisit, visit_id)
         if visit is None:
             raise ResourceNotFoundError("ED visit not found")
+        return visit
+
+    def update_visit(self, visit_id: UUID, payload: EdVisitUpdate) -> EdVisit:
+        now = datetime.now(timezone.utc)
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == visit_id).with_for_update()
+        )
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+
+        before_status = visit.status
+        if payload.status is not None:
+            visit.status = payload.status
+            active_entry = self.db.scalar(
+                select(QueueEntry)
+                .where(
+                    QueueEntry.visit_id == visit.visit_id,
+                    QueueEntry.status != "closed",
+                )
+                .with_for_update()
+            )
+            if payload.status == "in_treatment":
+                if active_entry is not None:
+                    before_entry_status = active_entry.status
+                    active_entry.status = "in_treatment"
+                    self._audit(
+                        "QUEUE_ENTRY_UPDATED",
+                        "queue_entries",
+                        active_entry.queue_entry_id,
+                        visit_id=visit_id,
+                        before_state={"status": before_entry_status},
+                        after_state={"status": "in_treatment"},
+                    )
+            elif payload.status in ("discharged", "admitted", "left", "cancelled"):
+                if active_entry is not None:
+                    before_entry_status = active_entry.status
+                    active_entry.status = "closed"
+                    active_entry.closed_at = now
+                    self._audit(
+                        "QUEUE_ENTRY_UPDATED",
+                        "queue_entries",
+                        active_entry.queue_entry_id,
+                        visit_id=visit_id,
+                        before_state={"status": before_entry_status},
+                        after_state={"status": "closed"},
+                    )
+            elif payload.status == "queued":
+                if active_entry is not None:
+                    active_entry.status = "waiting"
+
+        if payload.disposition is not None:
+            visit.disposition = payload.disposition
+        if payload.departed_at is not None:
+            visit.departed_at = payload.departed_at
+        elif payload.status in ("discharged", "left") and visit.departed_at is None:
+            visit.departed_at = now
+
+        visit.updated_at = now
+        self._flush()
+        self._audit(
+            "ED_VISIT_UPDATED",
+            "ed_visits",
+            visit.visit_id,
+            visit_id=visit.visit_id,
+            before_state={"status": before_status},
+            after_state={"status": visit.status, "disposition": visit.disposition},
+        )
+        self._commit()
+        self.db.refresh(visit)
         return visit
 
     def create_assessment(
@@ -540,6 +618,31 @@ class EmergencyRepository:
             predicted_at=prediction.completed_at
         )
 
+    def _calculate_priority_score(
+        self,
+        effective_esi: int,
+        waiting_seconds: int,
+        policy: QueuePolicy,
+    ) -> Decimal:
+        esi_component = Decimal(6 - effective_esi) * policy.esi_weight
+        waiting_minutes = Decimal(max(0, waiting_seconds)) / Decimal(60)
+        time_component = waiting_minutes * policy.waiting_time_weight
+        return round(esi_component + time_component, 4)
+
+    def _get_active_queue_policy(self, policy_id: UUID | None = None) -> QueuePolicy:
+        policy = (
+            self.db.get(QueuePolicy, policy_id)
+            if policy_id
+            else self.db.scalar(
+                select(QueuePolicy)
+                .where(QueuePolicy.active.is_(True))
+                .order_by(QueuePolicy.effective_from.desc())
+            )
+        )
+        if policy is None:
+            raise ResourceNotFoundError("No matching queue policy was found")
+        return policy
+
     def create_review(
         self, prediction_id: UUID, payload: ClinicalReviewCreate
     ) -> ClinicalReview:
@@ -553,14 +656,85 @@ class EmergencyRepository:
         if payload.decision == "overridden" and payload.final_esi == prediction.predicted_esi:
             raise InvalidStateError("An overridden review must change the AI ESI value")
 
-        review = ClinicalReview(prediction_id=prediction_id, **payload.model_dump())
+        review = ClinicalReview(
+            review_id=uuid4(),
+            prediction_id=prediction_id,
+            **payload.model_dump(),
+        )
         self.db.add(review)
         assessment = self.db.get(TriageAssessment, prediction.assessment_id)
         if assessment is None:
             raise ResourceNotFoundError("Triage assessment not found")
-        visit = self.get_visit(assessment.visit_id)
-        visit.status = "awaiting_review"
-        visit.updated_at = datetime.now(timezone.utc)
+
+        now = datetime.now(timezone.utc)
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == assessment.visit_id).with_for_update()
+        )
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+
+        policy = self._get_active_queue_policy()
+
+        # Check if an active queue entry exists for this visit using pessimistic lock
+        active_entry = self.db.scalar(
+            select(QueueEntry)
+            .where(
+                QueueEntry.visit_id == visit.visit_id,
+                QueueEntry.status.in_(["waiting", "called"]),
+            )
+            .with_for_update()
+        )
+
+        if active_entry is not None:
+            waiting_seconds = max(0, int((now - _ensure_utc(active_entry.entered_at)).total_seconds()))
+            active_entry.effective_esi = payload.final_esi
+            active_entry.waiting_seconds = waiting_seconds
+            active_entry.policy_id = policy.policy_id
+            active_entry.priority_score = self._calculate_priority_score(
+                payload.final_esi, waiting_seconds, policy
+            )
+            self._audit(
+                "QUEUE_ENTRY_UPDATED",
+                "queue_entries",
+                active_entry.queue_entry_id,
+                visit_id=visit.visit_id,
+                after_state={
+                    "effective_esi": active_entry.effective_esi,
+                    "priority_score": str(active_entry.priority_score),
+                    "reason": "clinical_review_update",
+                },
+            )
+        else:
+            waiting_seconds = max(0, int((now - _ensure_utc(visit.arrived_at)).total_seconds()))
+            score = self._calculate_priority_score(
+                payload.final_esi, waiting_seconds, policy
+            )
+            entry = QueueEntry(
+                queue_entry_id=uuid4(),
+                visit_id=visit.visit_id,
+                policy_id=policy.policy_id,
+                effective_esi=payload.final_esi,
+                priority_score=score,
+                waiting_seconds=waiting_seconds,
+                status="waiting",
+                entered_at=now,
+            )
+            self.db.add(entry)
+            self._flush()
+            self._audit(
+                "QUEUE_ENTRY_CREATED",
+                "queue_entries",
+                entry.queue_entry_id,
+                visit_id=visit.visit_id,
+                after_state={
+                    "effective_esi": entry.effective_esi,
+                    "priority_score": str(score),
+                    "reason": "clinical_review_enqueued",
+                },
+            )
+
+        visit.status = "queued"
+        visit.updated_at = now
         self._flush()
         self._audit(
             "CLINICAL_REVIEW_CREATED",
@@ -577,26 +751,56 @@ class EmergencyRepository:
     def create_queue_entry(
         self, visit_id: UUID, payload: QueueEntryCreate
     ) -> QueueEntry:
-        visit = self.get_visit(visit_id)
-        policy = (
-            self.db.get(QueuePolicy, payload.policy_id)
-            if payload.policy_id
-            else self.db.scalar(
-                select(QueuePolicy)
-                .where(QueuePolicy.active.is_(True))
-                .order_by(QueuePolicy.effective_from.desc())
-            )
+        now = datetime.now(timezone.utc)
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == visit_id).with_for_update()
         )
-        if policy is None:
-            raise ResourceNotFoundError("No matching queue policy was found")
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+
+        policy = self._get_active_queue_policy(payload.policy_id)
+
+        # Check active entry with lock to avoid duplicate active queue entries
+        active_entry = self.db.scalar(
+            select(QueueEntry)
+            .where(
+                QueueEntry.visit_id == visit_id,
+                QueueEntry.status.in_(["waiting", "called"]),
+            )
+            .with_for_update()
+        )
+
         score = payload.priority_score
         if score is None:
-            score = (
-                Decimal(6 - payload.effective_esi) * policy.esi_weight
-                + (Decimal(payload.waiting_seconds) / Decimal(60))
-                * policy.waiting_time_weight
+            score = self._calculate_priority_score(
+                payload.effective_esi, payload.waiting_seconds, policy
             )
+
+        if active_entry is not None:
+            before_score = str(active_entry.priority_score)
+            active_entry.policy_id = policy.policy_id
+            active_entry.effective_esi = payload.effective_esi
+            active_entry.priority_score = score
+            active_entry.waiting_seconds = payload.waiting_seconds
+            if payload.reassessment_due_at is not None:
+                active_entry.reassessment_due_at = payload.reassessment_due_at
+            visit.status = "queued"
+            visit.updated_at = now
+            self._flush()
+            self._audit(
+                "QUEUE_ENTRY_UPDATED",
+                "queue_entries",
+                active_entry.queue_entry_id,
+                visit_id=visit_id,
+                before_state={"priority_score": before_score},
+                after_state={"effective_esi": active_entry.effective_esi, "priority_score": str(score)},
+            )
+            self._commit()
+            self.db.refresh(active_entry)
+            return active_entry
+
         entry = QueueEntry(
+            queue_entry_id=uuid4(),
             visit_id=visit_id,
             policy_id=policy.policy_id,
             effective_esi=payload.effective_esi,
@@ -604,10 +808,11 @@ class EmergencyRepository:
             waiting_seconds=payload.waiting_seconds,
             reassessment_due_at=payload.reassessment_due_at,
             status="waiting",
+            entered_at=now,
         )
         self.db.add(entry)
         visit.status = "queued"
-        visit.updated_at = datetime.now(timezone.utc)
+        visit.updated_at = now
         self._flush()
         self._audit(
             "QUEUE_ENTRY_CREATED",
@@ -620,12 +825,12 @@ class EmergencyRepository:
         self.db.refresh(entry)
         return entry
 
-    def list_queue(self, *, limit: int) -> list[QueueEntry]:
+    def list_queue(self, *, limit: int = 100) -> list[QueueEntry]:
         return list(
             self.db.scalars(
                 select(QueueEntry)
                 .where(QueueEntry.status.in_(["waiting", "called", "exception"]))
-                .order_by(QueueEntry.priority_score.desc().nullslast(), QueueEntry.entered_at)
+                .order_by(QueueEntry.priority_score.desc().nullslast(), QueueEntry.entered_at.asc())
                 .limit(limit)
             )
         )
@@ -633,7 +838,10 @@ class EmergencyRepository:
     def update_queue_entry(
         self, queue_entry_id: UUID, payload: QueueEntryUpdate
     ) -> QueueEntry:
-        entry = self.db.get(QueueEntry, queue_entry_id)
+        now = datetime.now(timezone.utc)
+        entry = self.db.scalar(
+            select(QueueEntry).where(QueueEntry.queue_entry_id == queue_entry_id).with_for_update()
+        )
         if entry is None:
             raise ResourceNotFoundError("Queue entry not found")
         before = entry.status
@@ -641,7 +849,19 @@ class EmergencyRepository:
         if payload.waiting_seconds is not None:
             entry.waiting_seconds = payload.waiting_seconds
         if payload.status == "closed":
-            entry.closed_at = datetime.now(timezone.utc)
+            entry.closed_at = now
+
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == entry.visit_id).with_for_update()
+        )
+        if visit is not None:
+            if payload.status == "in_treatment" and visit.status != "in_treatment":
+                visit.status = "in_treatment"
+                visit.updated_at = now
+            elif payload.status == "waiting" and visit.status != "queued":
+                visit.status = "queued"
+                visit.updated_at = now
+
         self._audit(
             "QUEUE_ENTRY_UPDATED",
             "queue_entries",
