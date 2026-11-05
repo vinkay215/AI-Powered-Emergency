@@ -1,57 +1,60 @@
-"""Application settings loaded from environment variables."""
+"""Runtime settings; no credentials are read from the browser."""
 
-from functools import lru_cache
 from pathlib import Path
+import secrets
 from typing import Literal
-
-from pydantic import Field, SecretStr
+from urllib.parse import urlsplit
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL
 
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=(REPOSITORY_ROOT / ".env", REPOSITORY_ROOT / "backend" / ".env"),
-        env_file_encoding="utf-8",
-        env_ignore_empty=True,
-        extra="ignore",
-    )
+    app_name: str = "TriageFlow ED"
+    environment: Literal["development", "test", "production"] = "development"
+    secret_key: str = ""
+    database_url: str = f"sqlite:///{(ROOT / 'data' / 'triageflow-v1.db').as_posix()}"
+    ai_model_path: str = "ai/models/esi_model_full.joblib"
+    cors_origins: str = "http://localhost:3000"
+    access_token_expire_minutes: int = Field(default=480, ge=5, le=480)
+    inference_timeout_seconds: float = Field(default=15, gt=0, le=60)
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_ssl: bool = False
+    seed_demo: bool = True
+    ai_enabled: bool | None = None
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore", hide_input_in_errors=True)
 
-    app_name: str = "AI-Powered-Emergency"
-    app_env: str = "development"
-    debug: bool = Field(default=False, validation_alias="APP_DEBUG")
-    secret_key: SecretStr = SecretStr("")
-    access_token_expire_minutes: int = Field(default=60, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES")
-    jwt_algorithm: Literal["HS256"] = Field(default="HS256", validation_alias="JWT_ALGORITHM")
-
-    postgres_host: str = "localhost"
-    postgres_port: int = 5432
-    postgres_db: str = "ai_emergency"
-    postgres_user: str = "ai_admin"
-    postgres_password: SecretStr = SecretStr("")
-    postgres_schema: Literal["ai_emergency_research"] = "ai_emergency_research"
-
-    ai_model_path: str = "ai/models/esi_model.joblib"
+    @model_validator(mode="after")
+    def configure_secret(self):
+        if self.environment == "production":
+            if len(self.secret_key) < 32 or self.seed_demo:
+                raise ValueError("Production requires SECRET_KEY >=32 characters and SEED_DEMO=false")
+            if not self.database_url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+                raise ValueError("Production requires PostgreSQL; SQLite is for development/test only")
+            origins = [urlsplit(origin.strip()) for origin in self.cors_origins.split(",")]
+            if any(
+                o.scheme != "https" or not o.hostname or o.path or o.query or o.fragment or o.username for o in origins
+            ):
+                raise ValueError("Production requires explicit HTTPS CORS origins without paths or credentials")
+            if self.access_token_expire_minutes > 60:
+                raise ValueError("Production requires ACCESS_TOKEN_EXPIRE_MINUTES <=60")
+            if self.ai_enabled:
+                raise ValueError("The supplied research model cannot be enabled in production")
+        if self.ai_enabled is None:
+            self.ai_enabled = self.environment != "production"
+        if not self.secret_key:
+            self.secret_key = secrets.token_urlsafe(48)
+        return self
 
     @property
-    def sqlalchemy_database_url(self) -> URL:
-        """Build a safely escaped URL without interpolating the password."""
-        return URL.create(
-            drivername="postgresql+psycopg",
-            username=self.postgres_user,
-            password=self.postgres_password.get_secret_value(),
-            host=self.postgres_host,
-            port=self.postgres_port,
-            database=self.postgres_db,
-        )
+    def model_file(self):
+        path = Path(self.ai_model_path)
+        return path if path.is_absolute() else ROOT / path
 
 
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
-
-
-settings = get_settings()
+settings = Settings()

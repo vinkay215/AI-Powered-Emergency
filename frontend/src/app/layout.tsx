@@ -1,71 +1,82 @@
-import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
-import { Geist, Geist_Mono } from "next/font/google";
-import { AuthProvider } from "@/components/auth-provider";
-import { BedProvider } from "@/lib/bed-store";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { ThemeProvider } from "@/components/theme-provider";
-import "./globals.css";
+// React Imports
+import type { ReactNode } from 'react'
+
+// Next Imports
+import type { Metadata } from 'next'
+import { Geist, Geist_Mono } from 'next/font/google'
+
+// Third-party Imports
+import { NuqsAdapter } from 'nuqs/adapters/next/app'
+
+// Component Imports
+import Providers from '@/components/Providers'
+import { TooltipProvider } from '@/components/ui/tooltip'
+
+// Util Imports
+import { cn } from '@/lib/utils'
+
+// Style Imports
+import './globals.css'
+import ScrollToTop from '@/components/layout/ScrollToTop'
+
 
 const geistSans = Geist({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-geist-sans",
-  display: "swap",
-});
+  variable: '--font-geist-sans',
+  subsets: ['latin']
+})
 
 const geistMono = Geist_Mono({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-geist-mono",
-  display: "swap",
-});
+  variable: '--font-geist-mono',
+  subsets: ['latin']
+})
 
 export const metadata: Metadata = {
-  title: {
-    default: "TriageFlow · ED Management",
-    template: "%s · TriageFlow",
+  title: 'TriageFlow · Khoa Cấp cứu',
+  description: 'Hệ thống tiếp nhận, phân loại ESI và điều phối luồng bệnh nhân Khoa Cấp cứu.',
+  metadataBase: new URL(`${process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'}`),
+  openGraph: {
+    title: 'TriageFlow · Khoa Cấp cứu',
+    description: 'Hệ thống hỗ trợ triage ESI và điều phối Khoa Cấp cứu.',
+    type: 'website',
+    siteName: 'TriageFlow',
+    url: process.env.NEXT_PUBLIC_APP_URL,
+    images: [
+      {
+        url: '/images/og-image.png',
+        type: 'image/png',
+        width: 1200,
+        height: 630,
+        alt: 'TriageFlow'
+      }
+    ]
   },
-  description:
-    "Hệ thống quản lý Khoa Cấp cứu (Emergency Department) — Tiếp nhận, phân loại ESI và điều phối bằng AI",
-  applicationName: "TriageFlow",
-  keywords: ["TriageFlow", "Emergency Department", "ESI", "Triage", "AI", "Hospital"],
-  icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
-    shortcut: ["/icon.svg"],
-    apple: [{ url: "/icon.svg", type: "image/svg+xml" }],
-  },
-  appleWebApp: {
-    capable: true,
-    title: "TriageFlow",
-    statusBarStyle: "default",
-  },
-};
+  twitter: {
+    card: 'summary_large_image',
+    title: 'TriageFlow · Khoa Cấp cứu',
+    description: 'TriageFlow Emergency Department.'
+  }
+}
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-};
-
-export default function RootLayout({ children }: { children: ReactNode }) {
+const RootLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
   return (
     <html
-      lang="vi"
-      className={`${geistSans.variable} ${geistMono.variable} flex min-h-full w-full antialiased`}
+      lang='vi'
+      className={cn(geistSans.variable, geistMono.variable, 'flex min-h-full w-full antialiased')}
+      data-scroll-behavior='smooth'
       suppressHydrationWarning
     >
-      <body className="flex min-h-full w-full flex-auto flex-col font-sans">
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-          <AuthProvider>
-            <BedProvider>
-              <TooltipProvider>
-                {children}
-                <Toaster richColors position="top-right" />
-              </TooltipProvider>
-            </BedProvider>
-          </AuthProvider>
-        </ThemeProvider>
+      <body className='flex min-h-full w-full flex-auto flex-col'>
+        <NuqsAdapter>
+          <Providers sidebarDefaultOpen={true}>
+            <TooltipProvider>{children}</TooltipProvider>
+          </Providers>
+        </NuqsAdapter>
+
+        <ScrollToTop />
+
       </body>
     </html>
-  );
+  )
 }
+
+export default RootLayout

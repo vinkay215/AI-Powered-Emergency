@@ -1,0 +1,239 @@
+import { test, expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+async function login(page: Page, role: string) {
+  await page.goto('/dang-nhap')
+  await page.getByLabel('Email', { exact: true }).fill(`${role}@triageflow.local`)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(`${role[0].toUpperCase()}${role.slice(1)}123!demo`)
+  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await expect(page).toHaveURL(new RegExp(`/${role}$`))
+  await expect(page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true })).toBeVisible()
+}
+
+async function logout(page: Page) {
+  await page.getByRole('button', { name: 'Menu tài khoản', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Đăng xuất', exact: true }).click()
+}
+
+test('locked account explains why login is denied', async ({ page }) => {
+  await page.route('**/api/auth/login', route =>
+    route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ detail: 'ACCOUNT_LOCKED' }) })
+  )
+  await page.goto('/dang-nhap?reason=locked')
+  await expect(page.locator('form').getByText('Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.')).toBeVisible()
+  await page.goto('/dang-nhap')
+  await page.getByLabel('Email', { exact: true }).fill('locked@hospital.example')
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('CorrectPassword123!')
+  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await expect(page.locator('form').getByText('Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.')).toBeVisible()
+})
+
+test('anonymous deep links, wrong password, cookie security and role guard', async ({ page, context }) => {
+  await page.goto('/doctor/ca-benh')
+  const loginPageResponse = await page.request.get('/dang-nhap')
+
+  expect(loginPageResponse.headers()['x-frame-options']).toBe('DENY')
+  expect(loginPageResponse.headers()['x-content-type-options']).toBe('nosniff')
+  expect(loginPageResponse.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
+  await expect(page).toHaveURL(/dang-nhap/)
+  await page.getByLabel('Email', { exact: true }).fill('nurse@triageflow.local')
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('wrong')
+  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await expect(page.locator('form').getByText('Email hoặc mật khẩu không đúng.', { exact: true })).toBeVisible()
+  await login(page, 'nurse')
+  const cookies = await context.cookies()
+  const session = cookies.find(c => c.name === 'triage_session')
+
+  expect(session?.httpOnly).toBeTruthy()
+  expect(session?.sameSite).toBe('Lax')
+  expect(await page.evaluate(() => localStorage.getItem('triage_token'))).toBeNull()
+
+  const csrf = await page.request.post('/api/backend/api/v1/patients', {
+    headers: { Origin: 'https://invalid-origin.example' },
+    data: { full_name: 'Should never be created', age: 30, gender: 'M' }
+  })
+
+  expect(csrf.status()).toBe(403)
+  expect((await page.request.get('/api/backend/api/v1/auth/me')).status()).toBe(400)
+  await page.goto('/admin/nguoi-dung')
+  await expect(page).toHaveURL(/nurse$/)
+  await logout(page)
+  await expect(page).toHaveURL(/dang-nhap/)
+})
+
+test('intake to real model prediction, reload, doctor review, bed and disposition', async ({ page }) => {
+  test.setTimeout(120000)
+  const failures: string[] = []
+
+  page.on('pageerror', error => failures.push(error.message))
+  await login(page, 'nurse')
+  await page.goto('/nurse/tiep-nhan/moi')
+  await page.getByLabel('Họ và tên', { exact: true }).fill('Playwright Bệnh nhân')
+  await page.getByLabel('Tuổi', { exact: true }).fill('45')
+  await page.getByLabel('Giới tính', { exact: true }).selectOption('F')
+  await page.getByLabel('Lý do đến khám', { exact: true }).fill('Chest pain and shortness of breath')
+  await page.getByRole('button', { name: 'Lưu tiếp nhận → nhập sinh hiệu' }).click()
+  await expect(page).toHaveURL(/phan-loai\/ED-/)
+  await expect(page.getByLabel('Nhịp tim (bpm)')).toBeVisible()
+  const visitCode = page.url().split('/').pop()
+
+  for (const [label, value] of [
+    ['Nhịp tim (bpm)', '112'],
+    ['Nhịp thở (/phút)', '24'],
+    ['HA tâm thu (mmHg)', '108'],
+    ['HA tâm trương (mmHg)', '70'],
+    ['SpO₂ (%)', '94'],
+    ['Nhiệt độ (°C)', '37.2'],
+    ['Đau (0–10)', '7']
+  ]) {
+    await page.getByLabel(label, { exact: true }).fill(value)
+  }
+
+  await page.getByRole('button', { name: 'Lưu assessment và sinh hiệu' }).click()
+  await expect(page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' })).toHaveCount(0)
+  await page.getByLabel('Ý thức (AVPU)').selectOption('alert')
+  await page.getByRole('button', { name: 'Lưu assessment và sinh hiệu' }).click()
+  await expect(page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' }).click()
+  await expect(page.getByText('Kết quả AI & giải thích', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Vì sao AI gợi ý ESI/ })).toBeVisible()
+  await page.getByText('Xem dữ liệu AI đã dùng khi dự đoán').click()
+  await expect(page.locator('details').getByText('Độ bão hòa oxy (SpO₂)', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Kết quả AI & giải thích', { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/nurse-triage.png', fullPage: true })
+  await logout(page)
+  await login(page, 'doctor')
+  await page.goto('/doctor/benh-nhan')
+  await page.getByRole('link', { name: 'Playwright Bệnh nhân' }).click()
+  await expect(page).toHaveURL(new RegExp(`/doctor/luot-cap-cuu/${visitCode}$`))
+  await expect(page.getByText('VISIT_NOT_FOUND')).toHaveCount(0)
+  await expect(page.getByLabel('ESI cuối cùng')).toHaveValue('')
+  await page.getByLabel('ESI cuối cùng').selectOption('2')
+  await page.getByLabel('Lý do / ghi nhận đánh giá').fill('Reviewed clinically by doctor')
+  await page.getByRole('button', { name: 'Lưu quyết định' }).click()
+  await expect(page.getByText('Reviewed clinically by doctor').first()).toBeVisible()
+  await page.getByLabel('Giường/phòng trống', { exact: true }).selectOption({ label: 'G01 · Hồi sức' })
+  await page.getByRole('button', { name: 'Gán giường', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Giải phóng giường', exact: true })).toBeVisible()
+  await page.goto('/doctor/giuong')
+  await expect(page.getByRole('button', { name: /G01.*mở hồ sơ/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Phòng điều trị' })).toBeVisible()
+  await expect(page.getByRole('group', { name: /Phòng P01.*Trống/ })).toBeVisible()
+  await page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByText('Sơ đồ giường Khoa Cấp cứu', { exact: true }) })
+    .screenshot({ path: 'test-results/bed-map-redesign.png' })
+  await page.screenshot({ path: 'test-results/doctor-beds-occupied.png', fullPage: true })
+  await page.getByRole('button', { name: /G01.*mở hồ sơ/ }).click()
+  await expect(page).toHaveURL(new RegExp(visitCode + '$'))
+  await page.getByLabel('Phương án rời Khoa Cấp cứu').selectOption('discharged_home')
+  await page.getByRole('button', { name: 'Hoàn tất lượt khám & giải phóng giường' }).click()
+  await expect(page.getByText('Xuất viện (về nhà)', { exact: true })).toBeVisible()
+  await page.goto('/doctor/giuong')
+  await page.screenshot({ path: 'test-results/doctor-beds.png', fullPage: true })
+  expect(failures).toEqual([])
+})
+
+test('queue and critical alerts update through WebSocket without reloading', async ({ page }) => {
+  const patientName = `Realtime ${Date.now()}`
+
+  await login(page, 'nurse')
+  await page.goto('/nurse/hang-doi')
+
+  const reception = await page.request.post('/api/backend/api/v1/emergency-receptions', {
+    headers: { Origin: 'http://localhost:3011' },
+    data: {
+      patient: { full_name: patientName, age: 52, gender: 'F' },
+      chief_complaint: 'Khó thở đột ngột'
+    }
+  })
+
+  expect(reception.status()).toBe(201)
+  const visit = (await reception.json()).visit as { id: string; visit_code: string }
+
+  // The 5-second bound is intentionally shorter than the 15-second polling fallback.
+  await expect(page.getByText(patientName, { exact: true })).toBeVisible({ timeout: 5000 })
+  await logout(page)
+
+  await login(page, 'doctor')
+  await page.goto('/doctor/canh-bao')
+
+  const review = await page.request.post(`/api/backend/api/v1/visits/${visit.id}/clinical-review`, {
+    headers: { Origin: 'http://localhost:3011' },
+    data: { final_esi: 1, reason: 'Dấu hiệu nguy kịch cần xử trí ngay' }
+  })
+
+  expect(review.status()).toBe(201)
+  await expect(page.getByText(`${visit.visit_code}: ESI 1 cần ưu tiên xử lý`, { exact: true })).toBeVisible({
+    timeout: 5000
+  })
+  await expect(page.getByText(`Lượt tiếp nhận: ${visit.visit_code}`, { exact: true })).toBeVisible()
+})
+
+test('admin management, audit and mobile dashboard', async ({ page }) => {
+  test.setTimeout(120000)
+  await login(page, 'admin')
+  await page.goto('/admin/nguoi-dung')
+  await page.getByRole('button', { name: 'Hiển thị dạng danh sách', exact: true }).click()
+  await expect(page.locator('table').getByText('nurse@triageflow.local', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Họ và tên', { exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: /Bác sĩ.*Xem danh sách/ }).click()
+  await expect(page).toHaveURL(/nguoi-dung\/bac-si$/)
+  const filterBefore = await page.getByRole('button', { name: /^Bộ lọc:/ }).boundingBox()
+
+  await page.getByRole('button', { name: /^Bộ lọc:/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Tạm khóa', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Không có nhân sự phù hợp.', { exact: true })).toBeVisible()
+  expect((await page.getByRole('button', { name: /^Bộ lọc:/ }).boundingBox())!.width).toBe(filterBefore!.width)
+  await page.getByRole('button', { name: /^Bộ lọc:/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Tất cả', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Thêm bác sĩ', exact: true }).click()
+  await expect(page).toHaveURL(/them-moi\?profession=doctor$/)
+  await expect(page.getByRole('heading', { name: 'Thêm nhân sự', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Tạo nhân sự', exact: true }).click()
+  await expect(page.getByText('Vui lòng kiểm tra các trường được đánh dấu.', { exact: true })).toBeVisible()
+  const email = `e2e-${Date.now()}@triageflow.local`
+
+  await page.locator('#full_name').fill('Playwright Nhân sự')
+  await page.locator('#date_of_birth').fill('1990-03-10')
+  await page.locator('#email').fill(email)
+  await page.locator('#job_title').fill('Kỹ thuật viên xét nghiệm')
+  await page.locator('#start_date').fill('2020-01-01')
+  await page.locator('#specialty').fill('Cấp cứu')
+  await page.getByRole('option', { name: 'Cấp cứu', exact: true }).click()
+  await page.locator('#professional_role').click()
+  await page.getByRole('option', { name: 'Kỹ thuật viên', exact: true }).click()
+  await expect(page.locator('#specialty')).toHaveValue('')
+  await page.locator('#specialty').fill('Xét nghiệm')
+  await page.getByRole('option', { name: 'Xét nghiệm', exact: true }).click()
+  await page.locator('#department').fill('Xét nghiệm')
+  await page.getByRole('option', { name: 'Xét nghiệm', exact: true }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
+  await page.screenshot({ path: 'test-results/staff-create-mobile.png', fullPage: true })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.screenshot({ path: 'test-results/staff-create-desktop.png', fullPage: true })
+  await page.getByRole('button', { name: 'Tạo nhân sự', exact: true }).click()
+  await expect(page).toHaveURL(/admin\/nguoi-dung$/, { timeout: 30000 })
+  await page.getByLabel('Tìm nhân sự', { exact: true }).fill(email)
+  await expect(page.locator('table').getByText(email, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Xem hồ sơ Playwright Nhân sự', exact: true }).click()
+  await expect(page).toHaveURL(/ho-so\/[0-9a-f-]+$/)
+  await expect(page.locator('#full_name')).toHaveValue('Playwright Nhân sự')
+  await expect(page.locator('#specialty')).toHaveValue('Xét nghiệm')
+  await page.locator('#phone').fill('0901234567')
+  await page.getByRole('button', { name: 'Lưu nhân sự', exact: true }).click()
+  await expect(page).toHaveURL(/admin\/nguoi-dung$/, { timeout: 30000 })
+  await page.getByLabel('Tìm nhân sự', { exact: true }).fill('0901234567')
+  await expect(page.locator('table').getByText(email, { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/staff-directory.png', fullPage: true })
+  await page.goto('/admin/nhat-ky')
+  await expect(page.getByRole('cell', { name: 'CREATE_USER', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin')
+  await expect(page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
+})

@@ -1,0 +1,371 @@
+{
+  "dataset": "drive-download-20261011T162442Z-1-001.zip",
+  "dataset_sha256": "a5df41dd4f78e7158e7266d5d2b266dbcfe29b7f37836746ac5f8c08b074a8c2",
+  "audit": {
+    "source_table": "triage.csv (triage-time snapshot; no joins to post-triage tables)",
+    "source_rows": 222,
+    "unique_subjects": 64,
+    "unique_visits": 222,
+    "missing_by_column_before_label_filter": {
+      "subject_id": 0,
+      "stay_id": 0,
+      "temperature": 26,
+      "heartrate": 24,
+      "resprate": 23,
+      "o2sat": 24,
+      "sbp": 23,
+      "dbp": 23,
+      "pain": 21,
+      "acuity": 15,
+      "chiefcomplaint": 0
+    },
+    "temperature_unit_rule": "50–110 interpreted as Fahrenheit and converted to Celsius; values outside plausible 20–50 C set missing",
+    "temperature_fahrenheit_converted": 195,
+    "acuity_rows_missing_label": 15,
+    "labeled_rows": 207,
+    "label_distribution": {
+      "1": 18,
+      "2": 97,
+      "3": 90,
+      "4": 2
+    },
+    "missing_features_after_unit_conversion": {
+      "temperature_c": 11,
+      "heart_rate_bpm": 9,
+      "respiratory_rate_bpm": 8,
+      "spo2_percent": 9,
+      "systolic_bp_mmhg": 8,
+      "diastolic_bp_mmhg": 8
+    },
+    "label_definition": "acuity from triage.csv; ESI 1 is highest acuity, ESI 5 lowest",
+    "text_language_scope": "chiefcomplaint source fields are English; this run does not evaluate Vietnamese clinical language"
+  },
+  "split": {
+    "method": "GroupShuffleSplit",
+    "seed": 42,
+    "test_size": 0.2,
+    "train_rows": 173,
+    "test_rows": 34,
+    "train_subjects": 44,
+    "test_subjects": 12,
+    "subject_overlap": 0
+  },
+  "features": [
+    "temperature_c",
+    "heart_rate_bpm",
+    "respiratory_rate_bpm",
+    "spo2_percent",
+    "systolic_bp_mmhg",
+    "diastolic_bp_mmhg",
+    "chief_complaint"
+  ],
+  "excluded_columns": [
+    "subject_id",
+    "stay_id",
+    "acuity is target only",
+    "diagnosis/medication/post-triage data"
+  ],
+  "labels_in_model": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "comparison": {
+    "clinical_only_logistic": {
+      "accuracy": 0.3529,
+      "macro_f1": 0.2926,
+      "per_class_recall": {
+        "1": 0.6,
+        "2": 0.1538,
+        "3": 0.4375,
+        "4": 0.0
+      },
+      "classification_report": {
+        "1": {
+          "precision": 0.3333333333333333,
+          "recall": 0.6,
+          "f1-score": 0.42857142857142855,
+          "support": 5.0
+        },
+        "2": {
+          "precision": 0.2222222222222222,
+          "recall": 0.15384615384615385,
+          "f1-score": 0.18181818181818182,
+          "support": 13.0
+        },
+        "3": {
+          "precision": 0.7777777777777778,
+          "recall": 0.4375,
+          "f1-score": 0.56,
+          "support": 16.0
+        },
+        "4": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "accuracy": 0.35294117647058826,
+        "macro avg": {
+          "precision": 0.33333333333333337,
+          "recall": 0.29783653846153846,
+          "f1-score": 0.29259740259740263,
+          "support": 34.0
+        },
+        "weighted avg": {
+          "precision": 0.5,
+          "recall": 0.35294117647058826,
+          "f1-score": 0.3960733384262796,
+          "support": 34.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          3,
+          2,
+          0,
+          0
+        ],
+        [
+          5,
+          2,
+          2,
+          4
+        ],
+        [
+          1,
+          5,
+          7,
+          3
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "confusion_matrix_labels": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "esi_1_2_recall": 0.6667,
+      "undertriage_count_esi_1_2_predicted_3_5": 6,
+      "undertriage_rate_among_esi_1_2": 0.3333
+    },
+    "clinical_plus_text_logistic": {
+      "accuracy": 0.4706,
+      "macro_f1": 0.38,
+      "per_class_recall": {
+        "1": 0.8,
+        "2": 0.3077,
+        "3": 0.5,
+        "4": 0.0
+      },
+      "classification_report": {
+        "1": {
+          "precision": 0.5714285714285714,
+          "recall": 0.8,
+          "f1-score": 0.6666666666666666,
+          "support": 5.0
+        },
+        "2": {
+          "precision": 0.3333333333333333,
+          "recall": 0.3076923076923077,
+          "f1-score": 0.32,
+          "support": 13.0
+        },
+        "3": {
+          "precision": 0.5714285714285714,
+          "recall": 0.5,
+          "f1-score": 0.5333333333333333,
+          "support": 16.0
+        },
+        "4": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "accuracy": 0.47058823529411764,
+        "macro avg": {
+          "precision": 0.369047619047619,
+          "recall": 0.40192307692307694,
+          "f1-score": 0.38,
+          "support": 34.0
+        },
+        "weighted avg": {
+          "precision": 0.48039215686274506,
+          "recall": 0.47058823529411764,
+          "f1-score": 0.47137254901960784,
+          "support": 34.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          4,
+          1,
+          0,
+          0
+        ],
+        [
+          3,
+          4,
+          6,
+          0
+        ],
+        [
+          0,
+          7,
+          8,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "confusion_matrix_labels": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "esi_1_2_recall": 0.6667,
+      "undertriage_count_esi_1_2_predicted_3_5": 6,
+      "undertriage_rate_among_esi_1_2": 0.3333
+    },
+    "clinical_plus_text_random_forest": {
+      "accuracy": 0.5,
+      "macro_f1": 0.3586,
+      "per_class_recall": {
+        "1": 0.4,
+        "2": 0.4615,
+        "3": 0.5625,
+        "4": 0.0
+      },
+      "classification_report": {
+        "1": {
+          "precision": 0.4,
+          "recall": 0.4,
+          "f1-score": 0.4,
+          "support": 5.0
+        },
+        "2": {
+          "precision": 0.375,
+          "recall": 0.46153846153846156,
+          "f1-score": 0.41379310344827586,
+          "support": 13.0
+        },
+        "3": {
+          "precision": 0.6923076923076923,
+          "recall": 0.5625,
+          "f1-score": 0.6206896551724138,
+          "support": 16.0
+        },
+        "4": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1-score": 0.0,
+          "support": 0.0
+        },
+        "accuracy": 0.5,
+        "macro avg": {
+          "precision": 0.3668269230769231,
+          "recall": 0.3560096153846154,
+          "f1-score": 0.35862068965517246,
+          "support": 34.0
+        },
+        "weighted avg": {
+          "precision": 0.5279977375565611,
+          "recall": 0.5,
+          "f1-score": 0.5091277890466531,
+          "support": 34.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          2,
+          3,
+          0,
+          0
+        ],
+        [
+          3,
+          6,
+          4,
+          0
+        ],
+        [
+          0,
+          7,
+          9,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "confusion_matrix_labels": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "esi_1_2_recall": 0.7778,
+      "undertriage_count_esi_1_2_predicted_3_5": 4,
+      "undertriage_rate_among_esi_1_2": 0.2222
+    }
+  },
+  "selected_model": "clinical_plus_text_logistic",
+  "model_configurations": {
+    "logistic": {
+      "max_iter": 3000,
+      "class_weight": "balanced",
+      "solver": "lbfgs",
+      "random_state": 42
+    },
+    "random_forest": {
+      "n_estimators": 300,
+      "class_weight": "balanced_subsample",
+      "min_samples_leaf": 2,
+      "random_state": 42
+    },
+    "numeric_preprocessing": {
+      "imputer": "median with missing indicators",
+      "scaler": "StandardScaler"
+    },
+    "text_preprocessing": {
+      "vectorizer": "TF-IDF",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "strip_accents": "unicode",
+      "fit_scope": "training split only"
+    }
+  },
+  "explanation": {
+    "available": true,
+    "method": "shap.LinearExplainer",
+    "output_unit": "class log-odds",
+    "version": "0.50.0"
+  },
+  "seed": 42,
+  "versions": {
+    "python": "3.13.16",
+    "pandas": "2.3.3",
+    "scikit_learn": "1.7.2",
+    "shap": "0.50.0"
+  },
+  "warning": "Small research/demo dataset; metrics are exploratory and not clinical validation. Class 4/5 and absent classes may be too rare for reliable conclusions. Do not interpret model confidence as probability of clinical correctness.",
+  "artifact_sha256": "8022a3c4a31452dd7490fe309dfff97064d6c0f39534a102c8a2df59d0b71f34"
+}

@@ -1,0 +1,754 @@
+{
+  "dataset": "drive-download-20261011T181037Z-1-001",
+  "dataset_sha256": "2544503b241db0f274049e87bc7979a54170751f75f5a736953c321893bb3704",
+  "audit": {
+    "source_table": "triage.csv (triage-time snapshot; no joins to post-triage tables)",
+    "source_rows": 425087,
+    "unique_subjects": 205504,
+    "unique_visits": 425087,
+    "missing_by_column_before_label_filter": {
+      "subject_id": 0,
+      "stay_id": 0,
+      "temperature": 23415,
+      "heartrate": 17090,
+      "resprate": 20353,
+      "o2sat": 20596,
+      "sbp": 18291,
+      "dbp": 19091,
+      "pain": 12933,
+      "acuity": 6987,
+      "chiefcomplaint": 23,
+      "intime": 0
+    },
+    "temperature_unit_rule": "50–110 interpreted as Fahrenheit and converted to Celsius; values outside plausible 20–50 C set missing",
+    "temperature_fahrenheit_converted": 401182,
+    "complaint_placeholder_rows_masked": 2005,
+    "empty_complaint_rows_after_cleaning": 2028,
+    "pain_scores_outside_0_10_set_missing": 39318,
+    "acuity_rows_missing_label": 6987,
+    "full_dataset_manifest": {
+      "dataset_format": "MIMIC-IV-ED extracted CSV directory",
+      "tables": {
+        "triage": {
+          "rows": 425087,
+          "columns": [
+            "subject_id",
+            "stay_id",
+            "temperature",
+            "heartrate",
+            "resprate",
+            "o2sat",
+            "sbp",
+            "dbp",
+            "pain",
+            "acuity",
+            "chiefcomplaint"
+          ],
+          "unique_subjects": null,
+          "unique_stays": null,
+          "unique_id_counts_note": "not computed for dataset inventory; triage cohort counts are reported separately",
+          "sha256_uncompressed_csv": "2544503b241db0f274049e87bc7979a54170751f75f5a736953c321893bb3704",
+          "bytes": 38682149
+        },
+        "edstays": {
+          "rows": 425087,
+          "columns": [
+            "subject_id",
+            "hadm_id",
+            "stay_id",
+            "intime",
+            "outtime",
+            "gender",
+            "race",
+            "arrival_transport",
+            "disposition"
+          ],
+          "unique_subjects": null,
+          "unique_stays": null,
+          "unique_id_counts_note": "not computed for dataset inventory; triage cohort counts are reported separately",
+          "sha256_uncompressed_csv": "db736e03bd16dd4fe2e6f22d85360320dc27280e23dcc8629c6384da733d50fc",
+          "bytes": 39546845
+        },
+        "diagnosis": {
+          "rows": 899050,
+          "columns": [
+            "subject_id",
+            "stay_id",
+            "seq_num",
+            "icd_code",
+            "icd_version",
+            "icd_title"
+          ],
+          "unique_subjects": null,
+          "unique_stays": null,
+          "unique_id_counts_note": "not computed for dataset inventory; triage cohort counts are reported separately",
+          "sha256_uncompressed_csv": "f4c79226cda74cbf5776b8d62a0f78fba462234a3d74b937170ba0c09143cf7e",
+          "bytes": 52243384
+        },
+        "medrecon": {
+          "rows": 2987342,
+          "columns": [
+            "subject_id",
+            "stay_id",
+            "charttime",
+            "name",
+            "gsn",
+            "ndc",
+            "etc_rn",
+            "etccode",
+            "etcdescription"
+          ],
+          "unique_subjects": null,
+          "unique_stays": null,
+          "unique_id_counts_note": "not computed for dataset inventory; triage cohort counts are reported separately",
+          "sha256_uncompressed_csv": "311b27e6223242d065db6da251e44d6fb7f8aaf89d4a9702786890ff7f641b57",
+          "bytes": 376877193
+        },
+        "pyxis": {
+          "rows": 1586053,
+          "columns": [
+            "subject_id",
+            "stay_id",
+            "charttime",
+            "med_rn",
+            "name",
+            "gsn_rn",
+            "gsn"
+          ],
+          "unique_subjects": null,
+          "unique_stays": null,
+          "unique_id_counts_note": "not computed for dataset inventory; triage cohort counts are reported separately",
+          "sha256_uncompressed_csv": "7fb8701142f0f9292f0c31f42f46cde680a687de600ae4fb19632268eeca7090",
+          "bytes": 110448935
+        },
+        "vitalsign": {
+          "rows": 1564610,
+          "columns": [
+            "subject_id",
+            "stay_id",
+            "charttime",
+            "temperature",
+            "heartrate",
+            "resprate",
+            "o2sat",
+            "sbp",
+            "dbp",
+            "rhythm",
+            "pain"
+          ],
+          "unique_subjects": null,
+          "unique_stays": null,
+          "unique_id_counts_note": "not computed for dataset inventory; triage cohort counts are reported separately",
+          "sha256_uncompressed_csv": "6ff4f78baed1b76ff797e91848c62b823fbc5c767c3a259095a866ac67535de1",
+          "bytes": 120300320
+        }
+      },
+      "triage_edstays_link": {
+        "keys": [
+          "subject_id",
+          "stay_id"
+        ],
+        "matched_rows": 425087,
+        "unmatched_rows": 0
+      },
+      "feature_policy": {
+        "training_source": "triage.csv only",
+        "edstays.intime": "audited for completeness only; patient-specific date shifts make cross-patient chronological splits invalid",
+        "excluded_edstays_columns": [
+          "hadm_id",
+          "outtime",
+          "gender",
+          "race",
+          "arrival_transport",
+          "disposition"
+        ],
+        "excluded_tables_and_reasons": {
+          "diagnosis": "coded after discharge; target leakage risk",
+          "medrecon": "not guaranteed available at initial triage",
+          "pyxis": "ED medication dispensing occurs after triage",
+          "vitalsign": "longitudinal measurements may occur after triage"
+        }
+      }
+    },
+    "intime_range": {
+      "min": "2110-01-11 01:45:00",
+      "max": "2212-04-05 23:23:00"
+    },
+    "labeled_rows": 418100,
+    "label_distribution": {
+      "1": 24019,
+      "2": 139411,
+      "3": 225066,
+      "4": 28504,
+      "5": 1100
+    },
+    "missing_features_after_unit_conversion": {
+      "temperature_c": 16706,
+      "heart_rate_bpm": 10287,
+      "respiratory_rate_bpm": 13545,
+      "spo2_percent": 13792,
+      "systolic_bp_mmhg": 11483,
+      "diastolic_bp_mmhg": 12283,
+      "pain_score": 32506
+    },
+    "label_definition": "acuity from triage.csv; ESI 1 is highest acuity, ESI 5 lowest",
+    "text_language_scope": "chiefcomplaint source fields are English; this run does not evaluate Vietnamese clinical language"
+  },
+  "split": {
+    "method": "StratifiedGroupKFold by subject_id",
+    "n_splits": 5,
+    "selected_fold": 0,
+    "seed": 42,
+    "train_rows": 334576,
+    "test_rows": 83524,
+    "train_subjects": 161001,
+    "test_subjects": 40251,
+    "subject_overlap": 0,
+    "label_distribution_train": {
+      "1": 19300,
+      "2": 111446,
+      "3": 180234,
+      "4": 22690,
+      "5": 906
+    },
+    "label_distribution_test": {
+      "1": 4719,
+      "2": 27965,
+      "3": 44832,
+      "4": 5814,
+      "5": 194
+    }
+  },
+  "evaluation_design": "Patient-disjoint, label-stratified holdout. MIMIC date fields are not used for chronological splitting because timestamps are shifted independently by patient.",
+  "features": [
+    "temperature_c",
+    "heart_rate_bpm",
+    "respiratory_rate_bpm",
+    "spo2_percent",
+    "systolic_bp_mmhg",
+    "diastolic_bp_mmhg",
+    "pain_score",
+    "chief_complaint"
+  ],
+  "excluded_columns": [
+    "subject_id",
+    "stay_id",
+    "intime (patient-specific deidentified date; not a feature)",
+    "acuity is target only",
+    "age/gender/race",
+    "diagnosis/medication/post-triage data"
+  ],
+  "labels_in_model": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "comparison": {
+    "clinical_only_logistic": {
+      "accuracy": 0.2836,
+      "balanced_accuracy": 0.4134,
+      "macro_f1": 0.2557,
+      "per_class_recall": {
+        "1": 0.6406,
+        "2": 0.25,
+        "3": 0.2501,
+        "4": 0.4057,
+        "5": 0.5206
+      },
+      "classification_report": {
+        "1": {
+          "precision": 0.2950995704802811,
+          "recall": 0.6406018224200042,
+          "f1-score": 0.4040633562788211,
+          "support": 4719.0
+        },
+        "2": {
+          "precision": 0.4566353187042842,
+          "recall": 0.25002681923833364,
+          "f1-score": 0.32312775839360397,
+          "support": 27965.0
+        },
+        "3": {
+          "precision": 0.6574796223538381,
+          "recall": 0.25008922198429695,
+          "f1-score": 0.362349519269613,
+          "support": 44832.0
+        },
+        "4": {
+          "precision": 0.11479318734793187,
+          "recall": 0.40574475404196764,
+          "f1-score": 0.1789561523289334,
+          "support": 5814.0
+        },
+        "5": {
+          "precision": 0.004959489319911613,
+          "recall": 0.520618556701031,
+          "f1-score": 0.009825380611897467,
+          "support": 194.0
+        },
+        "accuracy": 0.2835951343326469,
+        "macro avg": {
+          "precision": 0.30579343764124933,
+          "recall": 0.4134162348771267,
+          "f1-score": 0.25566443337657374,
+          "support": 83524.0
+        },
+        "weighted avg": {
+          "precision": 0.5304688200062013,
+          "recall": 0.2835951343326469,
+          "f1-score": 0.33798972251246717,
+          "support": 83524.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          3023,
+          493,
+          253,
+          298,
+          652
+        ],
+        [
+          4356,
+          6992,
+          4451,
+          4311,
+          7855
+        ],
+        [
+          2705,
+          7216,
+          11212,
+          13546,
+          10153
+        ],
+        [
+          145,
+          578,
+          1128,
+          2359,
+          1604
+        ],
+        [
+          15,
+          33,
+          9,
+          36,
+          101
+        ]
+      ],
+      "confusion_matrix_labels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "esi_1_2_recall": 0.4548,
+      "undertriage_count_esi_1_2_predicted_3_5": 17820,
+      "undertriage_rate_among_esi_1_2": 0.5452,
+      "overtriage_count_esi_4_5_predicted_1_2": 771,
+      "overtriage_rate_among_esi_4_5": 0.1283,
+      "log_loss": 1.457
+    },
+    "clinical_plus_text_logistic": {
+      "accuracy": 0.4974,
+      "balanced_accuracy": 0.5816,
+      "macro_f1": 0.3851,
+      "per_class_recall": {
+        "1": 0.6974,
+        "2": 0.524,
+        "3": 0.4389,
+        "4": 0.6548,
+        "5": 0.5928
+      },
+      "classification_report": {
+        "1": {
+          "precision": 0.3002737226277372,
+          "recall": 0.6973935155753338,
+          "f1-score": 0.41979718094266216,
+          "support": 4719.0
+        },
+        "2": {
+          "precision": 0.6042225062884005,
+          "recall": 0.5239763990702664,
+          "f1-score": 0.561245595219856,
+          "support": 27965.0
+        },
+        "3": {
+          "precision": 0.7604637681159421,
+          "recall": 0.4389052462526767,
+          "f1-score": 0.5565785565785566,
+          "support": 44832.0
+        },
+        "4": {
+          "precision": 0.24324324324324326,
+          "recall": 0.6547987616099071,
+          "f1-score": 0.35471698113207545,
+          "support": 5814.0
+        },
+        "5": {
+          "precision": 0.016944157949020187,
+          "recall": 0.5927835051546392,
+          "f1-score": 0.03294656925941842,
+          "support": 194.0
+        },
+        "accuracy": 0.4973779991379723,
+        "macro avg": {
+          "precision": 0.3850294796448686,
+          "recall": 0.5815714855325647,
+          "f1-score": 0.3850569766265137,
+          "support": 83524.0
+        },
+        "weighted avg": {
+          "precision": 0.6444218322933247,
+          "recall": 0.4973779991379723,
+          "f1-score": 0.5351456105844996,
+          "support": 83524.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          3291,
+          768,
+          320,
+          146,
+          194
+        ],
+        [
+          4709,
+          14653,
+          5241,
+          1735,
+          1627
+        ],
+        [
+          2833,
+          8697,
+          19677,
+          9909,
+          3716
+        ],
+        [
+          118,
+          124,
+          630,
+          3807,
+          1135
+        ],
+        [
+          9,
+          9,
+          7,
+          54,
+          115
+        ]
+      ],
+      "confusion_matrix_labels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "esi_1_2_recall": 0.7166,
+      "undertriage_count_esi_1_2_predicted_3_5": 9263,
+      "undertriage_rate_among_esi_1_2": 0.2834,
+      "overtriage_count_esi_4_5_predicted_1_2": 260,
+      "overtriage_rate_among_esi_4_5": 0.0433,
+      "log_loss": 1.202
+    },
+    "clinical_plus_word_char_logistic": {
+      "accuracy": 0.5243,
+      "balanced_accuracy": 0.5979,
+      "macro_f1": 0.4027,
+      "per_class_recall": {
+        "1": 0.7103,
+        "2": 0.5544,
+        "3": 0.4682,
+        "4": 0.6588,
+        "5": 0.5979
+      },
+      "classification_report": {
+        "1": {
+          "precision": 0.31841930274532154,
+          "recall": 0.7103199830472557,
+          "f1-score": 0.4397218942673488,
+          "support": 4719.0
+        },
+        "2": {
+          "precision": 0.6127578847521935,
+          "recall": 0.5544072948328268,
+          "f1-score": 0.5821240167458276,
+          "support": 27965.0
+        },
+        "3": {
+          "precision": 0.7702102675131188,
+          "recall": 0.46817005710206994,
+          "f1-score": 0.5823564502032379,
+          "support": 44832.0
+        },
+        "4": {
+          "precision": 0.25558892225558894,
+          "recall": 0.6587547299621603,
+          "f1-score": 0.368286936871965,
+          "support": 5814.0
+        },
+        "5": {
+          "precision": 0.021249313061000183,
+          "recall": 0.5979381443298969,
+          "f1-score": 0.04104015566955599,
+          "support": 194.0
+        },
+        "accuracy": 0.5242924189454528,
+        "macro avg": {
+          "precision": 0.39564513806544455,
+          "recall": 0.597918041854842,
+          "f1-score": 0.4027058907515871,
+          "support": 83524.0
+        },
+        "weighted avg": {
+          "precision": 0.6544056559866175,
+          "recall": 0.5242924189454528,
+          "f1-score": 0.5580615411621779,
+          "support": 83524.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          3352,
+          777,
+          341,
+          130,
+          119
+        ],
+        [
+          4615,
+          15504,
+          5251,
+          1457,
+          1138
+        ],
+        [
+          2462,
+          8920,
+          20989,
+          9513,
+          2948
+        ],
+        [
+          91,
+          95,
+          660,
+          3830,
+          1138
+        ],
+        [
+          7,
+          6,
+          10,
+          55,
+          116
+        ]
+      ],
+      "confusion_matrix_labels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "esi_1_2_recall": 0.7419,
+      "undertriage_count_esi_1_2_predicted_3_5": 8436,
+      "undertriage_rate_among_esi_1_2": 0.2581,
+      "overtriage_count_esi_4_5_predicted_1_2": 199,
+      "overtriage_rate_among_esi_4_5": 0.0331,
+      "log_loss": 1.1371
+    },
+    "clinical_plus_word_char_smoothed_logistic": {
+      "accuracy": 0.6533,
+      "balanced_accuracy": 0.522,
+      "macro_f1": 0.5116,
+      "per_class_recall": {
+        "1": 0.5293,
+        "2": 0.6094,
+        "3": 0.7208,
+        "4": 0.4568,
+        "5": 0.2938
+      },
+      "classification_report": {
+        "1": {
+          "precision": 0.5091724419078679,
+          "recall": 0.5293494384403475,
+          "f1-score": 0.5190649350649351,
+          "support": 4719.0
+        },
+        "2": {
+          "precision": 0.6280818131564401,
+          "recall": 0.6094403718934382,
+          "f1-score": 0.6186206896551724,
+          "support": 27965.0
+        },
+        "3": {
+          "precision": 0.720763723150358,
+          "recall": 0.7207798001427552,
+          "f1-score": 0.7207717615569063,
+          "support": 44832.0
+        },
+        "4": {
+          "precision": 0.4140941690053009,
+          "recall": 0.456828345373237,
+          "f1-score": 0.4344128230291135,
+          "support": 5814.0
+        },
+        "5": {
+          "precision": 0.24152542372881355,
+          "recall": 0.29381443298969073,
+          "f1-score": 0.2651162790697674,
+          "support": 194.0
+        },
+        "accuracy": 0.6533212010919017,
+        "macro avg": {
+          "precision": 0.502727514189756,
+          "recall": 0.5220424777678938,
+          "f1-score": 0.511597297675179,
+          "support": 83524.0
+        },
+        "weighted avg": {
+          "precision": 0.6553178885752614,
+          "recall": 0.6533212010919017,
+          "f1-score": 0.6541825504062106,
+          "support": 83524.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          2498,
+          1479,
+          696,
+          46,
+          0
+        ],
+        [
+          1688,
+          17043,
+          8907,
+          325,
+          2
+        ],
+        [
+          665,
+          8476,
+          32314,
+          3339,
+          38
+        ],
+        [
+          46,
+          129,
+          2844,
+          2656,
+          139
+        ],
+        [
+          9,
+          8,
+          72,
+          48,
+          57
+        ]
+      ],
+      "confusion_matrix_labels": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "esi_1_2_recall": 0.6948,
+      "undertriage_count_esi_1_2_predicted_3_5": 9976,
+      "undertriage_rate_among_esi_1_2": 0.3052,
+      "overtriage_count_esi_4_5_predicted_1_2": 192,
+      "overtriage_rate_among_esi_4_5": 0.032,
+      "log_loss": 0.8922
+    }
+  },
+  "selected_model": "clinical_plus_word_char_smoothed_logistic",
+  "hyperparameter_tuning": {
+    "performed": true,
+    "method": "3-fold StratifiedGroupKFold on training-only sample",
+    "sample_rows": 15000,
+    "parameters": {
+      "C": [
+        1.0
+      ],
+      "class_weight_exponent": [
+        0.0,
+        0.5,
+        1.0
+      ]
+    },
+    "best_c": 1.0,
+    "best_class_weight_exponent": 0.5,
+    "best_cv_macro_f1": 0.4844,
+    "cv_subject_overlap": 0,
+    "max_iter": 350
+  },
+  "final_artifact_refit_scope": "all labeled visits after holdout evaluation",
+  "model_configurations": {
+    "clinical_only_logistic": {
+      "max_iter": 300,
+      "class_weight": "balanced",
+      "solver": "lbfgs",
+      "tolerance": 0.001,
+      "random_state": 42
+    },
+    "word_char_logistic_tuned": {
+      "max_iter": 700,
+      "class_weight_exponent": 0.5,
+      "solver": "saga",
+      "tolerance": 0.001,
+      "C": 1.0,
+      "random_state": 42
+    },
+    "random_forest": {
+      "n_estimators": 300,
+      "class_weight": "balanced_subsample",
+      "min_samples_leaf": 2,
+      "random_state": 42
+    },
+    "numeric_preprocessing": {
+      "imputer": "median with missing indicators",
+      "scaler": "StandardScaler"
+    },
+    "text_preprocessing": {
+      "vectorizers": [
+        "word TF-IDF 1–2 grams",
+        "character TF-IDF char_wb 3–5 grams"
+      ],
+      "word_min_df": 3,
+      "word_max_df": 0.995,
+      "word_max_features": 80000,
+      "char_min_df": 5,
+      "char_max_features": 50000,
+      "fit_scope": "training split for holdout evaluation; all labeled rows for final artifact after evaluation"
+    }
+  },
+  "explanation": {
+    "available": true,
+    "method": "shap.LinearExplainer",
+    "output_unit": "class log-odds",
+    "version": "0.50.0"
+  },
+  "seed": 42,
+  "versions": {
+    "python": "3.13.16",
+    "pandas": "2.3.3",
+    "scikit_learn": "1.7.2",
+    "shap": "0.50.0"
+  },
+  "warning": "Research-only exploratory metrics; not clinical validation. MIMIC labels are retrospective triage acuity, not adjudicated ground truth. Do not interpret model confidence as probability of clinical correctness.",
+  "artifact_sha256": "1530906af6d66bca8a241418ed5385628d13f7275e1b3a17a68093c8c60b2197"
+}
