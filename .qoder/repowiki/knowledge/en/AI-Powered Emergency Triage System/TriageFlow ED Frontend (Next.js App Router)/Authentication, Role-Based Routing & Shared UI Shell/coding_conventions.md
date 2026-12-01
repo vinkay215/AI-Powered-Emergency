@@ -1,6 +1,0 @@
-- Authentication state is accessed via the `useAuth()` hook from `@/components/auth-provider.tsx` rather than direct store reads, keeping login/logout/session logic centralized.
-- Role-based access control is enforced declaratively by wrapping route content with `<ProtectedRoute allowedRoles={[...]} />`, which redirects to `/login` or `/unauthorized` based on the current user's role.
-- UI primitives are composed from Base UI components and styled through `class-variance-authority` variant maps (e.g. `buttonVariants`), then re-exported from `@/components/ui/*` for consistent appearance.
-- Form fields follow a controlled pattern: values and errors are passed as props, each field binds `value`/`onChange` and exposes `aria-invalid` plus an `aria-describedby` error element rendered by a shared `FieldError` component.
-- Layouts are assembled via a single `AppShell` component that takes `role`, `title`, `subtitle`, `actions`, and `children`, ensuring every authenticated page shares the same Header/Sidebar/PageContainer structure.
-- Client-only components are explicitly marked with the `"use client"` directive at the top of the file, while pure presentational layout files remain server components.

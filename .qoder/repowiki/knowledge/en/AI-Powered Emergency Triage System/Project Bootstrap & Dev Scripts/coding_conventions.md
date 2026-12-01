@@ -1,3 +1,0 @@
-- Each script begins with `#!/usr/bin/env bash`, `set -euo pipefail`, and resolves `ROOT_DIR` using `$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)` so it works regardless of the caller's working directory.
-- Scripts use `echo "==> ..."` banners to mark major steps and rely on `docker inspect` / `docker start` rather than `docker compose up` to manage the existing PostgreSQL container lifecycle.
-- Python environment activation is performed by sourcing `backend/.venv/bin/activate` with a `# shellcheck disable=SC1091` comment to suppress the sourced-file lint warning.

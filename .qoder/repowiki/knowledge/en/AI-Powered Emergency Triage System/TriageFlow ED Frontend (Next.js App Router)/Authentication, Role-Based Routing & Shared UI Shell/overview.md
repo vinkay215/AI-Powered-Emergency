@@ -1,1 +1,0 @@
-Provides the React authentication context, protected route guards, login/unauthorized pages, and a shared layout shell plus reusable UI components used across the emergency department application.

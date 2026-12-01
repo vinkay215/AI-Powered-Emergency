@@ -1,1 +1,0 @@
-GitHub Actions YAML workflows using `actions/checkout@v4`, `actions/setup-python@v5` (Python 3.12), `actions/setup-node@v4` (Node 20), pytest for backend tests, and npm-based linting for the frontend.

@@ -1,5 +1,0 @@
-- Each document uses a single uppercase filename (e.g., ARCHITECTURE.md, DATABASE_SCHEMA.md, TEST_PLAN.md) to serve as the canonical artifact for that concern.
-- Sprint files follow a consistent top-level structure: Sprint Goal, Project Vision/Objectives, Scope (In/Out), Tasks/Deliverables, Tools, and Role Assignments.
-- Architecture and system docs use ASCII/Mermaid-style diagrams alongside prose to illustrate component, sequence, and deployment relationships.
-- Content is written primarily in Vietnamese with English technical terms preserved verbatim (e.g., ESI, XAI, SHAP, Docker Compose).
-- Cross-references between docs are made via relative Markdown links rather than external tooling, keeping the documentation self-contained.

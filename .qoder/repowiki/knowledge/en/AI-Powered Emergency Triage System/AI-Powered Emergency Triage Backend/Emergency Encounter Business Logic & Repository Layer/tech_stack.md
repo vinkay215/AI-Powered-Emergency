@@ -1,1 +1,0 @@
-SQLAlchemy ORM with `selectinload` eager loading, `with_for_update()` row-level locking for concurrent bed assignment, `Decimal` for monetary/score fields, and FastAPI `HTTPException` for error signaling in the service layer.

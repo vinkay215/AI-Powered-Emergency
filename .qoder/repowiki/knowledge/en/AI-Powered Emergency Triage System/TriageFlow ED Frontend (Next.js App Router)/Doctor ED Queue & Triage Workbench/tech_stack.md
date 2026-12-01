@@ -1,1 +1,0 @@
-Next.js App Router (client components), React hooks, Tailwind CSS with design tokens via CSS variables, `lucide-react` icons, `sonner` for toast notifications, and a custom `useBeds` store for real-time patient/ESI state.

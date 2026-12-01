@@ -1,5 +1,0 @@
-- Application-wide mutable state is exposed as a cached singleton via `@lru_cache` (e.g. `get_settings()`) rather than module-level globals constructed directly.
-- Secrets are typed as `pydantic.SecretStr` and accessed through `.get_secret_value()` instead of being stored as plain strings.
-- Database sessions are provided as generator-based dependencies (`yield db` with `try/except/finally`) so callers can use them in `with` blocks and get automatic rollback on exceptions.
-- Domain-specific failures raise custom exception classes (`AuthenticationTokenError`, `SecurityConfigurationError`) instead of re-raising library exceptions directly.
-- Validation functions return immutable result objects (e.g. frozen `dataclass` `InferenceReadiness`) carrying both a boolean decision and a tuple of human-readable reasons.

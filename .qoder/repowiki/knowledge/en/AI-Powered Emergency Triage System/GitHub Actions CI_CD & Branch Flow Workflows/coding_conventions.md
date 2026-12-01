@@ -1,3 +1,0 @@
-- Each workflow file declares a single top-level `name` and uses explicit `on:` triggers scoped to specific branches or tag patterns rather than wildcard triggers.
-- Jobs specify `runs-on: ubuntu-latest` and use `defaults.run.working-directory` to isolate multi-component builds instead of changing directories inline.
-- Branch protection logic is implemented as GitHub Actions jobs with conditional `if:` expressions on `github.base_ref` and `github.head_ref`, failing via `exit 1` rather than relying on required status checks alone.

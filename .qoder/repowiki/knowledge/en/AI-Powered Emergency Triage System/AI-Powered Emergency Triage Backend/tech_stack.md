@@ -1,1 +1,0 @@
-FastAPI + Uvicorn for the HTTP server, SQLAlchemy 2.0 with psycopg3 binary driver for PostgreSQL access, Pydantic v2 for request/response schemas and settings, Argon2-cffi for password hashing, PyJWT for token handling, Alembic for migrations, and pytest+httpx for testing.

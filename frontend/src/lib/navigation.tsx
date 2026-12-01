@@ -1,7 +1,3 @@
-/**
- * @deprecated Use ROLE_NAV from src/components/layouts/Sidebar.tsx instead.
- * This file is kept for legacy compatibility but is no longer maintained.
- */
 import React from "react";
 import {
   LayoutDashboard,

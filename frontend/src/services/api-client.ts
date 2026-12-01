@@ -12,6 +12,13 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       window.location.replace("/login");
     }
   }
-  if (!response.ok) throw new Error(`API request failed (${response.status})`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+      detail?: string;
+    } | null;
+    const errorMsg = body?.error?.message || body?.detail || `API request failed (${response.status})`;
+    throw new Error(errorMsg);
+  }
   return response.status === 204 ? (undefined as T) : response.json();
 }

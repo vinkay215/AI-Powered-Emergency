@@ -1,1 +1,0 @@
-No build or test commands; artifacts are consumed directly as Markdown. The project follows a 12-week Scrum cadence starting with SPRINT_0 (project initiation & setup) followed by SPRINT_1–SPRINT_6, each documented in its own file under `docs/sprints/`.

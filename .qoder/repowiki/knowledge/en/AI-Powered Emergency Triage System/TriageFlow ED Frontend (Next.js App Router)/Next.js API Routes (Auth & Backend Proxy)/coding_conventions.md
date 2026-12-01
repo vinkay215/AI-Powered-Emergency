@@ -1,6 +1,0 @@
-- Backend URL is resolved through a fallback chain of `process.env.BACKEND_API_URL` → `NEXT_PUBLIC_API_URL` → `http://localhost:8000` in every route that calls the upstream service.
-- All outbound `fetch` calls use `cache: 'no-store'` to prevent caching of authenticated responses.
-- Session cookies are set via `ACCESS_TOKEN_COOKIE` from `@/lib/auth` with `httpOnly: true`, `sameSite: 'lax'`, `secure: process.env.NODE_ENV === 'production'`, and `path: '/'`.
-- Backend role strings are translated to frontend `UserRole` values through a local `ROLE_MAP` constant rather than passed through directly.
-- Network errors are surfaced as JSON `{ error | detail }` responses with status 503, and invalid backend payloads return 502.
-- The catch-all proxy forwards the request body as an `arrayBuffer()` and mirrors the upstream `Content-Type` header back to the client.

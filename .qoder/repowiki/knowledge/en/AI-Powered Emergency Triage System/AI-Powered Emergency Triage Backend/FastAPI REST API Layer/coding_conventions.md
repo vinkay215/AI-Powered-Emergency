@@ -1,5 +1,0 @@
-- Endpoints are organized as FastAPI `APIRouter` instances grouped by resource (patients, visits, queue, beds, alerts) and mounted onto a shared `protected_router` that enforces authentication via `Depends(get_current_user)`.
-- Each route declares its request/response contract with Pydantic models imported from `app.schemas.emergency` and uses `response_model` plus explicit `status_code=status.HTTP_201_CREATED` for POST create endpoints.
-- Database access is performed exclusively through repository methods injected via `Depends(get_repository)`, keeping controllers free of direct SQLAlchemy calls except in the health probe.
-- Authentication and authorization are expressed as FastAPI `Depends` — `get_current_user` for bearer JWT validation and `require_roles(...)` / `require_provisioning_key` for role- or key-gated operations.
-- Domain and infrastructure exceptions are surfaced to callers as HTTP responses via centralized `@app.exception_handler` decorators in `main.py` rather than raised as HTTPException throughout business logic.

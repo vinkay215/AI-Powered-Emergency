@@ -1,1 +1,0 @@
-Do NOT execute migration or seed scripts against the production database — they are legacy prototypes whose table/column names no longer match the live schema. Production schema changes are applied by the backend's ORM; this directory serves as documentation and local development fixtures only.

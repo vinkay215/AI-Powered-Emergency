@@ -1,5 +1,0 @@
-- Every page file declares `"use client"` at the top and exports a default function component as the route handler.
-- Each route wraps its content in `<AppShell role="manager" title=... subtitle=...>` to enforce a consistent manager-shell chrome.
-- Operational data is read exclusively from the `useBeds()` hook rather than local state or direct API calls, keeping pages as pure presenters of the shared bed/patient store.
-- UI layout uses Tailwind utility classes with CSS variables (e.g. `var(--teal)`, `var(--line)`, `var(--ink)`) instead of hardcoded colors.
-- Navigation between manager pages uses Next.js `Link` combined with the shared `buttonVariants` helper from `@/components/ui/button`.

@@ -1,1 +1,0 @@
-Run the service with `uvicorn app.main:app --reload` from the `backend/` directory; tests are executed via `pytest` from the same directory, with PostgreSQL-backed integration tests gated by environment variables.

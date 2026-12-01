@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import { AppShell } from "@/components/layouts/app-shell";
-import { PageHeader } from "@/components/layouts/PageHeader";
-import { BedMap } from "@/components/bed-map";
 import { useBeds } from "@/lib/bed-store";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "sonner";
-import { BedDouble } from "lucide-react";
+import { ArrowLeft, BedDouble } from "lucide-react";
 import Link from "next/link";
 import { ED_ZONE_LABELS } from "@/types";
 
@@ -18,6 +16,8 @@ export default function NurseBedsPage() {
   const [selectedBedId, setSelectedBedId] = useState<string>("");
 
   const availableBeds = beds.filter((b) => b.status === "available");
+  
+  // Show patients that need a bed (status is active but no bed assigned)
   const patientsNeedingBed = activePatients.filter((p) => !p.bedId);
 
   const handleAssign = () => {
@@ -39,106 +39,90 @@ export default function NurseBedsPage() {
   return (
     <AppShell
       role="nurse"
-      title="Gán giường"
-      subtitle="Điều dưỡng · Chọn BN và giường trống"
+      title="Điều phối Giường ED"
+      subtitle="Gán giường cho bệnh nhân mới tiếp nhận"
     >
-      <PageHeader
-        title="Gán giường ED"
-        subtitle="Chọn bệnh nhân chưa có giường, rồi chọn giường trống"
-        actions={
-          <Link
-            href="/nurse/beds/grid"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            Xem lưới giường
-          </Link>
-        }
-      />
+      <div className="mb-4">
+        <Link href="/nurse/dashboard" className={cn(buttonVariants({ variant: "ghost" }), "pl-0 hover:bg-transparent text-[var(--muted-ink)] hover:text-[var(--ink)]")}>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Quay lại Danh sách
+        </Link>
+      </div>
 
-      <BedMap
-        className="mb-4"
-        interactive
-        selectedBedId={selectedBedId}
-        onSelectBed={(bedId) => {
-          const bed = beds.find((b) => b.id === bedId);
-          if (bed?.status === "available") setSelectedBedId(bedId);
-        }}
-      />
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <section className="his-panel p-3.5">
-          <h3 className="mb-2 border-b border-[var(--line)] pb-2 text-sm font-semibold text-[var(--ink)]">
-            1. Bệnh nhân cần giường
-          </h3>
-          <ul className="max-h-[360px] space-y-1.5 overflow-y-auto">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-6 shadow-sm">
+          <header className="mb-4 border-b border-[var(--line)] pb-2">
+            <h2 className="text-lg font-semibold text-[var(--ink)]">1. Chọn Bệnh Nhân Cần Giường</h2>
+          </header>
+          
+          <ul className="space-y-2 max-h-[400px] overflow-y-auto">
             {patientsNeedingBed.map((p) => (
               <li key={p.id}>
                 <button
                   type="button"
                   onClick={() => setSelectedPatientId(p.id)}
                   className={cn(
-                    "w-full rounded-md border px-3 py-2 text-left text-sm transition-colors",
+                    "w-full rounded-xl border px-4 py-3 text-left transition-colors",
                     selectedPatientId === p.id
-                      ? "border-[var(--blue)] bg-[var(--blue-soft)]"
-                      : "border-[var(--line)] hover:border-[var(--blue)]/40"
+                      ? "border-[var(--teal)] bg-[var(--mist)]"
+                      : "border-[var(--line)] hover:border-[var(--teal)]/50"
                   )}
                 >
                   <div className="font-medium text-[var(--ink)]">{p.name}</div>
-                  <div className="font-mono text-[11px] text-[var(--muted-ink)]">
-                    {p.visitId} · {p.age}t
+                  <div className="text-sm text-[var(--muted-ink)]">
+                    Mã: {p.visitId} · Tuổi: {p.age}
                   </div>
                 </button>
               </li>
             ))}
-            {patientsNeedingBed.length === 0 ? (
-              <p className="py-6 text-center text-sm text-[var(--muted-ink)]">
-                Tất cả bệnh nhân đã được gán giường.
+            {patientsNeedingBed.length === 0 && (
+              <p className="py-8 text-center text-sm text-[var(--muted-ink)]">
+                Tất cả bệnh nhân hiện tại đã được gán giường.
               </p>
-            ) : null}
+            )}
           </ul>
         </section>
 
-        <section className="his-panel flex flex-col p-3.5">
-          <h3 className="mb-2 border-b border-[var(--line)] pb-2 text-sm font-semibold text-[var(--ink)]">
-            2. Giường trống
-          </h3>
-          <div className="max-h-[360px] flex-1 overflow-y-auto">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-6 shadow-sm flex flex-col">
+          <header className="mb-4 border-b border-[var(--line)] pb-2">
+            <h2 className="text-lg font-semibold text-[var(--ink)]">2. Chọn Giường Trống</h2>
+          </header>
+
+          <div className="flex-1 overflow-y-auto max-h-[400px]">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {availableBeds.map((bed) => (
                 <button
                   key={bed.id}
                   type="button"
                   onClick={() => setSelectedBedId(bed.id)}
                   className={cn(
-                    "flex flex-col items-center justify-center rounded-md border p-3 transition-colors",
+                    "flex flex-col items-center justify-center rounded-xl border p-4 transition-colors",
                     selectedBedId === bed.id
-                      ? "border-[var(--blue)] bg-[var(--blue-soft)] text-[var(--blue-deep)]"
-                      : "border-[var(--line)] text-[var(--muted-ink)] hover:border-[var(--blue)]/40"
+                      ? "border-[var(--teal)] bg-[var(--teal)]/10 text-[var(--teal)]"
+                      : "border-[var(--line)] hover:border-[var(--teal)]/50 text-[var(--muted-ink)]"
                   )}
                 >
-                  <BedDouble className="mb-1 size-5" />
-                  <span className="font-mono text-sm font-semibold">{bed.id}</span>
-                  <span className="mt-0.5 text-[10px]">
-                    {ED_ZONE_LABELS[bed.zone]}
-                  </span>
+                  <BedDouble className="mb-2 h-6 w-6" />
+                  <span className="font-bold">{bed.id}</span>
+                  <span className="text-xs mt-1">{ED_ZONE_LABELS[bed.zone]}</span>
                 </button>
               ))}
-              {availableBeds.length === 0 ? (
-                <p className="col-span-full py-6 text-center text-sm font-medium text-[var(--urgent)]">
-                  Không còn giường trống.
+              {availableBeds.length === 0 && (
+                <p className="col-span-full py-8 text-center text-sm text-red-500 font-medium">
+                  Hiện không còn giường trống!
                 </p>
-              ) : null}
+              )}
             </div>
           </div>
 
-          <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <Button
-              size="sm"
-              className="w-full"
+          <div className="mt-6 border-t border-[var(--line)] pt-4">
+            <Button 
+              size="lg" 
+              className="w-full bg-[var(--teal)] hover:bg-[var(--teal)]/90"
               disabled={!selectedPatientId || !selectedBedId}
               onClick={handleAssign}
             >
-              Gán {selectedBedId || "…"} cho bệnh nhân
+              Gán Giường {selectedBedId} cho Bệnh Nhân
             </Button>
           </div>
         </section>

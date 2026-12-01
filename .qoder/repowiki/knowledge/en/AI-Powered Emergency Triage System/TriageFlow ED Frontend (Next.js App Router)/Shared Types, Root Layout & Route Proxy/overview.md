@@ -1,1 +1,0 @@
-Defines shared TypeScript domain types for the ED triage app, declares the Next.js root layout with global providers, and implements a middleware proxy that enforces role-based route access.

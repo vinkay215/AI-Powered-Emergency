@@ -1,1 +1,0 @@
-pytest with FastAPI's `TestClient`; SQLAlchemy inspection against a live PostgreSQL instance for schema alignment; JWT-based auth exercised via `create_access_token`/`decode_access_token` from `app.core.security`.

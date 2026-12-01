@@ -1,1 +1,0 @@
-Run `docker start ai-emergency-postgres` first (the compose file does not create the DB), then `cp .env.example .env` and fill `POSTGRES_PASSWORD`; start the stack with `docker compose up --build -d` or run backend/frontend locally via `uvicorn app.main:app --reload` and `npm run dev` respectively.

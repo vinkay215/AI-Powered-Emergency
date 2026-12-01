@@ -1,1 +1,0 @@
-Vitest runner with `@testing-library/jest-dom/vitest` matchers and `@testing-library/react` for DOM assertions; `vi.mock` used to stub `socket.io-client`.

@@ -1,1 +1,0 @@
-None — the module is consumed as part of the standard Next.js build; `AuthProvider` must wrap the app tree so `useAuth()` resolves, and `QueryProvider` must wrap it to enable server-state hooks.

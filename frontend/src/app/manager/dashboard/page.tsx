@@ -1,115 +1,125 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/layouts/app-shell";
-import { PageHeader } from "@/components/layouts/PageHeader";
 import { useBeds } from "@/lib/bed-store";
-import { useRealtimeEvent } from "@/lib/hooks/useWebSocket";
-import { REALTIME_EVENTS } from "@/lib/realtime/events";
-import { BedDouble, Users, AlertTriangle, Clock } from "lucide-react";
+import { useWebSocket } from "@/lib/hooks/useWebSocket";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Users, BedDouble, AlertTriangle, Clock } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 
 export default function ManagerDashboard() {
   const { beds, activePatients, currentEsi } = useBeds();
+  const { isConnected, socket } = useWebSocket();
   const [alertsCount, setAlertsCount] = useState(0);
 
-  useRealtimeEvent(REALTIME_EVENTS.alertNew, () => {
-    setAlertsCount((prev) => prev + 1);
-  });
+  useEffect(() => {
+    if (socket) {
+      socket.on('alert:new', () => {
+        setAlertsCount(prev => prev + 1);
+      });
+      // In a real app we would listen to bed:updated and queue:updated 
+      // to trigger re-fetches or update Zustand stores.
+    }
+    return () => {
+      if (socket) socket.off('alert:new');
+    };
+  }, [socket]);
 
   const totalBeds = beds.length;
-  const occupiedBeds = beds.filter((b) => b.status === "occupied").length;
-  const bedOccupancyRate =
-    totalBeds > 0 ? (occupiedBeds / totalBeds) * 100 : 0;
+  const occupiedBeds = beds.filter(b => b.status === "occupied").length;
+  const bedOccupancyRate = totalBeds > 0 ? (occupiedBeds / totalBeds) * 100 : 0;
 
-  const queuePatients = activePatients.filter(
-    (p) => p.status === "awaiting_review" || p.status === "intake"
-  );
-  const avgWaitTime =
-    queuePatients.length > 0
-      ? queuePatients.reduce((acc, p) => acc + p.waitMinutes, 0) /
-        queuePatients.length
-      : 0;
+  const queuePatients = activePatients.filter(p => p.status === "awaiting_review" || p.status === "intake");
+  const avgWaitTime = queuePatients.length > 0 
+    ? queuePatients.reduce((acc, p) => acc + p.waitMinutes, 0) / queuePatients.length 
+    : 0;
 
-  const criticalPatients = queuePatients.filter(
-    (p) => currentEsi(p) === 1 || currentEsi(p) === 2
-  ).length;
+  const criticalPatients = queuePatients.filter(p => currentEsi(p) === 1 || currentEsi(p) === 2).length;
 
   return (
     <AppShell
       role="manager"
-      title="Tổng quan KPI"
-      subtitle="Quản lý khoa · Chỉ số vận hành ED"
+      title="Tổng quan Khoa Cấp cứu (Realtime)"
+      subtitle={`Trạng thái kết nối WS: ${isConnected ? '🟢 Đã kết nối' : '🔴 Mất kết nối'}`}
     >
-      <PageHeader
-        title="Chỉ số ca trực"
-        subtitle="Cập nhật theo dữ liệu giường và hàng đợi"
-        actions={
-          <Link
-            href="/manager/beds/grid"
-            className={cn(buttonVariants({ size: "sm" }), "gap-1.5")}
-          >
-            <BedDouble className="size-4" />
-            Lưới giường
-          </Link>
-        }
-      />
-
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi
-          icon={<Users className="size-4 text-[var(--blue)]" />}
-          label="BN đang chờ"
-          value={String(queuePatients.length)}
-          hint={`${criticalPatients} ca ESI 1–2`}
-        />
-        <Kpi
-          icon={<Clock className="size-4 text-[var(--blue)]" />}
-          label="TG chờ TB"
-          value={`${avgWaitTime.toFixed(0)} phút`}
-          hint={avgWaitTime > 30 ? "Cần điều phối" : "Trong ngưỡng"}
-        />
-        <Kpi
-          icon={<BedDouble className="size-4 text-[var(--blue)]" />}
-          label="Lấp đầy giường"
-          value={`${bedOccupancyRate.toFixed(0)}%`}
-          hint={`${occupiedBeds}/${totalBeds} đang dùng`}
-        />
-        <Kpi
-          icon={<AlertTriangle className="size-4 text-[var(--urgent)]" />}
-          label="Cảnh báo (session)"
-          value={String(alertsCount)}
-          hint="ESI 1–2 & overcrowding"
-        />
+      <div className="mb-6 flex gap-4">
+        <Link href="/manager/beds/grid" className={cn(buttonVariants({ size: "lg" }), "bg-[var(--teal)] hover:bg-[var(--teal)]/90")}>
+          <BedDouble className="mr-2 h-5 w-5" />
+          Xem Sơ đồ Giường chi tiết
+        </Link>
       </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
+        <Card className="border-[var(--line)] shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-[var(--muted-ink)]">
+              Bệnh nhân đang chờ
+            </CardTitle>
+            <Users className="h-4 w-4 text-[var(--teal)]" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-display text-[var(--ink)]">{queuePatients.length}</div>
+            <p className="text-xs text-[var(--muted-ink)] mt-1">
+              Trong đó có <span className="text-red-500 font-semibold">{criticalPatients} ca ESI 1-2</span>
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[var(--line)] shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-[var(--muted-ink)]">
+              TG Chờ Trung Bình
+            </CardTitle>
+            <Clock className="h-4 w-4 text-[var(--teal)]" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-display text-[var(--ink)]">{avgWaitTime.toFixed(0)} <span className="text-base font-normal">phút</span></div>
+            <p className="text-xs text-[var(--muted-ink)] mt-1">
+              {avgWaitTime > 30 ? "⚠️ Cần chú ý điều phối" : "Trong ngưỡng an toàn"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[var(--line)] shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-[var(--muted-ink)]">
+              Tỷ lệ lấp đầy Giường
+            </CardTitle>
+            <BedDouble className="h-4 w-4 text-[var(--teal)]" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-display text-[var(--ink)]">{bedOccupancyRate.toFixed(1)}%</div>
+            <div className="w-full bg-[var(--line)] rounded-full h-1.5 mt-2">
+              <div 
+                className={`h-1.5 rounded-full ${bedOccupancyRate > 80 ? 'bg-red-500' : 'bg-[var(--teal)]'}`} 
+                style={{ width: `${bedOccupancyRate}%` }}
+              ></div>
+            </div>
+            <p className="text-xs text-[var(--muted-ink)] mt-1">
+              {occupiedBeds} / {totalBeds} giường đang sử dụng
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[var(--line)] shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-[var(--muted-ink)]">
+              Cảnh báo WS (Session này)
+            </CardTitle>
+            <AlertTriangle className="h-4 w-4 text-red-500" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-display text-[var(--ink)]">{alertsCount}</div>
+            <p className="text-xs text-[var(--muted-ink)] mt-1">
+              Thông báo ESI 1-2 & Overcrowding
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
     </AppShell>
-  );
-}
-
-function Kpi({
-  icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  hint: string;
-}) {
-  return (
-    <div className="his-panel p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--muted-ink)]">
-          {label}
-        </p>
-        {icon}
-      </div>
-      <p className="mt-2 font-mono text-2xl font-semibold text-[var(--ink)]">
-        {value}
-      </p>
-      <p className="mt-1 text-xs text-[var(--muted-ink)]">{hint}</p>
-    </div>
   );
 }

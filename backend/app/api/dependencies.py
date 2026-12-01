@@ -80,14 +80,3 @@ def require_provisioning_key(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid provisioning key",
         )
-
-
-def require_doctor(
-    current_user: AuthenticatedUser = Depends(get_current_user),
-) -> AuthenticatedUser:
-    if current_user.role != "doctor":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Chỉ bác sĩ mới có quyền xác nhận hoặc ghi đè kết quả phân loại ESI (Doctor role required)",
-        )
-    return current_user

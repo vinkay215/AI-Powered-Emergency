@@ -1,1 +1,0 @@
-Account provisioning endpoints require the `X-Provisioning-Key` header to match `settings.secret_key`; without it they return 403. JWT-based routes depend on `core.security` being configured or will raise 503 with 'JWT authentication is not configured'.

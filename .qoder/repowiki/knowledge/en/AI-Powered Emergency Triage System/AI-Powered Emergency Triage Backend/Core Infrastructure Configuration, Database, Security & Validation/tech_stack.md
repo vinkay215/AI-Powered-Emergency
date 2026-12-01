@@ -1,1 +1,0 @@
-Pydantic v2 + `pydantic-settings` for environment-driven configuration; SQLAlchemy 2.x with psycopg driver for PostgreSQL connections; `argon2-cffi` for password hashing; `PyJWT` for HS256-signed access tokens.

@@ -1,8 +1,0 @@
-schema_version: 1
-module_path: frontend/tests
-title: Frontend Test Suite (Vitest + React Testing Library)
-scope:
-    - frontend/tests/
-source_files: []
-depends_on: []
-related_to: []

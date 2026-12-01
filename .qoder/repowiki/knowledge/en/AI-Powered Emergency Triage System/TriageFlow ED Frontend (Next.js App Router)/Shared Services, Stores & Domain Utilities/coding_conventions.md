@@ -1,6 +1,0 @@
-- Server state is accessed exclusively through TanStack Query hooks in `queries.ts`, which wrap plain `api.*` functions and invalidate related query keys in a shared `useEdMutation` helper after successful mutations.
-- Each polled resource has a dedicated constant interval (`QUEUE_POLL_MS`, `BED_POLL_MS`, `HEALTH_POLL_MS`, `PATIENT_POLL_MS`) and a corresponding `useApi*` hook with `retry: false` so the UI degrades gracefully when the backend is down.
-- Zustand stores are created with `create<T>()` and expose typed action functions; the auth store additionally uses `persist` with a `partialize` selector to persist only `user` and `isAuthenticated` to localStorage.
-- RBAC policy is centralized in `lib/auth.ts` via the `ROLE_ACCESS` array and enforced through `getRequiredRoles` / `canAccessRoute` rather than duplicated checks across routes.
-- API responses that trigger 401/403 are handled centrally in `api-client.ts` by clearing the auth store and redirecting to `/login`, keeping individual endpoints free of auth-side-effect code.
-- Domain constants and evaluators (ESI wait targets, wait status labels, navigation menus) are exported as frozen `Record`/`ReadonlyArray` objects so consumers cannot mutate routing or priority rules at runtime.

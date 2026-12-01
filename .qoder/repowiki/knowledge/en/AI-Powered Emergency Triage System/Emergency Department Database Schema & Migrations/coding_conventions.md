@@ -1,6 +1,0 @@
-- Primary keys use `UUID` with `DEFAULT gen_random_uuid()` instead of serial integers for all entity tables except `roles`.
-- Audit timestamps follow a `created_at TIMESTAMPTZ DEFAULT now()` / `updated_at TIMESTAMPTZ DEFAULT now()` pattern on mutable entities.
-- Referential integrity uses explicit `REFERENCES` foreign keys with `ON DELETE CASCADE` (or `SET NULL` for optional links like notifications.visit_id).
-- Enumerated fields are enforced via `CHECK` constraints listing allowed values (e.g., visit status, disposition, bed zone/status, ESI range 1–5, gender M/F).
-- Indexes are named with a consistent `idx_<table>_<column>` prefix and include composite indexes for query patterns such as `(visit_id, recorded_at)` and partial unique indexes on active assignments.
-- Migrations are ordered numerically with zero-padded prefixes (001_, 002_) and use `IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS` to make them idempotent.

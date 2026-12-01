@@ -1,1 +1,0 @@
-Top-level orchestration of the AI-powered emergency triage system that composes a FastAPI backend, Next.js frontend, PostgreSQL schema, dev scripts, and CI workflows into a single deployable project.

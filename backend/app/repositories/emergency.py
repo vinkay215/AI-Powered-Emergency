@@ -2,7 +2,11 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
+import logging
+import concurrent.futures
+
+logger = logging.getLogger(__name__)
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -37,6 +41,7 @@ from app.schemas.emergency import (
     BedAssignmentTransition,
     ClinicalReviewCreate,
     EdVisitCreate,
+    EdVisitUpdate,
     EmergencyContactCreate,
     ModelVersionCreate,
     NotificationCreate,
@@ -45,6 +50,14 @@ from app.schemas.emergency import (
     QueueEntryUpdate,
     TriageAssessmentCreate,
 )
+from app.schemas.ai_prediction import (
+    EsiPredictionInput,
+    PatientDemographics,
+    VitalSignsSnapshot,
+    EsiPredictionResponse,
+)
+from app.services.ai_service import MockAiTriageEngine
+from app.services.nlp_service import MockNlpService
 
 
 class RepositoryError(Exception):
@@ -52,15 +65,54 @@ class RepositoryError(Exception):
 
 
 class ResourceNotFoundError(RepositoryError):
-    pass
+    def __init__(self, message: str, code: str = "NOT_FOUND"):
+        super().__init__(message)
+        self.code = code
 
 
 class ConflictError(RepositoryError):
-    pass
+    def __init__(self, message: str, code: str = "CONFLICT"):
+        super().__init__(message)
+        self.code = code
 
 
 class InvalidStateError(RepositoryError):
     pass
+
+
+class PredictionPreconditionError(RepositoryError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+class NlpProcessingError(Exception):
+    """Raised when the NLP pipeline fails to process symptoms."""
+    def __init__(self, message: str, code: str = "NLP_PROCESSING_FAILED"):
+        super().__init__(message)
+        self.code = code
+
+
+class AiServiceError(Exception):
+    """Raised when the AI model/service encounters an error during prediction."""
+    def __init__(self, message: str, code: str = "AI_SERVICE_FAILED"):
+        super().__init__(message)
+        self.code = code
+
+
+class AiTimeoutError(Exception):
+    """Raised when AI inference exceeds the maximum allowed time."""
+    def __init__(self, message: str, code: str = "TIMEOUT"):
+        super().__init__(message)
+        self.code = code
+
+
+def _ensure_utc(dt: datetime | None) -> datetime:
+    if dt is None:
+        return datetime.now(timezone.utc)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
 
 
 class EmergencyRepository:
@@ -94,6 +146,7 @@ class EmergencyRepository:
     ) -> None:
         self.db.add(
             AuditEvent(
+                audit_event_id=uuid4(),
                 actor_id=actor_id,
                 action=action,
                 entity_type=entity_type,
@@ -105,14 +158,9 @@ class EmergencyRepository:
         )
 
     def create_account(self, payload: AccountCreate) -> Account:
-        role_aliases = {
-            "administrator": "admin",
-            "ed_manager": "manager",
-        }
-        role_code = role_aliases.get(payload.role_code, payload.role_code)
-        role = self.db.scalar(select(Role).where(Role.code == role_code))
+        role = self.db.scalar(select(Role).where(Role.code == payload.role_code))
         if role is None:
-            raise ResourceNotFoundError(f"Role '{role_code}' does not exist")
+            raise ResourceNotFoundError(f"Role '{payload.role_code}' does not exist")
 
         user = User(
             role_id=role.role_id,
@@ -134,13 +182,12 @@ class EmergencyRepository:
         self.db.refresh(account)
         return account
 
-    def authenticate(self, identifier: str, password: str) -> dict | None:
-        normalized = identifier.strip().casefold()
+    def authenticate(self, username: str, password: str) -> dict | None:
         row = self.db.execute(
             select(Account, User, Role)
             .join(User, User.user_id == Account.user_id)
             .join(Role, Role.role_id == User.role_id)
-            .where(func.lower(Account.username) == normalized)
+            .where(Account.username == username)
         ).one_or_none()
         if row is None:
             return None
@@ -160,27 +207,10 @@ class EmergencyRepository:
             "role": role.code,
         }
 
-    def get_authenticated_user(self, user_id: UUID) -> dict | None:
-        row = self.db.execute(
-            select(Account, User, Role)
-            .join(User, User.user_id == Account.user_id)
-            .join(Role, Role.role_id == User.role_id)
-            .where(User.user_id == user_id)
-        ).one_or_none()
-        if row is None:
-            return None
-
-        account, user, role = row
-        if account.status != "active" or user.status != "active":
-            return None
-        return {
-            "user_id": user.user_id,
-            "username": account.username,
-            "display_name": user.display_name,
-            "role": role.code,
-        }
-
     def create_patient(self, payload: PatientCreate) -> Patient:
+        if self.db.scalar(select(Patient).where(Patient.patient_code == payload.patient_code)) is not None:
+            raise ConflictError(f"Mã bệnh nhân/CCCD '{payload.patient_code}' đã tồn tại trong hệ thống")
+
         data = payload.model_dump(exclude={"emergency_contacts"})
         patient = Patient(**data)
         self.db.add(patient)
@@ -242,6 +272,9 @@ class EmergencyRepository:
 
     def create_visit(self, payload: EdVisitCreate) -> EdVisit:
         self.get_patient(payload.patient_id)
+        if self.db.scalar(select(EdVisit).where(EdVisit.visit_code == payload.visit_code)) is not None:
+            raise ConflictError(f"Mã hồ sơ '{payload.visit_code}' đã tồn tại trong hệ thống")
+
         visit = EdVisit(**payload.model_dump())
         self.db.add(visit)
         self._flush()
@@ -261,6 +294,75 @@ class EmergencyRepository:
         visit = self.db.get(EdVisit, visit_id)
         if visit is None:
             raise ResourceNotFoundError("ED visit not found")
+        return visit
+
+    def update_visit(self, visit_id: UUID, payload: EdVisitUpdate) -> EdVisit:
+        now = datetime.now(timezone.utc)
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == visit_id).with_for_update()
+        )
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+
+        before_status = visit.status
+        if payload.status is not None:
+            visit.status = payload.status
+            active_entry = self.db.scalar(
+                select(QueueEntry)
+                .where(
+                    QueueEntry.visit_id == visit.visit_id,
+                    QueueEntry.status != "closed",
+                )
+                .with_for_update()
+            )
+            if payload.status == "in_treatment":
+                if active_entry is not None:
+                    before_entry_status = active_entry.status
+                    active_entry.status = "in_treatment"
+                    self._audit(
+                        "QUEUE_ENTRY_UPDATED",
+                        "queue_entries",
+                        active_entry.queue_entry_id,
+                        visit_id=visit_id,
+                        before_state={"status": before_entry_status},
+                        after_state={"status": "in_treatment"},
+                    )
+            elif payload.status in ("discharged", "admitted", "left", "cancelled"):
+                if active_entry is not None:
+                    before_entry_status = active_entry.status
+                    active_entry.status = "closed"
+                    active_entry.closed_at = now
+                    self._audit(
+                        "QUEUE_ENTRY_UPDATED",
+                        "queue_entries",
+                        active_entry.queue_entry_id,
+                        visit_id=visit_id,
+                        before_state={"status": before_entry_status},
+                        after_state={"status": "closed"},
+                    )
+            elif payload.status == "queued":
+                if active_entry is not None:
+                    active_entry.status = "waiting"
+
+        if payload.disposition is not None:
+            visit.disposition = payload.disposition
+        if payload.departed_at is not None:
+            visit.departed_at = payload.departed_at
+        elif payload.status in ("discharged", "left") and visit.departed_at is None:
+            visit.departed_at = now
+
+        visit.updated_at = now
+        self._flush()
+        self._audit(
+            "ED_VISIT_UPDATED",
+            "ed_visits",
+            visit.visit_id,
+            visit_id=visit.visit_id,
+            before_state={"status": before_status},
+            after_state={"status": visit.status, "disposition": visit.disposition},
+        )
+        self._commit()
+        self.db.refresh(visit)
         return visit
 
     def create_assessment(
@@ -320,36 +422,6 @@ class EmergencyRepository:
             )
         )
 
-    def get_assessment_with_vitals(
-        self, assessment_id: UUID
-    ) -> tuple[TriageAssessment, list[VitalSign]]:
-        """Load an assessment plus its vital-sign history (oldest first)."""
-        assessment = self.db.get(TriageAssessment, assessment_id)
-        if assessment is None:
-            raise ResourceNotFoundError("Triage assessment not found")
-        return assessment, self.list_assessment_vitals(assessment_id)
-
-    def list_model_versions(self) -> list[ModelVersion]:
-        return list(
-            self.db.scalars(
-                select(ModelVersion).order_by(ModelVersion.created_at.desc())
-            )
-        )
-
-    def get_latest_active_model_version(self) -> ModelVersion:
-        """Return the newest active model version used for inference."""
-        model_version = self.db.scalar(
-            select(ModelVersion)
-            .where(ModelVersion.status == "active")
-            .order_by(ModelVersion.activated_at.desc().nullslast(), ModelVersion.created_at.desc())
-            .limit(1)
-        )
-        if model_version is None:
-            raise ResourceNotFoundError(
-                "No active model version exists - register one before running inference"
-            )
-        return model_version
-
     def create_model_version(self, payload: ModelVersionCreate) -> ModelVersion:
         model_version = ModelVersion(**payload.model_dump())
         self.db.add(model_version)
@@ -359,29 +431,166 @@ class EmergencyRepository:
         self.db.refresh(model_version)
         return model_version
 
-    def create_prediction(
-        self, assessment_id: UUID, payload: AiPredictionCreate
-    ) -> AiPrediction:
-        assessment = self.db.get(TriageAssessment, assessment_id)
+    def create_esi_prediction(
+        self, assessment_id: UUID
+    ) -> EsiPredictionResponse:
+        assessment = self.db.scalar(
+            select(TriageAssessment)
+            .where(TriageAssessment.assessment_id == assessment_id)
+            .with_for_update()
+        )
         if assessment is None:
-            raise ResourceNotFoundError("Triage assessment not found")
-        if not assessment.ready_for_inference:
-            raise InvalidStateError(
-                "A complete, valid vital-sign snapshot is required before AI inference"
+            raise ResourceNotFoundError(
+                "Không tìm thấy triage assessment với ID đã cho",
+                code="ASSESSMENT_NOT_FOUND"
             )
-        if self.db.get(ModelVersion, payload.model_version_id) is None:
-            raise ResourceNotFoundError("Model version not found")
+            
+        existing_prediction = self.db.scalar(
+            select(AiPrediction).where(AiPrediction.assessment_id == assessment_id)
+        )
+        if existing_prediction:
+            raise ConflictError(
+                "Assessment này đã có kết quả dự đoán AI. Sử dụng GET để xem kết quả hiện có.",
+                code="PREDICTION_ALREADY_EXISTS"
+            )
+        
+        if not assessment.ready_for_inference:
+            raise PredictionPreconditionError(
+                "ASSESSMENT_NOT_READY",
+                "Dữ liệu sinh hiệu chưa đầy đủ để chạy AI dự đoán"
+            )
+            
+        active_model = self.db.scalar(
+            select(ModelVersion)
+            .where(ModelVersion.status == 'active')
+            .order_by(ModelVersion.created_at.desc())
+            .limit(1)
+        )
+        if not active_model:
+            raise PredictionPreconditionError(
+                "NO_ACTIVE_MODEL",
+                "Không có model AI nào ở trạng thái active"
+            )
+
+        visit = self.get_visit(assessment.visit_id)
+        patient = self.db.get(Patient, visit.patient_id)
+        if not patient.date_of_birth or patient.biological_sex not in ("male", "female"):
+            raise PredictionPreconditionError(
+                "PATIENT_DATA_INCOMPLETE",
+                "Thiếu thông tin bệnh nhân cần thiết (tuổi hoặc giới tính)"
+            )
+
+        today = datetime.now(timezone.utc).date()
+        age = today.year - patient.date_of_birth.year - ((today.month, today.day) < (patient.date_of_birth.month, patient.date_of_birth.day))
+
+        vitals = self.list_assessment_vitals(assessment_id)
+        if not vitals:
+            raise PredictionPreconditionError("ASSESSMENT_NOT_READY", "Không tìm thấy dữ liệu sinh hiệu")
+        
+        latest_vitals = vitals[-1]
+        required_fields = [
+            latest_vitals.temperature_c,
+            latest_vitals.heart_rate_bpm,
+            latest_vitals.respiratory_rate_bpm,
+            latest_vitals.spo2_percent,
+            latest_vitals.systolic_bp_mmhg,
+            latest_vitals.diastolic_bp_mmhg,
+        ]
+        if any(v is None for v in required_fields):
+            raise PredictionPreconditionError(
+                "ASSESSMENT_NOT_READY", 
+                "Bản ghi sinh hiệu mới nhất bị thiếu dữ liệu bắt buộc"
+            )
+
+        # Tích hợp NLP Pipeline, kết hợp chief_complaint và symptom_description
+        nlp_engine = MockNlpService()
+        try:
+            full_symptom_text = assessment.chief_complaint
+            if assessment.symptom_description:
+                full_symptom_text += f". {assessment.symptom_description}"
+            processed_symptoms = nlp_engine.process_symptoms(full_symptom_text)
+        except Exception as e:
+            logger.error(f"NLP Pipeline failed for assessment {assessment_id}: {e}")
+            raise NlpProcessingError(f"Quá trình trích xuất triệu chứng NLP thất bại: {str(e)}")
+
+        input_data = EsiPredictionInput(
+            assessment_id=assessment_id,
+            chief_complaint=full_symptom_text,
+            processed_symptoms=processed_symptoms,
+            patient_demographics=PatientDemographics(
+                age=age,
+                biological_sex=patient.biological_sex
+            ),
+            vital_signs=VitalSignsSnapshot(
+                temperature_c=latest_vitals.temperature_c,
+                heart_rate_bpm=latest_vitals.heart_rate_bpm,
+                respiratory_rate_bpm=latest_vitals.respiratory_rate_bpm,
+                spo2_percent=latest_vitals.spo2_percent,
+                systolic_bp_mmhg=latest_vitals.systolic_bp_mmhg,
+                diastolic_bp_mmhg=latest_vitals.diastolic_bp_mmhg
+            )
+        )
+        
+        engine = MockAiTriageEngine()
+        requested_at = datetime.now(timezone.utc)
+        
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        try:
+            future = executor.submit(engine.predict, input_data)
+            # Giới hạn thời gian tối đa là 5 giây
+            predicted_esi, confidence, probabilities, xai_explanation, latency_ms = future.result(timeout=5.0)
+        except concurrent.futures.TimeoutError:
+            logger.error(f"AI Triage Engine timed out for assessment {assessment_id}")
+            # Lưu lịch sử dự đoán thất bại do timeout
+            failed_prediction = AiPrediction(
+                assessment_id=assessment_id,
+                model_version_id=active_model.model_version_id,
+                status="failed",
+                requested_at=requested_at,
+                completed_at=datetime.now(timezone.utc),
+                input_snapshot=input_data.model_dump(mode="json"),
+                error_code="TIMEOUT",
+                error_message="Quá thời gian chờ dự đoán (5 giây)",
+            )
+            self.db.add(failed_prediction)
+            self._commit()
+            raise AiTimeoutError("Mô hình AI phản hồi quá chậm (vượt quá 5 giây).")
+        except Exception as e:
+            logger.error(f"AI Triage Engine failed for assessment {assessment_id}: {e}")
+            # Lưu lịch sử dự đoán thất bại vào DB
+            failed_prediction = AiPrediction(
+                assessment_id=assessment_id,
+                model_version_id=active_model.model_version_id,
+                status="failed",
+                requested_at=requested_at,
+                completed_at=datetime.now(timezone.utc),
+                input_snapshot=input_data.model_dump(mode="json"),
+                error_code="AI_SERVICE_FAILED",
+                error_message=str(e),
+            )
+            self.db.add(failed_prediction)
+            self._commit()  # Commit immediately to ensure failure record is saved despite the exception
+            raise AiServiceError(f"Mô hình AI gặp lỗi khi dự đoán: {str(e)}")
+        finally:
+            executor.shutdown(wait=False)
+        
         prediction = AiPrediction(
             assessment_id=assessment_id,
+            model_version_id=active_model.model_version_id,
             status="succeeded",
-            completed_at=payload.completed_at or datetime.now(timezone.utc),
-            **payload.model_dump(exclude={"completed_at"}),
+            requested_at=requested_at,
+            completed_at=datetime.now(timezone.utc),
+            predicted_esi=predicted_esi,
+            confidence=confidence,
+            input_snapshot=input_data.model_dump(mode="json"),
+            class_probabilities=probabilities.model_dump(mode="json"),
+            xai_explanation=xai_explanation.model_dump(mode="json"),
+            latency_ms=latency_ms
         )
         self.db.add(prediction)
-        assessment.ready_for_inference = True
         self._flush()
         self._audit(
-            "AI_PREDICTION_SAVED",
+            "AI_PREDICTION_CREATED",
             "ai_predictions",
             prediction.prediction_id,
             visit_id=assessment.visit_id,
@@ -392,7 +601,47 @@ class EmergencyRepository:
         )
         self._commit()
         self.db.refresh(prediction)
-        return prediction
+        
+        model_version_str = f"{active_model.model_name}-{active_model.version}"
+        
+        return EsiPredictionResponse(
+            prediction_id=prediction.prediction_id,
+            assessment_id=assessment_id,
+            model_version_id=active_model.model_version_id,
+            model_version=model_version_str,
+            predicted_esi=predicted_esi,
+            confidence=confidence,
+            class_probabilities=probabilities,
+            xai_explanation=xai_explanation,
+            input_snapshot=input_data,
+            latency_ms=latency_ms,
+            predicted_at=prediction.completed_at
+        )
+
+    def _calculate_priority_score(
+        self,
+        effective_esi: int,
+        waiting_seconds: int,
+        policy: QueuePolicy,
+    ) -> Decimal:
+        esi_component = Decimal(6 - effective_esi) * policy.esi_weight
+        waiting_minutes = Decimal(max(0, waiting_seconds)) / Decimal(60)
+        time_component = waiting_minutes * policy.waiting_time_weight
+        return round(esi_component + time_component, 4)
+
+    def _get_active_queue_policy(self, policy_id: UUID | None = None) -> QueuePolicy:
+        policy = (
+            self.db.get(QueuePolicy, policy_id)
+            if policy_id
+            else self.db.scalar(
+                select(QueuePolicy)
+                .where(QueuePolicy.active.is_(True))
+                .order_by(QueuePolicy.effective_from.desc())
+            )
+        )
+        if policy is None:
+            raise ResourceNotFoundError("No matching queue policy was found")
+        return policy
 
     def create_review(
         self, prediction_id: UUID, payload: ClinicalReviewCreate
@@ -407,14 +656,85 @@ class EmergencyRepository:
         if payload.decision == "overridden" and payload.final_esi == prediction.predicted_esi:
             raise InvalidStateError("An overridden review must change the AI ESI value")
 
-        review = ClinicalReview(prediction_id=prediction_id, **payload.model_dump())
+        review = ClinicalReview(
+            review_id=uuid4(),
+            prediction_id=prediction_id,
+            **payload.model_dump(),
+        )
         self.db.add(review)
         assessment = self.db.get(TriageAssessment, prediction.assessment_id)
         if assessment is None:
             raise ResourceNotFoundError("Triage assessment not found")
-        visit = self.get_visit(assessment.visit_id)
-        visit.status = "awaiting_review"
-        visit.updated_at = datetime.now(timezone.utc)
+
+        now = datetime.now(timezone.utc)
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == assessment.visit_id).with_for_update()
+        )
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+
+        policy = self._get_active_queue_policy()
+
+        # Check if an active queue entry exists for this visit using pessimistic lock
+        active_entry = self.db.scalar(
+            select(QueueEntry)
+            .where(
+                QueueEntry.visit_id == visit.visit_id,
+                QueueEntry.status.in_(["waiting", "called"]),
+            )
+            .with_for_update()
+        )
+
+        if active_entry is not None:
+            waiting_seconds = max(0, int((now - _ensure_utc(active_entry.entered_at)).total_seconds()))
+            active_entry.effective_esi = payload.final_esi
+            active_entry.waiting_seconds = waiting_seconds
+            active_entry.policy_id = policy.policy_id
+            active_entry.priority_score = self._calculate_priority_score(
+                payload.final_esi, waiting_seconds, policy
+            )
+            self._audit(
+                "QUEUE_ENTRY_UPDATED",
+                "queue_entries",
+                active_entry.queue_entry_id,
+                visit_id=visit.visit_id,
+                after_state={
+                    "effective_esi": active_entry.effective_esi,
+                    "priority_score": str(active_entry.priority_score),
+                    "reason": "clinical_review_update",
+                },
+            )
+        else:
+            waiting_seconds = max(0, int((now - _ensure_utc(visit.arrived_at)).total_seconds()))
+            score = self._calculate_priority_score(
+                payload.final_esi, waiting_seconds, policy
+            )
+            entry = QueueEntry(
+                queue_entry_id=uuid4(),
+                visit_id=visit.visit_id,
+                policy_id=policy.policy_id,
+                effective_esi=payload.final_esi,
+                priority_score=score,
+                waiting_seconds=waiting_seconds,
+                status="waiting",
+                entered_at=now,
+            )
+            self.db.add(entry)
+            self._flush()
+            self._audit(
+                "QUEUE_ENTRY_CREATED",
+                "queue_entries",
+                entry.queue_entry_id,
+                visit_id=visit.visit_id,
+                after_state={
+                    "effective_esi": entry.effective_esi,
+                    "priority_score": str(score),
+                    "reason": "clinical_review_enqueued",
+                },
+            )
+
+        visit.status = "queued"
+        visit.updated_at = now
         self._flush()
         self._audit(
             "CLINICAL_REVIEW_CREATED",
@@ -431,26 +751,56 @@ class EmergencyRepository:
     def create_queue_entry(
         self, visit_id: UUID, payload: QueueEntryCreate
     ) -> QueueEntry:
-        visit = self.get_visit(visit_id)
-        policy = (
-            self.db.get(QueuePolicy, payload.policy_id)
-            if payload.policy_id
-            else self.db.scalar(
-                select(QueuePolicy)
-                .where(QueuePolicy.active.is_(True))
-                .order_by(QueuePolicy.effective_from.desc())
-            )
+        now = datetime.now(timezone.utc)
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == visit_id).with_for_update()
         )
-        if policy is None:
-            raise ResourceNotFoundError("No matching queue policy was found")
+        if visit is None:
+            raise ResourceNotFoundError("ED visit not found")
+
+        policy = self._get_active_queue_policy(payload.policy_id)
+
+        # Check active entry with lock to avoid duplicate active queue entries
+        active_entry = self.db.scalar(
+            select(QueueEntry)
+            .where(
+                QueueEntry.visit_id == visit_id,
+                QueueEntry.status.in_(["waiting", "called"]),
+            )
+            .with_for_update()
+        )
+
         score = payload.priority_score
         if score is None:
-            score = (
-                Decimal(6 - payload.effective_esi) * policy.esi_weight
-                + (Decimal(payload.waiting_seconds) / Decimal(60))
-                * policy.waiting_time_weight
+            score = self._calculate_priority_score(
+                payload.effective_esi, payload.waiting_seconds, policy
             )
+
+        if active_entry is not None:
+            before_score = str(active_entry.priority_score)
+            active_entry.policy_id = policy.policy_id
+            active_entry.effective_esi = payload.effective_esi
+            active_entry.priority_score = score
+            active_entry.waiting_seconds = payload.waiting_seconds
+            if payload.reassessment_due_at is not None:
+                active_entry.reassessment_due_at = payload.reassessment_due_at
+            visit.status = "queued"
+            visit.updated_at = now
+            self._flush()
+            self._audit(
+                "QUEUE_ENTRY_UPDATED",
+                "queue_entries",
+                active_entry.queue_entry_id,
+                visit_id=visit_id,
+                before_state={"priority_score": before_score},
+                after_state={"effective_esi": active_entry.effective_esi, "priority_score": str(score)},
+            )
+            self._commit()
+            self.db.refresh(active_entry)
+            return active_entry
+
         entry = QueueEntry(
+            queue_entry_id=uuid4(),
             visit_id=visit_id,
             policy_id=policy.policy_id,
             effective_esi=payload.effective_esi,
@@ -458,10 +808,11 @@ class EmergencyRepository:
             waiting_seconds=payload.waiting_seconds,
             reassessment_due_at=payload.reassessment_due_at,
             status="waiting",
+            entered_at=now,
         )
         self.db.add(entry)
         visit.status = "queued"
-        visit.updated_at = datetime.now(timezone.utc)
+        visit.updated_at = now
         self._flush()
         self._audit(
             "QUEUE_ENTRY_CREATED",
@@ -474,12 +825,12 @@ class EmergencyRepository:
         self.db.refresh(entry)
         return entry
 
-    def list_queue(self, *, limit: int) -> list[QueueEntry]:
+    def list_queue(self, *, limit: int = 100) -> list[QueueEntry]:
         return list(
             self.db.scalars(
                 select(QueueEntry)
                 .where(QueueEntry.status.in_(["waiting", "called", "exception"]))
-                .order_by(QueueEntry.priority_score.desc().nullslast(), QueueEntry.entered_at)
+                .order_by(QueueEntry.priority_score.desc().nullslast(), QueueEntry.entered_at.asc())
                 .limit(limit)
             )
         )
@@ -487,7 +838,10 @@ class EmergencyRepository:
     def update_queue_entry(
         self, queue_entry_id: UUID, payload: QueueEntryUpdate
     ) -> QueueEntry:
-        entry = self.db.get(QueueEntry, queue_entry_id)
+        now = datetime.now(timezone.utc)
+        entry = self.db.scalar(
+            select(QueueEntry).where(QueueEntry.queue_entry_id == queue_entry_id).with_for_update()
+        )
         if entry is None:
             raise ResourceNotFoundError("Queue entry not found")
         before = entry.status
@@ -495,7 +849,19 @@ class EmergencyRepository:
         if payload.waiting_seconds is not None:
             entry.waiting_seconds = payload.waiting_seconds
         if payload.status == "closed":
-            entry.closed_at = datetime.now(timezone.utc)
+            entry.closed_at = now
+
+        visit = self.db.scalar(
+            select(EdVisit).where(EdVisit.visit_id == entry.visit_id).with_for_update()
+        )
+        if visit is not None:
+            if payload.status == "in_treatment" and visit.status != "in_treatment":
+                visit.status = "in_treatment"
+                visit.updated_at = now
+            elif payload.status == "waiting" and visit.status != "queued":
+                visit.status = "queued"
+                visit.updated_at = now
+
         self._audit(
             "QUEUE_ENTRY_UPDATED",
             "queue_entries",

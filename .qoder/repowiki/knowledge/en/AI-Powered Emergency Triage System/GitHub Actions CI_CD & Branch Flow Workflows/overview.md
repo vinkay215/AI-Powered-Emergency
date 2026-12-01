@@ -1,1 +1,0 @@
-GitHub Actions workflows that enforce branch merge policies, run backend/frontend CI checks on pushes and pull requests, and provide a placeholder CD pipeline triggered by version tags.

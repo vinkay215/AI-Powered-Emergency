@@ -1,4 +1,0 @@
-- Domain enums are modeled as string literal union types paired with a `Record<EnumType, string>` label map (e.g. `EdBedZone` with `ED_ZONE_LABELS`, `EdDisposition` with `ED_DISPOSITION_LABELS`, `EdVisitStatus` with `ED_VISIT_STATUS_LABELS`).
-- Route-level concerns are kept out of page components: authentication and authorization logic lives in a dedicated middleware (`proxy.ts`) that delegates to `@/lib/auth` helpers rather than duplicating checks inside handlers.
-- Global application state and services are injected through nested React context providers in the root layout (`QueryProvider` → `AuthProvider` → `BedProvider`) instead of being passed as props.
-- Cross-cutting TypeScript declarations for third-party libraries are isolated in `*.d.ts` files under `src/types/` (e.g. `lucide.d.ts`) rather than scattered inline.

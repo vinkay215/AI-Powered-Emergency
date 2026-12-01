@@ -1,1 +1,0 @@
-Next.js App Router (client components marked with `"use client"`), React Context + Zustand (`@/stores/useAuthStore`) for auth state, TanStack Query (`@tanstack/react-query`) for server data caching, Base UI (`@base-ui/react`) primitives styled with `class-variance-authority` and Tailwind CSS, Lucide icons.

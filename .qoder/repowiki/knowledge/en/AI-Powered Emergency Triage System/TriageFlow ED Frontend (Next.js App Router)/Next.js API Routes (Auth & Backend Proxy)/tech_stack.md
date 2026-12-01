@@ -1,1 +1,0 @@
-Next.js App Router server routes using `next/server`'s `NextResponse` and `next/headers` for cookie access; JWT bearer tokens stored in httpOnly cookies defined in `@/lib/auth`.

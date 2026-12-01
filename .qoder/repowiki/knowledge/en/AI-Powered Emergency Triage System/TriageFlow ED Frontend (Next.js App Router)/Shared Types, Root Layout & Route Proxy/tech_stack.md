@@ -1,1 +1,0 @@
-Next.js App Router (layout + middleware), TanStack Query provider, role-based auth via `@/lib/auth`, lucide-react icons.

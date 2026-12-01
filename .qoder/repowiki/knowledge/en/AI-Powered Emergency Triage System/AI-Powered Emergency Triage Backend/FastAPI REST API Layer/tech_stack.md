@@ -1,1 +1,0 @@
-FastAPI with Pydantic v2 schemas, SQLAlchemy ORM sessions, Bearer JWT authentication via `fastapi.security.HTTPBearer`, and PostgreSQL health probing through raw SQL.

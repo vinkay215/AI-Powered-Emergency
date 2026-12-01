@@ -1,6 +1,0 @@
-- Every page is a client component declared with the `"use client"` directive at the top of the file.
-- All nurse pages wrap their content in `<AppShell role="nurse" title=... subtitle=...>` to provide consistent shell chrome.
-- Cross-page patient and bed state is read/written exclusively via the `useBeds()` hook from `@/lib/bed-store` rather than local React state.
-- Form inputs are validated with a per-page Zod schema passed to `react-hook-form` through `zodResolver`, and errors are rendered inline next to each field.
-- User feedback after mutations is shown via `sonner`'s `toast.success` / `toast.error` instead of alerts or inline banners.
-- Navigation between steps uses Next `Link` for declarative routes and `useRouter().push` for programmatic redirects after successful submissions.

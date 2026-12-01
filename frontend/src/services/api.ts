@@ -1,3 +1,5 @@
+import { useAuthStore } from "@/stores/useAuthStore";
+
 const API_URL = "/api/backend";
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -9,10 +11,12 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as
-      | { detail?: string }
-      | null;
-    throw new Error(body?.detail ?? `API request failed (${response.status})`);
+    const body = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+      detail?: string;
+    } | null;
+    const errorMsg = body?.error?.message || body?.detail || `API request failed (${response.status})`;
+    throw new Error(errorMsg);
   }
   return response.json() as Promise<T>;
 }
@@ -69,14 +73,11 @@ export type SymptomsMedicalHistoryPayload = {
 export type QueueEntry = {
   queue_entry_id: string;
   visit_id: string;
-  policy_id: string;
   effective_esi: number | null;
   priority_score: string | null;
   waiting_seconds: number;
   status: string;
   entered_at: string;
-  closed_at: string | null;
-  reassessment_due_at: string | null;
 };
 
 export type EmergencyBed = {
@@ -125,8 +126,8 @@ export function createTriageAssessment(
 
 export function saveAiPrediction(
   assessmentId: string,
-  payload: AiPredictionCreate
-): Promise<AiPrediction> {
+  payload: Record<string, unknown>
+) {
   return apiRequest(`/api/v1/triage-assessments/${assessmentId}/ai-predictions`, {
     method: "POST",
     body: JSON.stringify(payload),
@@ -135,8 +136,8 @@ export function saveAiPrediction(
 
 export function reviewAiPrediction(
   predictionId: string,
-  payload: ClinicalReviewCreate
-): Promise<ClinicalReview> {
+  payload: Record<string, unknown>
+) {
   return apiRequest(`/api/v1/ai-predictions/${predictionId}/clinical-review`, {
     method: "POST",
     body: JSON.stringify(payload),
@@ -151,168 +152,72 @@ export function listBeds(): Promise<EmergencyBed[]> {
   return apiRequest("/api/v1/beds", { cache: "no-store" });
 }
 
-// ————————————————————————————————————————————————
-// Payload/response types khớp backend `app/schemas/emergency.py`.
-// Decimal (Pydantic) serialize thành string trong JSON.
-// ————————————————————————————————————————————————
 
-export type AiPredictionCreate = {
-  model_version_id: string;
-  predicted_esi: number;
-  confidence: number;
-  input_snapshot: Record<string, unknown>;
-  class_probabilities?: Record<string, unknown> | null;
-  xai_explanation?: Record<string, unknown> | null;
-  latency_ms?: number | null;
-  completed_at?: string | null;
+// ---------------------------------------------------------------------------
+// ESI Prediction types — mirrors backend EsiPredictionResponse + XAI schemas
+// ---------------------------------------------------------------------------
+
+export type ShapFeatureContribution = {
+  feature_name: string;
+  /** Actual value of the feature. Backend sends Decimal as string (e.g. "94.0"). */
+  feature_value: number | string;
+  /** SHAP contribution. Backend may send Decimal as string (e.g. "-0.22"). */
+  shap_value: number | string;
 };
 
-export type AiPrediction = {
+export type XaiExplanation = {
+  /** SHAP values per feature. Backend may send Decimal as string. */
+  shap_values: Record<string, number | string>;
+  top_contributing_factors: ShapFeatureContribution[];
+  /** Base prediction value (mean). Backend may send Decimal as string. */
+  base_value: number | string;
+};
+
+export type EsiClassProbabilities = {
+  esi_1: number | string;
+  esi_2: number | string;
+  esi_3: number | string;
+  esi_4: number | string;
+  esi_5: number | string;
+};
+
+export type EsiPredictionResponse = {
   prediction_id: string;
   assessment_id: string;
   model_version_id: string;
-  status: string;
-  requested_at: string;
-  completed_at: string | null;
-  predicted_esi: number | null;
-  confidence: string | null;
+  model_version: string;
+  predicted_esi: number;
+  /** Backend may send Decimal as string. */
+  confidence: number | string;
+  class_probabilities: EsiClassProbabilities;
+  xai_explanation: XaiExplanation;
   input_snapshot: Record<string, unknown>;
-  class_probabilities: Record<string, unknown> | null;
-  xai_explanation: Record<string, unknown> | null;
-  latency_ms: number | null;
-  error_code: string | null;
-  error_message: string | null;
+  latency_ms: number;
+  predicted_at: string;
 };
 
-export type ClinicalReviewCreate = {
-  doctor_id: string;
-  decision: "confirmed" | "overridden";
-  final_esi: number;
-  /** Bắt buộc (≥ 5 ký tự) khi decision = "overridden". */
-  override_reason?: string | null;
-};
-
-export type ClinicalReview = ClinicalReviewCreate & {
-  review_id: string;
-  prediction_id: string;
-  reviewed_at: string;
-};
-
-export type QueueEntryCreate = {
-  policy_id?: string | null;
-  effective_esi: number;
-  waiting_seconds?: number;
-  priority_score?: number | string | null;
-  reassessment_due_at?: string | null;
-};
-
-export type QueueStatus =
-  | "waiting"
-  | "called"
-  | "paused"
-  | "in_treatment"
-  | "closed"
-  | "exception";
-
-export type QueueEntryUpdate = {
-  status: QueueStatus;
-  waiting_seconds?: number | null;
-};
-
-export type BedAssignmentCreate = {
-  visit_id: string;
-  assigned_by: string;
-  status?: "reserved" | "occupied";
-};
-
-export type BedAssignmentTransition = {
-  status: "occupied" | "released" | "cancelled";
-  actor_id: string;
-  release_note?: string | null;
-};
-
-export type BedAssignment = {
-  assignment_id: string;
-  bed_id: string;
-  visit_id: string;
-  status: string;
-  assigned_at: string;
-  patient_entered_at: string | null;
-  patient_left_at: string | null;
-  assigned_by: string;
-  released_by: string | null;
-  release_note: string | null;
-};
-
-export type AlertCreate = {
-  visit_id: string;
-  prediction_id?: string | null;
-  alert_key: string;
-  alert_type: string;
-  severity: "critical" | "high" | "warning" | "info";
-  esi_level?: number | null;
-  reason: string;
-};
-
-export type Alert = AlertCreate & {
-  alert_id: string;
-  status: string;
-  created_at: string;
-  acknowledged_by: string | null;
-  acknowledged_at: string | null;
-};
-
-export function enqueueVisit(
-  visitId: string,
-  payload: QueueEntryCreate
-): Promise<QueueEntry> {
-  return apiRequest(`/api/v1/visits/${visitId}/queue`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+/**
+ * Gọi endpoint ESI prediction (POST /esi-prediction).
+ * Trả về kết quả dự đoán kèm SHAP explanation.
+ */
+export function requestEsiPrediction(
+  assessmentId: string
+): Promise<EsiPredictionResponse> {
+  return apiRequest(
+    `/api/v1/triage-assessments/${assessmentId}/esi-prediction`,
+    { method: "POST" }
+  );
 }
-
-export function updateQueueEntry(
-  queueEntryId: string,
-  payload: QueueEntryUpdate
-): Promise<QueueEntry> {
-  return apiRequest(`/api/v1/queue/${queueEntryId}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function assignBed(
-  bedId: string,
-  payload: BedAssignmentCreate
-): Promise<BedAssignment> {
-  return apiRequest(`/api/v1/beds/${bedId}/assignments`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function transitionBedAssignment(
-  assignmentId: string,
-  payload: BedAssignmentTransition
-): Promise<BedAssignment> {
-  return apiRequest(`/api/v1/bed-assignments/${assignmentId}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function createAlert(payload: AlertCreate): Promise<Alert> {
-  return apiRequest("/api/v1/alerts", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
 
 export type TriagePrediction = {
   esiLevel: number;
+  /** Confidence (0-1). May be a Decimal string from backend — consumers should coerce. */
   confidence: number;
+  classProbabilities?: EsiClassProbabilities;
+  xaiExplanation?: XaiExplanation;
+  modelVersion?: string;
+  predictionId?: string;
+  latencyMs?: number;
 };
 
 export type SubmitIntakeResponse = {
@@ -326,16 +231,115 @@ export type SubmitIntakeResponse = {
  * Sẽ được thay bằng API triage thật khi endpoint intake hoàn tất.
  */
 export async function submitPatientIntake(
-  data: unknown
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data: any
 ): Promise<SubmitIntakeResponse> {
-  await new Promise((resolve) => setTimeout(resolve, 1500));
+  const userId = useAuthStore.getState().user?.id;
+  if (!userId) {
+    throw new Error("Không tìm thấy thông tin người dùng. Vui lòng đăng nhập lại.");
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const getNum = (val: any) => (val !== "" && val !== undefined && val !== null) ? Number(val) : null;
+
+  // 1. Create Patient
+  const safeName = (data.name || "UNNAMED").toUpperCase().replace(/\s+/g, '-');
+  const patientCode = `${safeName}-${Date.now().toString().slice(-4)}`;
+  const biological_sex = data.gender === "Nam" ? "male" : data.gender === "Nữ" ? "female" : "other";
+  
+  let date_of_birth = null;
+  if (data.age) {
+    const year = new Date().getFullYear() - Number(data.age);
+    date_of_birth = `${year}-01-01`;
+  }
+  
+  const patient = await createPatient({
+    patient_code: patientCode,
+    date_of_birth,
+    biological_sex,
+    is_deidentified: false,
+    emergency_contacts: [],
+  });
+
+  // 2. Create Visit
+  const visitCode = `VS-${Date.now().toString().slice(-6)}`;
+  const today = new Date().toISOString().split("T")[0];
+  const arrived_at = new Date(`${today}T${data.arrivalTime || "00:00"}:00`).toISOString();
+  
+  const visit = await createEdVisit({
+    visit_code: visitCode,
+    patient_id: patient.patient_id,
+    arrived_at,
+    arrival_method: "walk_in",
+  });
+
+  // 3. Create Assessment
+  let consciousness_level = "alert";
+  if (data.mentalStatus === "Lơ mơ") consciousness_level = "voice";
+  else if (data.mentalStatus === "Hôn mê") consciousness_level = "unresponsive";
+  else if (data.mentalStatus === "Kích thích") consciousness_level = "unknown";
+
+  const vital_signs = [];
+  const temp = getNum(data.temperature);
+  const hr = getNum(data.heartRate);
+  const rr = getNum(data.respiratoryRate);
+  const spo2 = getNum(data.spo2);
+  const sysBp = getNum(data.systolicBp);
+  const diaBp = getNum(data.diastolicBp);
+
+  if (temp !== null || hr !== null || rr !== null || spo2 !== null || sysBp !== null || diaBp !== null) {
+    vital_signs.push({
+      measured_at: new Date().toISOString(),
+      temperature_c: temp,
+      heart_rate_bpm: hr,
+      respiratory_rate_bpm: rr,
+      spo2_percent: spo2,
+      systolic_bp_mmhg: sysBp,
+      diastolic_bp_mmhg: diaBp,
+      source: "manual",
+      recorded_by: userId
+    });
+  }
+
+  const assessment = await createTriageAssessment(visit.visit_id, {
+    assessed_at: new Date().toISOString(),
+    chief_complaint: data.chiefComplaint,
+    medical_history: data.medicalHistory || null,
+    pain_score: getNum(data.painScore),
+    consciousness_level,
+    recorded_by: userId,
+    vital_signs,
+    ready_for_inference: false
+  });
+
+  // 4. Gọi ESI Prediction nếu assessment ready_for_inference
+  let prediction: TriagePrediction | undefined;
+  if (assessment.ready_for_inference) {
+    try {
+      const esiResult = await requestEsiPrediction(assessment.assessment_id);
+      const rawConf = esiResult.confidence;
+      prediction = {
+        esiLevel: esiResult.predicted_esi,
+        confidence: typeof rawConf === "string" ? parseFloat(rawConf) : rawConf,
+        classProbabilities: esiResult.class_probabilities,
+        xaiExplanation: esiResult.xai_explanation,
+        modelVersion: esiResult.model_version,
+        predictionId: esiResult.prediction_id,
+        latencyMs: esiResult.latency_ms,
+      };
+    } catch (err) {
+      // ESI prediction failed — vẫn trả success cho intake, chỉ thiếu prediction
+      console.warn("ESI prediction failed:", err);
+    }
+  }
 
   return {
     success: true,
-    message: "Dữ liệu intake đã được gửi thành công",
-    prediction: {
-      esiLevel: Math.floor(Math.random() * 5) + 1,
-      confidence: 0.75 + Math.random() * 0.2,
-    },
+    message: prediction
+      ? "Dữ liệu patient encounter đã được lưu và AI đã dự đoán ESI thành công"
+      : assessment.ready_for_inference
+        ? "Dữ liệu đã lưu nhưng AI prediction gặp lỗi. Vui lòng thử lại sau."
+        : "Dữ liệu đã lưu thành công. Vui lòng nhập đầy đủ 6 chỉ số sinh hiệu để AI dự đoán ESI.",
+    prediction,
   };
 }

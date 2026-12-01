@@ -1,48 +1,18 @@
 import { NextResponse } from "next/server";
-import {
-  ACCESS_TOKEN_COOKIE,
-  BACKEND_ROLE_MAP,
-  type AuthUser,
-} from "@/lib/auth";
-import {
-  authenticateDemoAccount,
-  signDemoAccessToken,
-} from "@/lib/demo-auth";
+import { ACCESS_TOKEN_COOKIE, type AuthUser } from "@/lib/auth";
+import type { UserRole } from "@/types";
 
 const API_URL =
   process.env.BACKEND_API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
   "http://localhost:8000";
 
-const ROLE_MAP = BACKEND_ROLE_MAP;
-
-function setSessionCookie(
-  response: NextResponse,
-  token: string,
-  maxAge: number
-) {
-  response.cookies.set(ACCESS_TOKEN_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge,
-  });
-}
-
-function demoLoginResponse(identifier: string, password: string) {
-  const user = authenticateDemoAccount(identifier, password);
-  if (!user) {
-    return NextResponse.json(
-      { error: "Tên đăng nhập/email hoặc mật khẩu không đúng" },
-      { status: 401 }
-    );
-  }
-  const { token, expiresIn } = signDemoAccessToken(user);
-  const response = NextResponse.json({ user, mode: "demo" });
-  setSessionCookie(response, token, expiresIn);
-  return response;
-}
+const ROLE_MAP: Record<string, UserRole> = {
+  administrator: "admin",
+  nurse: "nurse",
+  doctor: "doctor",
+  ed_manager: "manager",
+};
 
 export async function POST(request: Request) {
   const body = (await request.json()) as {
@@ -73,10 +43,6 @@ export async function POST(request: Request) {
       cache: "no-store",
     });
   } catch {
-    // Backend offline — allow demo accounts so UI review still works.
-    if (process.env.NODE_ENV !== "production") {
-      return demoLoginResponse(identifier, password);
-    }
     return NextResponse.json(
       { error: "Không thể kết nối dịch vụ xác thực" },
       { status: 503 }
@@ -98,15 +64,6 @@ export async function POST(request: Request) {
     | null;
 
   if (!backendResponse.ok) {
-    // Prefer demo fallback when backend rejects but credentials match demo set
-    // (e.g. accounts not seeded yet).
-    if (
-      process.env.NODE_ENV !== "production" &&
-      (backendResponse.status === 401 || backendResponse.status === 503)
-    ) {
-      const demoUser = authenticateDemoAccount(identifier, password);
-      if (demoUser) return demoLoginResponse(identifier, password);
-    }
     return NextResponse.json(
       {
         error:
@@ -141,10 +98,12 @@ export async function POST(request: Request) {
   };
 
   const response = NextResponse.json({ user });
-  setSessionCookie(
-    response,
-    backendBody.access_token,
-    backendBody.expires_in ?? 60 * 60
-  );
+  response.cookies.set(ACCESS_TOKEN_COOKIE, backendBody.access_token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: backendBody.expires_in ?? 60 * 60,
+  });
   return response;
 }

@@ -1,1 +1,0 @@
-Next.js frontend that wires role-based pages, a shared auth/layout shell, and API routes into a single emergency department triage application backed by an external backend.

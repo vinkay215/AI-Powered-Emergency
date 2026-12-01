@@ -3,17 +3,16 @@
 import { use } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layouts/app-shell";
-import { PageHeader } from "@/components/layouts/PageHeader";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { ArrowLeft, Stethoscope } from "lucide-react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useBeds } from "@/lib/bed-store";
 import { buttonVariants } from "@/components/ui/button";
-import Link from "next/link";
-import { ArrowLeft, Stethoscope } from "lucide-react";
 
 // Validation schema using Zod
 const triageSchema = z.object({
@@ -26,8 +25,8 @@ const triageSchema = z.object({
   temp: z.coerce.number().min(30, "Nhiệt độ không hợp lệ").max(45, "Nhiệt độ không hợp lệ"),
 });
 
-type TriageFormValues = z.output<typeof triageSchema>;
 type TriageFormInput = z.input<typeof triageSchema>;
+type TriageFormValues = z.output<typeof triageSchema>;
 
 export default function NurseTriagePage({ params }: { params: Promise<{ stayId: string }> }) {
   const router = useRouter();
@@ -40,7 +39,7 @@ export default function NurseTriagePage({ params }: { params: Promise<{ stayId: 
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<TriageFormInput, unknown, TriageFormValues>({
+  } = useForm<TriageFormInput, undefined, TriageFormValues>({
     resolver: zodResolver(triageSchema),
     defaultValues: {
       chiefComplaint: patient?.chiefComplaint || "",
@@ -92,7 +91,7 @@ export default function NurseTriagePage({ params }: { params: Promise<{ stayId: 
         </Link>
       </div>
 
-      <div className="his-panel mx-auto max-w-2xl p-6">
+      <div className="max-w-2xl mx-auto rounded-2xl border border-[var(--line)] bg-white p-6 shadow-sm">
         <div className="flex items-center gap-3 mb-6 border-b border-[var(--line)] pb-4">
           <div className="bg-[var(--teal)]/10 p-2 rounded-full text-[var(--teal)]">
             <Stethoscope size={24} />

@@ -1,1 +1,0 @@
-PostgreSQL 16 with schema `ai_emergency_research` is the shared persistence layer consumed by both backend and frontend; Docker Compose is the default local runtime for all services; GitHub Actions provides CI across backend and frontend.

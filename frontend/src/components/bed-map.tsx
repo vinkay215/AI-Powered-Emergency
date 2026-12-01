@@ -32,7 +32,7 @@ export function BedMap({
   return (
     <section
       className={cn(
-        "his-panel p-3 sm:p-5",
+        "rounded-2xl border border-[var(--line)] bg-white/90 p-3 sm:p-5",
         className
       )}
     >

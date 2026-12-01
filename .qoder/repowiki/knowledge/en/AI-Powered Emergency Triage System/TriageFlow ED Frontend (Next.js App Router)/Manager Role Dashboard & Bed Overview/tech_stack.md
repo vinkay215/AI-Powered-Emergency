@@ -1,1 +1,0 @@
-Next.js App Router client components, Tailwind CSS for styling, React state plus a custom WebSocket hook (`useRealtimeEvent`) for live alert updates, and shadcn-style UI primitives (`Card`, `Button`) with Lucide icons.

@@ -116,7 +116,7 @@ export function PatientCarePanel({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <section className="his-panel p-4 sm:p-5">
+      <section className="rounded-2xl border border-[var(--line)] bg-white/90 p-4 sm:p-5">
         <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--ink)] sm:text-lg">
           {title}
         </h2>

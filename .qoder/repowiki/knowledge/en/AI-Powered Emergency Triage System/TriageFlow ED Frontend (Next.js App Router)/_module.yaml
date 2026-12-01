@@ -1,9 +1,0 @@
-schema_version: 1
-module_path: frontend
-title: TriageFlow ED Frontend (Next.js App Router)
-scope:
-    - frontend/
-source_files: []
-depends_on: []
-related_to:
-    - path: infra

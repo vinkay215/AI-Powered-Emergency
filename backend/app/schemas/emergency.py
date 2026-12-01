@@ -28,15 +28,7 @@ VisitStatus = Literal[
 
 
 class AccountCreate(BaseModel):
-    # Seed roles: admin/nurse/doctor/manager. Aliases kept for older clients.
-    role_code: Literal[
-        "admin",
-        "administrator",
-        "nurse",
-        "doctor",
-        "manager",
-        "ed_manager",
-    ]
+    role_code: Literal["administrator", "doctor", "ed_manager", "nurse"]
     display_name: str = Field(min_length=1, max_length=150)
     username: str = Field(min_length=3, max_length=80)
     password: SecretStr = Field(min_length=8)
@@ -112,9 +104,11 @@ class PatientCreate(BaseModel):
     emergency_contacts: list[EmergencyContactCreate] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def one_primary_contact(self) -> "PatientCreate":
+    def validate_patient(self) -> "PatientCreate":
+        if self.date_of_birth and self.date_of_birth > date.today():
+            raise ValueError("Ngày sinh không thể ở trong tương lai")
         if sum(contact.is_primary for contact in self.emergency_contacts) > 1:
-            raise ValueError("A patient can have at most one primary emergency contact")
+            raise ValueError("Bệnh nhân chỉ có thể có tối đa một người liên hệ khẩn cấp chính")
         return self
 
 
@@ -146,6 +140,12 @@ class EdVisitRead(EdVisitCreate, OrmModel):
     updated_at: datetime
 
 
+class EdVisitUpdate(BaseModel):
+    status: VisitStatus | None = None
+    disposition: str | None = Field(default=None, max_length=40)
+    departed_at: datetime | None = None
+
+
 class VitalSignCreate(BaseModel):
     measured_at: datetime
     temperature_c: Decimal | None = Field(default=None, ge=20, le=50)
@@ -167,7 +167,7 @@ class VitalSignCreate(BaseModel):
             and self.diastolic_bp_mmhg is not None
             and self.systolic_bp_mmhg < self.diastolic_bp_mmhg
         ):
-            raise ValueError("Systolic blood pressure must be >= diastolic blood pressure")
+            raise ValueError("Huyết áp tâm thu phải lớn hơn hoặc bằng huyết áp tâm trương")
         return self
 
     @property
@@ -270,7 +270,7 @@ class AiPredictionCreate(BaseModel):
     @model_validator(mode="after")
     def require_input_snapshot(self) -> "AiPredictionCreate":
         if not self.input_snapshot:
-            raise ValueError("AI predictions require a non-empty input snapshot")
+            raise ValueError("Dự đoán AI yêu cầu bản ghi dữ liệu đầu vào không được rỗng")
         return self
 
 
@@ -301,9 +301,9 @@ class ClinicalReviewCreate(BaseModel):
     def validate_override(self) -> "ClinicalReviewCreate":
         reason = (self.override_reason or "").strip()
         if self.decision == "overridden" and len(reason) < 5:
-            raise ValueError("Override reason must contain at least 5 characters")
+            raise ValueError("Lý do thay đổi kết quả (override) phải có ít nhất 5 ký tự")
         if self.decision == "confirmed" and self.override_reason is not None:
-            raise ValueError("Confirmed reviews cannot include an override reason")
+            raise ValueError("Không thể kèm lý do thay đổi khi đã xác nhận kết quả")
         return self
 
 
@@ -337,16 +337,6 @@ class QueueEntryRead(OrmModel):
     entered_at: datetime
     closed_at: datetime | None
     reassessment_due_at: datetime | None
-
-
-class WaitTargetRead(BaseModel):
-    esi: int = Field(ge=1, le=5)
-    target_minutes: int = Field(ge=0)
-
-
-class WaitTargetsResponse(BaseModel):
-    at_risk_ratio: float
-    targets: list[WaitTargetRead]
 
 
 class BedAssignmentCreate(BaseModel):

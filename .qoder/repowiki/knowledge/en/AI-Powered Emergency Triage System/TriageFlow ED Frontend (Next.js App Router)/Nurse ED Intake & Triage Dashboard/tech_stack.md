@@ -1,1 +1,0 @@
-Next.js App Router (client components), React Hook Form + Zod for form validation, sonner for toast notifications, lucide-react icons, and a custom `@/lib/bed-store` for in-memory patient/bed state.

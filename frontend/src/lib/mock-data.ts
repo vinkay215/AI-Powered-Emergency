@@ -16,7 +16,7 @@ export interface PatientRecord {
   visitId: string;
   name: string;
   age: number;
-  sex: "M" | "F";
+  sex: "M" | "F" | "O";
   chiefComplaint: string;
   arrivalAt: string;
   waitMinutes: number;
@@ -221,17 +221,17 @@ export const roleMeta: Record<
   nurse: {
     label: "Điều dưỡng",
     description: "Tiếp nhận BN tại ED, nhập sinh hiệu và gửi triage AI",
-    href: "/nurse/dashboard",
+    href: "/nurse",
   },
   doctor: {
     label: "Bác sĩ",
     description: "Xem hàng đợi ED, xác nhận/override ESI và giải thích XAI",
-    href: "/doctor/dashboard",
+    href: "/doctor",
   },
   manager: {
     label: "Quản lý khoa Cấp cứu",
     description: "Giám sát queue, giường ED và thống kê ca trực trong khoa",
-    href: "/manager/dashboard",
+    href: "/manager",
   },
 };
 

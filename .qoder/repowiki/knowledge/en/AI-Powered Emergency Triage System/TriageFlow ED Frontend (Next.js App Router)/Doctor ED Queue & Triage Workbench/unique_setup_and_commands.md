@@ -1,1 +1,0 @@
-No special build or setup commands; routes are served automatically by Next.js App Router under the `/doctor` path prefix.

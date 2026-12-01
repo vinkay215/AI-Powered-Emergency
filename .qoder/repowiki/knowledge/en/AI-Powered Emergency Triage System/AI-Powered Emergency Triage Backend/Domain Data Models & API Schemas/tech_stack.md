@@ -1,1 +1,0 @@
-SQLAlchemy 2.x DeclarativeBase with PostgreSQL dialect features (JSONB, UUID, Identity columns, server-side defaults via `text(...)`); Pydantic v2 with `model_validator`, `field_validator`, `Annotated` field constraints, and `SecretStr` for passwords.

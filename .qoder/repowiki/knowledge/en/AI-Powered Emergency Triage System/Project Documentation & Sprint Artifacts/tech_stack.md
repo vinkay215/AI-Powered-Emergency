@@ -1,1 +1,0 @@
-Markdown documentation aligned with a monorepo whose runtime stack is Next.js + TypeScript + Tailwind + shadcn/ui (frontend), FastAPI + SQLAlchemy + Pydantic (backend), PostgreSQL (database), scikit-learn/XGBoost/LightGBM/CatBoost with SHAP (AI), and Docker Compose + GitHub Actions (ops).

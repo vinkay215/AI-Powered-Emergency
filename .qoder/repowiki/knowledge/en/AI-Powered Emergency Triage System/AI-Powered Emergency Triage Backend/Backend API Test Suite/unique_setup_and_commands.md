@@ -1,1 +1,0 @@
-PostgreSQL integration tests are disabled by default; run them with `RUN_DATABASE_INTEGRATION_TESTS=1 pytest backend/tests/test_postgres_integration.py` against a running Postgres server hosting the `ai_emergency_research` schema.

@@ -1,1 +1,0 @@
-Pytest-based test suite for the FastAPI emergency backend, covering authentication, patient intake flows, health endpoints, schema validation, and opt-in PostgreSQL integration.
