@@ -1,19 +1,11 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { ACCESS_TOKEN_COOKIE, type AuthUser } from "@/lib/auth";
-import type { UserRole } from "@/types";
+import { ACCESS_TOKEN_COOKIE, mapBackendRole, type AuthUser } from "@/lib/auth";
 
 const API_URL =
   process.env.BACKEND_API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
   "http://localhost:8000";
-
-const ROLE_MAP: Record<string, UserRole> = {
-  administrator: "admin",
-  nurse: "nurse",
-  doctor: "doctor",
-  ed_manager: "manager",
-};
 
 export async function GET() {
   const jar = await cookies();
@@ -51,7 +43,7 @@ export async function GET() {
     display_name: string;
     role: string;
   };
-  const role = ROLE_MAP[authenticated.role];
+  const role = mapBackendRole(authenticated.role);
   if (!role) return NextResponse.json({ user: null }, { status: 403 });
 
   const user: AuthUser = {

@@ -1,18 +1,15 @@
 import { NextResponse } from "next/server";
-import { ACCESS_TOKEN_COOKIE, type AuthUser } from "@/lib/auth";
-import type { UserRole } from "@/types";
+import {
+  ACCESS_TOKEN_COOKIE,
+  formatApiError,
+  mapBackendRole,
+  type AuthUser,
+} from "@/lib/auth";
 
 const API_URL =
   process.env.BACKEND_API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
   "http://localhost:8000";
-
-const ROLE_MAP: Record<string, UserRole> = {
-  administrator: "admin",
-  nurse: "nurse",
-  doctor: "doctor",
-  ed_manager: "manager",
-};
 
 export async function POST(request: Request) {
   const body = (await request.json()) as {
@@ -69,7 +66,7 @@ export async function POST(request: Request) {
         error:
           backendResponse.status === 401
             ? "Tên đăng nhập/email hoặc mật khẩu không đúng"
-            : backendBody?.detail ?? "Đăng nhập thất bại",
+            : formatApiError(backendBody, "Đăng nhập thất bại"),
       },
       { status: backendResponse.status === 401 ? 401 : 502 }
     );
@@ -82,7 +79,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const role = ROLE_MAP[backendBody.user.role];
+  const role = mapBackendRole(backendBody.user.role);
   if (!role) {
     return NextResponse.json(
       { error: "Tài khoản không có vai trò hợp lệ" },

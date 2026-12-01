@@ -1,3 +1,4 @@
+import { formatApiError } from "@/lib/auth";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 const API_URL = "/api/backend";
@@ -11,11 +12,8 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-      detail?: string;
-    } | null;
-    const errorMsg = body?.error?.message || body?.detail || `API request failed (${response.status})`;
+    const body = await response.json().catch(() => null);
+    const errorMsg = formatApiError(body, `API request failed (${response.status})`);
     throw new Error(errorMsg);
   }
   return response.json() as Promise<T>;

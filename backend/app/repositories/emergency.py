@@ -146,7 +146,6 @@ class EmergencyRepository:
     ) -> None:
         self.db.add(
             AuditEvent(
-                audit_event_id=uuid4(),
                 actor_id=actor_id,
                 action=action,
                 entity_type=entity_type,
@@ -182,30 +181,47 @@ class EmergencyRepository:
         self.db.refresh(account)
         return account
 
-    def authenticate(self, username: str, password: str) -> dict | None:
-        row = self.db.execute(
-            select(Account, User, Role)
-            .join(User, User.user_id == Account.user_id)
-            .join(Role, Role.role_id == User.role_id)
-            .where(Account.username == username)
-        ).one_or_none()
-        if row is None:
-            return None
-        account, user, role = row
-        if account.status != "active" or user.status != "active":
-            return None
-        if not verify_password(password, account.password_hash):
-            return None
-
-        account.last_login_at = datetime.now(timezone.utc)
-        self._audit("ACCOUNT_LOGIN", "accounts", account.account_id, actor_id=user.user_id)
-        self._commit()
+    @staticmethod
+    def _serialize_auth_user(account: Account, user: User, role: Role) -> dict:
         return {
             "user_id": user.user_id,
             "username": account.username,
             "display_name": user.display_name,
             "role": role.code,
         }
+
+    def _fetch_active_account_by(self, condition) -> tuple[Account, User, Role] | None:
+        row = self.db.execute(
+            select(Account, User, Role)
+            .join(User, User.user_id == Account.user_id)
+            .join(Role, Role.role_id == User.role_id)
+            .where(condition)
+        ).one_or_none()
+        if row is None:
+            return None
+        account, user, role = row
+        if account.status != "active" or user.status != "active":
+            return None
+        return account, user, role
+
+    def get_authenticated_user(self, user_id: UUID) -> dict | None:
+        row = self._fetch_active_account_by(User.user_id == user_id)
+        if row is None:
+            return None
+        return self._serialize_auth_user(*row)
+
+    def authenticate(self, username: str, password: str) -> dict | None:
+        row = self._fetch_active_account_by(Account.username == username)
+        if row is None:
+            return None
+        account, user, role = row
+        if not verify_password(password, account.password_hash):
+            return None
+
+        account.last_login_at = datetime.now(timezone.utc)
+        self._audit("ACCOUNT_LOGIN", "accounts", account.account_id, actor_id=user.user_id)
+        self._commit()
+        return self._serialize_auth_user(account, user, role)
 
     def create_patient(self, payload: PatientCreate) -> Patient:
         if self.db.scalar(select(Patient).where(Patient.patient_code == payload.patient_code)) is not None:

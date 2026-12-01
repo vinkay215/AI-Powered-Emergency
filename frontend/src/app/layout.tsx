@@ -24,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="vi" className="h-full antialiased">
+    <html lang="vi" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full min-h-dvh flex flex-col overflow-x-hidden font-sans">
         <AuthProvider>
           <BedProvider>

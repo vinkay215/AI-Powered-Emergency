@@ -87,11 +87,46 @@ export function getPostLoginPath(
 }
 
 const BACKEND_ROLE_MAP: Record<string, UserRole> = {
+  admin: "admin",
   administrator: "admin",
   nurse: "nurse",
   doctor: "doctor",
+  manager: "manager",
   ed_manager: "manager",
 };
+
+export function mapBackendRole(role: string | undefined | null): UserRole | null {
+  return typeof role === "string" ? (BACKEND_ROLE_MAP[role] ?? null) : null;
+}
+
+/** Safely convert FastAPI string, validation array [{loc, type, msg}], or custom error JSON into text. */
+export function formatApiError(body: unknown, fallback: string): string {
+  if (!body || typeof body !== "object") return fallback;
+  const record = body as {
+    error?: string | { message?: unknown };
+    detail?: unknown;
+    message?: unknown;
+  };
+  if (typeof record.error === "string" && record.error.trim()) return record.error;
+  if (record.error && typeof record.error === "object" && typeof record.error.message === "string") {
+    return record.error.message;
+  }
+  if (typeof record.detail === "string" && record.detail.trim()) return record.detail;
+  if (Array.isArray(record.detail)) {
+    const msgs = record.detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object" && "msg" in item) {
+          return String((item as { msg?: unknown }).msg ?? "");
+        }
+        return "";
+      })
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join("; ");
+  }
+  if (typeof record.message === "string" && record.message.trim()) return record.message;
+  return fallback;
+}
 
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {

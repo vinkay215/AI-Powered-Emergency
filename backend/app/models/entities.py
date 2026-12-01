@@ -119,7 +119,11 @@ class TriageAssessment(Base):
 
 class VitalSign(Base):
     __tablename__ = "vital_signs"
-    vital_sign_id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    vital_sign_id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        Identity(always=True),
+        primary_key=True,
+    )
     assessment_id: Mapped[UUID] = mapped_column(ForeignKey(f"{DB_SCHEMA}.triage_assessments.assessment_id"))
     measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     temperature_c: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
@@ -271,7 +275,11 @@ class Notification(Base):
 
 class AuditEvent(Base):
     __tablename__ = "audit_events"
-    audit_event_id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    audit_event_id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        Identity(always=True),
+        primary_key=True,
+    )
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
     actor_id: Mapped[UUID | None] = mapped_column(ForeignKey(f"{DB_SCHEMA}.users.user_id"))
     action: Mapped[str] = mapped_column(String(80))
