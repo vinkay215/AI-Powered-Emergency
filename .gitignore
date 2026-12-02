@@ -1,71 +1,18 @@
-# Environment
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
-
-# Dependencies
-node_modules/
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-*$py.class
-.Python
-*.egg-info/
-.eggs/
+!.env.production.example
+.app-db-secret.tmp
+frontend/.env.local
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/
+**/.ruff_cache/
+**/node_modules/
+**/.next/
+**/.next-runtime-tests/
+**/.next-verification/
+**/test-results/
+**/playwright-report/
+data/
 dist/
-build/
-*.tsbuildinfo
-
-# IDE / OS
-.idea/
-.vscode/
-.fleet/
-*.swp
-.DS_Store
-._*
-.AppleDouble
-.LSOverride
-.Spotlight-V100/
-.Trashes/
-Thumbs.db
-ehthumbs.db
-Desktop.ini
-
-# Next.js
-frontend/.next/
-frontend/out/
-frontend/coverage/
-
-# Python / ML
-*.joblib
-*.pkl
-*.h5
-.ipynb_checkpoints/
-ai/models/*.joblib
-ai/models/*.pkl
-!ai/models/.gitkeep
-
-# Logs & caches
-*.log
-.npm/
-.cache/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-coverage.xml
-coverage/
-htmlcov/
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-
-# Docker
-docker-data/
-
-# Secrets & local overrides
-*.pem
-secrets/
-

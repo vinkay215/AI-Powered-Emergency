@@ -1,1012 +1,479 @@
-"""Transactional data access for the existing ED schema."""
+"""Read models and atomic ED actions. Caller owns the database transaction."""
 
-from datetime import datetime, timezone
-from decimal import Decimal
-from uuid import UUID, uuid4
-import logging
-import concurrent.futures
-
-logger = logging.getLogger(__name__)
-
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
-
-from app.core.security import hash_password, verify_password
-from app.models import (
-    Account,
-    AiPrediction,
-    Alert,
-    AuditEvent,
-    BedAssignment,
-    ClinicalReview,
-    EdVisit,
-    EmergencyBed,
-    EmergencyContact,
-    ModelVersion,
-    Notification,
+from uuid import uuid4
+from fastapi import HTTPException
+from sqlalchemy import select, func, update
+from app.core.database import utcnow, aware
+from app.models.entities import (
     Patient,
-    QueueEntry,
-    QueuePolicy,
-    Role,
+    EmergencyContact,
+    EmergencyVisit,
     TriageAssessment,
-    User,
     VitalSign,
+    TriagePrediction,
+    TriageDecision,
+    QueueEntry,
+    Bed,
+    BedAssignment,
+    AuditLog,
+    Notification,
+    User,
 )
-from app.schemas.emergency import (
-    AccountCreate,
-    AiPredictionCreate,
-    AlertCreate,
-    BedAssignmentCreate,
-    BedAssignmentTransition,
-    ClinicalReviewCreate,
-    EdVisitCreate,
-    EdVisitUpdate,
-    EmergencyContactCreate,
-    ModelVersionCreate,
-    NotificationCreate,
-    PatientCreate,
-    QueueEntryCreate,
-    QueueEntryUpdate,
-    TriageAssessmentCreate,
-)
-from app.schemas.ai_prediction import (
-    EsiPredictionInput,
-    PatientDemographics,
-    VitalSignsSnapshot,
-    EsiPredictionResponse,
-)
-from app.services.ai_service import MockAiTriageEngine
-from app.services.nlp_service import MockNlpService
+from app.schemas.contracts import VitalInput
+from app.services.patient import next_patient_code
+from app.core.request_context import current_request_id
+from app.services.realtime import queue_event
 
 
-class RepositoryError(Exception):
-    """Base class for domain-safe repository failures."""
+def code(prefix):
+    return f"{prefix}-{utcnow():%y%m%d}-{uuid4().hex[:10].upper()}"
 
 
-class ResourceNotFoundError(RepositoryError):
-    def __init__(self, message: str, code: str = "NOT_FOUND"):
-        super().__init__(message)
-        self.code = code
-
-
-class ConflictError(RepositoryError):
-    def __init__(self, message: str, code: str = "CONFLICT"):
-        super().__init__(message)
-        self.code = code
-
-
-class InvalidStateError(RepositoryError):
-    pass
-
-
-class PredictionPreconditionError(RepositoryError):
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
-
-
-class NlpProcessingError(Exception):
-    """Raised when the NLP pipeline fails to process symptoms."""
-    def __init__(self, message: str, code: str = "NLP_PROCESSING_FAILED"):
-        super().__init__(message)
-        self.code = code
-
-
-class AiServiceError(Exception):
-    """Raised when the AI model/service encounters an error during prediction."""
-    def __init__(self, message: str, code: str = "AI_SERVICE_FAILED"):
-        super().__init__(message)
-        self.code = code
-
-
-class AiTimeoutError(Exception):
-    """Raised when AI inference exceeds the maximum allowed time."""
-    def __init__(self, message: str, code: str = "TIMEOUT"):
-        super().__init__(message)
-        self.code = code
-
-
-def _ensure_utc(dt: datetime | None) -> datetime:
-    if dt is None:
-        return datetime.now(timezone.utc)
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt
-
-
-class EmergencyRepository:
-    def __init__(self, db: Session):
-        self.db = db
-
-    def _commit(self) -> None:
-        try:
-            self.db.commit()
-        except IntegrityError as exc:
-            self.db.rollback()
-            raise ConflictError("The operation conflicts with existing data") from exc
-
-    def _flush(self) -> None:
-        try:
-            self.db.flush()
-        except IntegrityError as exc:
-            self.db.rollback()
-            raise ConflictError("The operation conflicts with existing data") from exc
-
-    def _audit(
-        self,
-        action: str,
-        entity_type: str,
-        entity_id: UUID | int | str | None,
-        *,
-        actor_id: UUID | None = None,
-        visit_id: UUID | None = None,
-        before_state: dict | None = None,
-        after_state: dict | None = None,
-    ) -> None:
-        self.db.add(
-            AuditEvent(
-                audit_event_id=uuid4(),
-                actor_id=actor_id,
-                action=action,
-                entity_type=entity_type,
-                entity_id=str(entity_id) if entity_id is not None else None,
-                visit_id=visit_id,
-                before_state=before_state,
-                after_state=after_state,
-            )
+def audit(db, actor, action, entity_id, payload=None):
+    db.add(
+        AuditLog(
+            user_id=actor.id,
+            action=action,
+            entity_id=entity_id,
+            payload=payload or {},
+            correlation_id=current_request_id(),
         )
+    )
 
-    def create_account(self, payload: AccountCreate) -> Account:
-        role = self.db.scalar(select(Role).where(Role.code == payload.role_code))
-        if role is None:
-            raise ResourceNotFoundError(f"Role '{payload.role_code}' does not exist")
 
-        user = User(
-            role_id=role.role_id,
-            display_name=payload.display_name,
-            status="active",
-        )
-        self.db.add(user)
-        self._flush()
-        account = Account(
-            user_id=user.user_id,
-            username=payload.username,
-            password_hash=hash_password(payload.password.get_secret_value()),
-            status="active",
-        )
-        self.db.add(account)
-        self._flush()
-        self._audit("ACCOUNT_CREATED", "accounts", account.account_id, actor_id=user.user_id)
-        self._commit()
-        self.db.refresh(account)
-        return account
+def get_visit(db, visit_id, active=False):
+    visit = db.get(EmergencyVisit, visit_id)
+    if visit is None:
+        raise HTTPException(404, "VISIT_NOT_FOUND")
+    if active and visit.status == "completed":
+        raise HTTPException(409, "VISIT_ALREADY_COMPLETED")
+    return visit
 
-    def authenticate(self, username: str, password: str) -> dict | None:
-        row = self.db.execute(
-            select(Account, User, Role)
-            .join(User, User.user_id == Account.user_id)
-            .join(Role, Role.role_id == User.role_id)
-            .where(Account.username == username)
-        ).one_or_none()
-        if row is None:
-            return None
-        account, user, role = row
-        if account.status != "active" or user.status != "active":
-            return None
-        if not verify_password(password, account.password_hash):
-            return None
 
-        account.last_login_at = datetime.now(timezone.utc)
-        self._audit("ACCOUNT_LOGIN", "accounts", account.account_id, actor_id=user.user_id)
-        self._commit()
-        return {
-            "user_id": user.user_id,
-            "username": account.username,
-            "display_name": user.display_name,
-            "role": role.code,
+def new_patient(db, actor, payload):
+    patient = Patient(patient_code=next_patient_code(db), **payload.model_dump(exclude={"contacts"}))
+    db.add(patient)
+    db.flush()
+    for contact in payload.contacts:
+        db.add(EmergencyContact(patient_id=patient.id, **contact.model_dump()))
+    audit(db, actor, "CREATE_PATIENT", patient.id)
+    return patient
+
+
+def new_visit(db, actor, payload):
+    if db.get(Patient, payload.patient_id) is None:
+        raise HTTPException(404, "PATIENT_NOT_FOUND")
+    visit = EmergencyVisit(visit_code=code("ED"), registered_by=actor.id, **payload.model_dump())
+    db.add(visit)
+    db.flush()
+    db.add(QueueEntry(visit_id=visit.id))
+    audit(db, actor, "CREATE_VISIT", visit.id)
+    audit(db, actor, "QUEUE_ENTER", visit.id, {"status": visit.status})
+    queue_event(db, "queue.updated", "queue", visit.id)
+    return visit
+
+
+def new_assessment(db, actor, visit_id, payload):
+    get_visit(db, visit_id, True)
+    assessment = TriageAssessment(
+        visit_id=visit_id,
+        assessed_by=actor.id,
+        ready_for_inference=any(v.complete for v in payload.vital_signs),
+        **payload.model_dump(exclude={"vital_signs"}),
+    )
+    db.add(assessment)
+    db.flush()
+    for vital in payload.vital_signs:
+        db.add(VitalSign(assessment_id=assessment.id, recorded_by=actor.id, **vital.model_dump()))
+    audit(db, actor, "CREATE_ASSESSMENT", assessment.id)
+    queue_event(db, "visit.updated", "visits", visit_id)
+    db.flush()
+    return assessment
+
+
+def assessment_read(assessment):
+    return {
+        "id": assessment.id,
+        "visit_id": assessment.visit_id,
+        "chief_complaint": assessment.chief_complaint,
+        "medical_history": assessment.medical_history,
+        "consciousness_level": assessment.consciousness_level,
+        "symptoms": assessment.symptoms,
+        "ready_for_inference": assessment.ready_for_inference,
+        "assessed_at": aware(assessment.assessed_at).isoformat(),
+        "vital_signs": [
+            dict(id=v.id, recorded_at=aware(v.recorded_at).isoformat(), **VitalInput.model_validate(v).model_dump())
+            for v in assessment.vitals
+        ],
+    }
+
+
+def prediction_read(prediction):
+    if prediction is None:
+        return None
+    return {
+        "prediction_id": prediction.id,
+        "assessment_id": prediction.assessment_id,
+        "visit_id": prediction.visit_id,
+        "predicted_esi": prediction.predicted_esi,
+        "confidence": prediction.confidence_score,
+        "model_version": prediction.model_version,
+        "artifact_sha256": prediction.artifact_sha256,
+        "class_probabilities": prediction.class_probabilities,
+        "xai_explanation": prediction.xai_explanation,
+        "input_snapshot": prediction.input_snapshot,
+        "latency_ms": prediction.latency_ms,
+        "predicted_at": aware(prediction.predicted_at).isoformat(),
+        "research_only": True,
+    }
+
+
+def visit_rows(db, active_only=False, limit=200, offset=0, status=None):
+    latest_pred = (
+        select(TriagePrediction.predicted_esi)
+        .where(TriagePrediction.visit_id == EmergencyVisit.id)
+        .order_by(TriagePrediction.predicted_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    latest_final = (
+        select(TriageDecision.final_esi)
+        .where(TriageDecision.visit_id == EmergencyVisit.id)
+        .order_by(TriageDecision.decided_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    statement = (
+        select(EmergencyVisit, latest_pred.label("ai_esi"), latest_final.label("final_esi"))
+        .order_by(EmergencyVisit.arrival_at.desc(), EmergencyVisit.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    if active_only:
+        statement = statement.where(EmergencyVisit.status != "completed")
+    if status is not None:
+        statement = statement.where(EmergencyVisit.status == status)
+    beds = {b.current_visit_id: b.bed_code for b in db.scalars(select(Bed).where(Bed.current_visit_id.is_not(None)))}
+    return [
+        {
+            "id": v.id,
+            "visit_code": v.visit_code,
+            "patient_id": v.patient_id,
+            "patient_code": v.patient.patient_code,
+            "patient_name": v.patient.full_name,
+            "chief_complaint": v.chief_complaint,
+            "medical_history": v.medical_history,
+            "transport_mode": v.transport_mode,
+            "status": v.status,
+            "disposition": v.disposition,
+            "arrival_at": aware(v.arrival_at).isoformat(),
+            "departed_at": aware(v.departed_at).isoformat() if v.departed_at else None,
+            "ai_esi": ai,
+            "final_esi": final,
+            "bed_code": beds.get(v.id),
         }
+        for v, ai, final in db.execute(statement)
+    ]
 
-    def create_patient(self, payload: PatientCreate) -> Patient:
-        if self.db.scalar(select(Patient).where(Patient.patient_code == payload.patient_code)) is not None:
-            raise ConflictError(f"Mã bệnh nhân/CCCD '{payload.patient_code}' đã tồn tại trong hệ thống")
 
-        data = payload.model_dump(exclude={"emergency_contacts"})
-        patient = Patient(**data)
-        self.db.add(patient)
-        self._flush()
-        for contact_payload in payload.emergency_contacts:
-            self.db.add(
-                EmergencyContact(
-                    patient_id=patient.patient_id,
-                    **contact_payload.model_dump(),
-                )
-            )
-        self._audit(
-            "PATIENT_CREATED",
-            "patients",
-            patient.patient_id,
-            after_state={"patient_code": patient.patient_code},
-        )
-        self._commit()
-        self.db.refresh(patient)
-        return patient
-
-    def list_patients(self, *, limit: int, offset: int) -> list[Patient]:
-        return list(
-            self.db.scalars(
-                select(Patient)
-                .order_by(Patient.created_at.desc())
-                .offset(offset)
-                .limit(limit)
-            )
-        )
-
-    def get_patient(self, patient_id: UUID) -> Patient:
-        patient = self.db.get(Patient, patient_id)
-        if patient is None:
-            raise ResourceNotFoundError("Patient not found")
-        return patient
-
-    def list_patient_contacts(self, patient_id: UUID) -> list[EmergencyContact]:
-        self.get_patient(patient_id)
-        return list(
-            self.db.scalars(
-                select(EmergencyContact)
-                .where(EmergencyContact.patient_id == patient_id)
-                .order_by(EmergencyContact.is_primary.desc(), EmergencyContact.created_at)
-            )
-        )
-
-    def add_patient_contact(
-        self, patient_id: UUID, payload: EmergencyContactCreate
-    ) -> EmergencyContact:
-        self.get_patient(patient_id)
-        contact = EmergencyContact(patient_id=patient_id, **payload.model_dump())
-        self.db.add(contact)
-        self._flush()
-        self._audit("EMERGENCY_CONTACT_CREATED", "emergency_contacts", contact.emergency_contact_id)
-        self._commit()
-        self.db.refresh(contact)
-        return contact
-
-    def create_visit(self, payload: EdVisitCreate) -> EdVisit:
-        self.get_patient(payload.patient_id)
-        if self.db.scalar(select(EdVisit).where(EdVisit.visit_code == payload.visit_code)) is not None:
-            raise ConflictError(f"Mã hồ sơ '{payload.visit_code}' đã tồn tại trong hệ thống")
-
-        visit = EdVisit(**payload.model_dump())
-        self.db.add(visit)
-        self._flush()
-        self._audit(
-            "ED_VISIT_CREATED",
-            "ed_visits",
-            visit.visit_id,
-            actor_id=visit.created_by,
-            visit_id=visit.visit_id,
-            after_state={"visit_code": visit.visit_code, "status": visit.status},
-        )
-        self._commit()
-        self.db.refresh(visit)
-        return visit
-
-    def get_visit(self, visit_id: UUID) -> EdVisit:
-        visit = self.db.get(EdVisit, visit_id)
-        if visit is None:
-            raise ResourceNotFoundError("ED visit not found")
-        return visit
-
-    def update_visit(self, visit_id: UUID, payload: EdVisitUpdate) -> EdVisit:
-        now = datetime.now(timezone.utc)
-        visit = self.db.scalar(
-            select(EdVisit).where(EdVisit.visit_id == visit_id).with_for_update()
-        )
-        if visit is None:
-            raise ResourceNotFoundError("ED visit not found")
-
-        before_status = visit.status
-        if payload.status is not None:
-            visit.status = payload.status
-            active_entry = self.db.scalar(
-                select(QueueEntry)
-                .where(
-                    QueueEntry.visit_id == visit.visit_id,
-                    QueueEntry.status != "closed",
-                )
-                .with_for_update()
-            )
-            if payload.status == "in_treatment":
-                if active_entry is not None:
-                    before_entry_status = active_entry.status
-                    active_entry.status = "in_treatment"
-                    self._audit(
-                        "QUEUE_ENTRY_UPDATED",
-                        "queue_entries",
-                        active_entry.queue_entry_id,
-                        visit_id=visit_id,
-                        before_state={"status": before_entry_status},
-                        after_state={"status": "in_treatment"},
-                    )
-            elif payload.status in ("discharged", "admitted", "left", "cancelled"):
-                if active_entry is not None:
-                    before_entry_status = active_entry.status
-                    active_entry.status = "closed"
-                    active_entry.closed_at = now
-                    self._audit(
-                        "QUEUE_ENTRY_UPDATED",
-                        "queue_entries",
-                        active_entry.queue_entry_id,
-                        visit_id=visit_id,
-                        before_state={"status": before_entry_status},
-                        after_state={"status": "closed"},
-                    )
-            elif payload.status == "queued":
-                if active_entry is not None:
-                    active_entry.status = "waiting"
-
-        if payload.disposition is not None:
-            visit.disposition = payload.disposition
-        if payload.departed_at is not None:
-            visit.departed_at = payload.departed_at
-        elif payload.status in ("discharged", "left") and visit.departed_at is None:
-            visit.departed_at = now
-
-        visit.updated_at = now
-        self._flush()
-        self._audit(
-            "ED_VISIT_UPDATED",
-            "ed_visits",
-            visit.visit_id,
-            visit_id=visit.visit_id,
-            before_state={"status": before_status},
-            after_state={"status": visit.status, "disposition": visit.disposition},
-        )
-        self._commit()
-        self.db.refresh(visit)
-        return visit
-
-    def create_assessment(
-        self, visit_id: UUID, payload: TriageAssessmentCreate
-    ) -> TriageAssessment:
-        visit = self.get_visit(visit_id)
-        assessment_number = payload.assessment_number
-        if assessment_number is None:
-            last_number = self.db.scalar(
-                select(func.coalesce(func.max(TriageAssessment.assessment_number), 0)).where(
-                    TriageAssessment.visit_id == visit_id
-                )
-            )
-            assessment_number = int(last_number or 0) + 1
-
-        assessment_data = payload.model_dump(
-            exclude={"vital_signs", "assessment_number", "ready_for_inference"}
-        )
-        # Readiness is an integrity decision, not client-controlled state.
-        assessment_data["ready_for_inference"] = payload.is_ready_for_inference
-        assessment = TriageAssessment(
-            visit_id=visit_id,
-            assessment_number=assessment_number,
-            **assessment_data,
-        )
-        self.db.add(assessment)
-        self._flush()
-        for vital_payload in payload.vital_signs:
-            self.db.add(
-                VitalSign(
-                    assessment_id=assessment.assessment_id,
-                    **vital_payload.model_dump(),
-                )
-            )
-        before_status = visit.status
-        visit.status = "triage_in_progress"
-        visit.updated_at = datetime.now(timezone.utc)
-        self._audit(
-            "TRIAGE_ASSESSMENT_CREATED",
-            "triage_assessments",
-            assessment.assessment_id,
-            actor_id=assessment.recorded_by,
-            visit_id=visit_id,
-            before_state={"visit_status": before_status},
-            after_state={"visit_status": visit.status, "assessment_number": assessment_number},
-        )
-        self._commit()
-        self.db.refresh(assessment)
-        return assessment
-
-    def list_assessment_vitals(self, assessment_id: UUID) -> list[VitalSign]:
-        return list(
-            self.db.scalars(
-                select(VitalSign)
-                .where(VitalSign.assessment_id == assessment_id)
-                .order_by(VitalSign.measured_at)
-            )
-        )
-
-    def create_model_version(self, payload: ModelVersionCreate) -> ModelVersion:
-        model_version = ModelVersion(**payload.model_dump())
-        self.db.add(model_version)
-        self._flush()
-        self._audit("MODEL_VERSION_CREATED", "model_versions", model_version.model_version_id)
-        self._commit()
-        self.db.refresh(model_version)
-        return model_version
-
-    def create_esi_prediction(
-        self, assessment_id: UUID
-    ) -> EsiPredictionResponse:
-        assessment = self.db.scalar(
+def detail(db, visit_id):
+    visit = get_visit(db, visit_id)
+    assessments = list(
+        db.scalars(
             select(TriageAssessment)
-            .where(TriageAssessment.assessment_id == assessment_id)
-            .with_for_update()
+            .where(TriageAssessment.visit_id == visit_id)
+            .order_by(TriageAssessment.assessed_at.desc())
+            .limit(100)
         )
-        if assessment is None:
-            raise ResourceNotFoundError(
-                "Không tìm thấy triage assessment với ID đã cho",
-                code="ASSESSMENT_NOT_FOUND"
-            )
-            
-        existing_prediction = self.db.scalar(
-            select(AiPrediction).where(AiPrediction.assessment_id == assessment_id)
+    )
+    predictions = list(
+        db.scalars(
+            select(TriagePrediction)
+            .where(TriagePrediction.visit_id == visit_id)
+            .order_by(TriagePrediction.predicted_at.desc())
+            .limit(100)
         )
-        if existing_prediction:
-            raise ConflictError(
-                "Assessment này đã có kết quả dự đoán AI. Sử dụng GET để xem kết quả hiện có.",
-                code="PREDICTION_ALREADY_EXISTS"
-            )
-        
-        if not assessment.ready_for_inference:
-            raise PredictionPreconditionError(
-                "ASSESSMENT_NOT_READY",
-                "Dữ liệu sinh hiệu chưa đầy đủ để chạy AI dự đoán"
-            )
-            
-        active_model = self.db.scalar(
-            select(ModelVersion)
-            .where(ModelVersion.status == 'active')
-            .order_by(ModelVersion.created_at.desc())
-            .limit(1)
+    )
+    reviews = list(
+        db.scalars(
+            select(TriageDecision)
+            .where(TriageDecision.visit_id == visit_id)
+            .order_by(TriageDecision.decided_at.desc())
+            .limit(100)
         )
-        if not active_model:
-            raise PredictionPreconditionError(
-                "NO_ACTIVE_MODEL",
-                "Không có model AI nào ở trạng thái active"
-            )
+    )
+    reviewers = {
+        user.id: user
+        for user in db.scalars(select(User).where(User.id.in_({review.decided_by for review in reviews})))
+    }
+    bed = db.scalar(select(Bed).where(Bed.current_visit_id == visit_id))
+    return {
+        "id": visit.id,
+        "visit_code": visit.visit_code,
+        "patient_id": visit.patient_id,
+        "patient_code": visit.patient.patient_code,
+        "patient_name": visit.patient.full_name,
+        "chief_complaint": visit.chief_complaint,
+        "medical_history": visit.medical_history,
+        "status": visit.status,
+        "arrival_at": aware(visit.arrival_at).isoformat(),
+        "disposition": visit.disposition,
+        "bed_code": bed.bed_code if bed else None,
+        "assessments": [assessment_read(a) for a in assessments],
+        "predictions": [prediction_read(p) for p in predictions],
+        "reviews": [
+            {
+                "id": r.id,
+                "final_esi": r.final_esi,
+                "reason": r.reason,
+                "decision_type": r.decision_type,
+                "decided_by": r.decided_by,
+                "decided_by_name": reviewers[r.decided_by].full_name if r.decided_by in reviewers else "Không xác định",
+                "decided_by_employee_code": reviewers[r.decided_by].employee_code if r.decided_by in reviewers else None,
+                "decided_at": aware(r.decided_at).isoformat(),
+            }
+            for r in reviews
+        ],
+    }
 
-        visit = self.get_visit(assessment.visit_id)
-        patient = self.db.get(Patient, visit.patient_id)
-        if not patient.date_of_birth or patient.biological_sex not in ("male", "female"):
-            raise PredictionPreconditionError(
-                "PATIENT_DATA_INCOMPLETE",
-                "Thiếu thông tin bệnh nhân cần thiết (tuổi hoặc giới tính)"
-            )
 
-        today = datetime.now(timezone.utc).date()
-        age = today.year - patient.date_of_birth.year - ((today.month, today.day) < (patient.date_of_birth.month, patient.date_of_birth.day))
-
-        vitals = self.list_assessment_vitals(assessment_id)
-        if not vitals:
-            raise PredictionPreconditionError("ASSESSMENT_NOT_READY", "Không tìm thấy dữ liệu sinh hiệu")
-        
-        latest_vitals = vitals[-1]
-        required_fields = [
-            latest_vitals.temperature_c,
-            latest_vitals.heart_rate_bpm,
-            latest_vitals.respiratory_rate_bpm,
-            latest_vitals.spo2_percent,
-            latest_vitals.systolic_bp_mmhg,
-            latest_vitals.diastolic_bp_mmhg,
-        ]
-        if any(v is None for v in required_fields):
-            raise PredictionPreconditionError(
-                "ASSESSMENT_NOT_READY", 
-                "Bản ghi sinh hiệu mới nhất bị thiếu dữ liệu bắt buộc"
-            )
-
-        # Tích hợp NLP Pipeline, kết hợp chief_complaint và symptom_description
-        nlp_engine = MockNlpService()
-        try:
-            full_symptom_text = assessment.chief_complaint
-            if assessment.symptom_description:
-                full_symptom_text += f". {assessment.symptom_description}"
-            processed_symptoms = nlp_engine.process_symptoms(full_symptom_text)
-        except Exception as e:
-            logger.error(f"NLP Pipeline failed for assessment {assessment_id}: {e}")
-            raise NlpProcessingError(f"Quá trình trích xuất triệu chứng NLP thất bại: {str(e)}")
-
-        input_data = EsiPredictionInput(
-            assessment_id=assessment_id,
-            chief_complaint=full_symptom_text,
-            processed_symptoms=processed_symptoms,
-            patient_demographics=PatientDemographics(
-                age=age,
-                biological_sex=patient.biological_sex
-            ),
-            vital_signs=VitalSignsSnapshot(
-                temperature_c=latest_vitals.temperature_c,
-                heart_rate_bpm=latest_vitals.heart_rate_bpm,
-                respiratory_rate_bpm=latest_vitals.respiratory_rate_bpm,
-                spo2_percent=latest_vitals.spo2_percent,
-                systolic_bp_mmhg=latest_vitals.systolic_bp_mmhg,
-                diastolic_bp_mmhg=latest_vitals.diastolic_bp_mmhg
-            )
+def queue_rows(db, limit=200):
+    # SQL rank expressions ensure bounded results are chosen after priority sorting.
+    final = (
+        select(TriageDecision.final_esi)
+        .where(TriageDecision.visit_id == EmergencyVisit.id)
+        .order_by(TriageDecision.decided_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    # Research predictions never determine operational care priority.
+    # Null is explicitly untriaged, not ESI-5. This is a worklist, not a clinical protocol.
+    effective = func.coalesce(final, 6)
+    statement = (
+        select(EmergencyVisit, QueueEntry, final)
+        .join(QueueEntry, QueueEntry.visit_id == EmergencyVisit.id)
+        .where(QueueEntry.status == "waiting", EmergencyVisit.status != "completed")
+        .order_by(effective, QueueEntry.enqueued_at, EmergencyVisit.id)
+        .limit(limit)
+    )
+    result = []
+    for position, (visit, q, confirmed) in enumerate(db.execute(statement), 1):
+        minutes = max(0, int((utcnow() - aware(q.enqueued_at)).total_seconds() / 60))
+        esi = confirmed
+        result.append(
+            {
+                "id": q.id,
+                "visit_id": visit.id,
+                "visit_code": visit.visit_code,
+                "patient_code": visit.patient.patient_code,
+                "patient_name": visit.patient.full_name,
+                "esi": esi,
+                "esi_source": "clinical_review" if confirmed else "unassessed",
+                "priority_score": (esi or 6) * 100 - min(minutes, 99),
+                "queue_position": position,
+                "waiting_minutes": minutes,
+                "status": q.status,
+            }
         )
-        
-        engine = MockAiTriageEngine()
-        requested_at = datetime.now(timezone.utc)
-        
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        try:
-            future = executor.submit(engine.predict, input_data)
-            # Giới hạn thời gian tối đa là 5 giây
-            predicted_esi, confidence, probabilities, xai_explanation, latency_ms = future.result(timeout=5.0)
-        except concurrent.futures.TimeoutError:
-            logger.error(f"AI Triage Engine timed out for assessment {assessment_id}")
-            # Lưu lịch sử dự đoán thất bại do timeout
-            failed_prediction = AiPrediction(
-                assessment_id=assessment_id,
-                model_version_id=active_model.model_version_id,
-                status="failed",
-                requested_at=requested_at,
-                completed_at=datetime.now(timezone.utc),
-                input_snapshot=input_data.model_dump(mode="json"),
-                error_code="TIMEOUT",
-                error_message="Quá thời gian chờ dự đoán (5 giây)",
+    return result
+
+
+def review(db, actor, visit_id, payload, prediction=None):
+    visit = get_visit(db, visit_id, True)
+    latest = db.scalar(
+        select(TriagePrediction)
+        .where(TriagePrediction.visit_id == visit_id)
+        .order_by(TriagePrediction.predicted_at.desc())
+        .limit(1)
+    )
+    if prediction and latest and prediction.id != latest.id:
+        raise HTTPException(409, "STALE_PREDICTION")
+    decision = TriageDecision(
+        visit_id=visit.id,
+        prediction_id=prediction.id if prediction else None,
+        decided_by=actor.id,
+        final_esi=payload.final_esi,
+        reason=payload.reason,
+        decision_type="manual"
+        if prediction is None
+        else "confirm"
+        if payload.final_esi == prediction.predicted_esi
+        else "override",
+    )
+    db.add(decision)
+    db.flush()
+    visit.status = (
+        "in_treatment" if db.scalar(select(Bed.id).where(Bed.current_visit_id == visit_id)) else "awaiting_review"
+    )
+    audit(
+        db,
+        actor,
+        "CLINICAL_REVIEW",
+        decision.id,
+        {"visit_id": visit.id, "final_esi": decision.final_esi, "decision_type": decision.decision_type},
+    )
+    audit(db, actor, "QUEUE_REORDER", visit.id, {"final_esi": decision.final_esi, "status": visit.status})
+    sync_critical_alert(db, actor, visit, decision.final_esi, decision.reason)
+    queue_event(db, "queue.updated", "queue", visit.id)
+    queue_event(db, "visit.updated", "visits", visit.id)
+    return {
+        "id": decision.id,
+        "visit_id": visit.id,
+        "final_esi": decision.final_esi,
+        "reason": decision.reason,
+        "decision_type": decision.decision_type,
+    }
+
+
+def assign_bed(db, actor, bed_id, visit_id):
+    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update())
+    if not visit or visit.status == "completed":
+        raise HTTPException(409, "ACTIVE_VISIT_REQUIRED")
+    if db.scalar(select(Bed.id).where(Bed.current_visit_id == visit_id)):
+        raise HTTPException(409, "VISIT_ALREADY_HAS_BED")
+    changed = db.execute(
+        update(Bed)
+        .where(Bed.id == bed_id, Bed.status == "available", Bed.current_visit_id.is_(None))
+        .values(status="occupied", current_visit_id=visit_id)
+    )
+    if changed.rowcount != 1:
+        raise HTTPException(409, "BED_NOT_AVAILABLE")
+    assignment = BedAssignment(bed_id=bed_id, visit_id=visit_id, assigned_by=actor.id)
+    db.add(assignment)
+    visit.status = "in_treatment"
+    q = db.scalar(select(QueueEntry).where(QueueEntry.visit_id == visit_id))
+    if q:
+        q.status = "called"
+    db.flush()
+    audit(db, actor, "ASSIGN_BED", assignment.id, {"visit_id": visit_id, "bed_id": bed_id})
+    queue_event(db, "beds.updated", "beds", bed_id)
+    queue_event(db, "queue.updated", "queue", visit_id)
+    return {"id": assignment.id, "visit_id": visit_id, "bed_id": bed_id}
+
+
+def release_bed(db, actor, bed_id):
+    bed = db.scalar(select(Bed).where(Bed.id == bed_id).with_for_update())
+    if bed is None:
+        raise HTTPException(404, "BED_NOT_FOUND")
+    if bed.current_visit_id is None:
+        raise HTTPException(409, "BED_NOT_OCCUPIED")
+    visit_id = bed.current_visit_id
+    assignment = db.scalar(
+        select(BedAssignment).where(BedAssignment.bed_id == bed_id, BedAssignment.released_at.is_(None))
+    )
+    if assignment:
+        assignment.released_at = utcnow()
+    bed.current_visit_id = None
+    bed.status = "available"
+    visit = db.get(EmergencyVisit, visit_id)
+    q = db.scalar(select(QueueEntry).where(QueueEntry.visit_id == visit_id))
+    if visit.status != "completed":
+        visit.status = "awaiting_review"
+        q.status = "waiting"
+    audit(db, actor, "RELEASE_BED", bed_id, {"visit_id": visit_id})
+    queue_event(db, "beds.updated", "beds", bed_id)
+    queue_event(db, "queue.updated", "queue", visit_id)
+    db.flush()
+    return {"status": "available", "id": bed_id}
+
+
+def transfer_bed(db, actor, target_bed_id, visit_id):
+    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update())
+    if visit is None or visit.status == "completed":
+        raise HTTPException(409, "ACTIVE_VISIT_REQUIRED")
+    source = db.scalar(select(Bed).where(Bed.current_visit_id == visit_id).with_for_update())
+    if source is None:
+        raise HTTPException(409, "VISIT_HAS_NO_BED")
+    if source.id == target_bed_id:
+        raise HTTPException(409, "TARGET_BED_MUST_DIFFER")
+    previous = db.scalar(
+        select(BedAssignment).where(BedAssignment.visit_id == visit_id, BedAssignment.released_at.is_(None))
+    )
+    if previous:
+        previous.released_at = utcnow()
+    source.current_visit_id = None
+    source.status = "available"
+    db.flush()
+    changed = db.execute(
+        update(Bed)
+        .where(Bed.id == target_bed_id, Bed.status == "available", Bed.current_visit_id.is_(None))
+        .values(status="occupied", current_visit_id=visit_id)
+    )
+    if changed.rowcount != 1:
+        raise HTTPException(409, "BED_NOT_AVAILABLE")
+    assignment = BedAssignment(bed_id=target_bed_id, visit_id=visit_id, assigned_by=actor.id)
+    db.add(assignment)
+    db.flush()
+    audit(
+        db,
+        actor,
+        "TRANSFER_BED",
+        assignment.id,
+        {"visit_id": visit_id, "from_bed_id": source.id, "to_bed_id": target_bed_id},
+    )
+    queue_event(db, "beds.updated", "beds", target_bed_id)
+    queue_event(db, "visit.updated", "visits", visit_id)
+    return {"id": assignment.id, "visit_id": visit_id, "bed_id": target_bed_id, "previous_bed_id": source.id}
+
+
+def sync_critical_alert(db, actor, visit, esi, reason):
+    event_key = f"critical:{visit.id}"
+    notification = db.scalar(select(Notification).where(Notification.event_key == event_key))
+    now = utcnow()
+    if esi <= 2:
+        title = f"{visit.visit_code}: ESI {esi} cần ưu tiên xử lý"
+        if notification is None:
+            notification = Notification(
+                visit_id=visit.id,
+                event_key=event_key,
+                title=title,
+                esi=esi,
+                reason=reason,
+                status="active",
+                updated_at=now,
             )
-            self.db.add(failed_prediction)
-            self._commit()
-            raise AiTimeoutError("Mô hình AI phản hồi quá chậm (vượt quá 5 giây).")
-        except Exception as e:
-            logger.error(f"AI Triage Engine failed for assessment {assessment_id}: {e}")
-            # Lưu lịch sử dự đoán thất bại vào DB
-            failed_prediction = AiPrediction(
-                assessment_id=assessment_id,
-                model_version_id=active_model.model_version_id,
-                status="failed",
-                requested_at=requested_at,
-                completed_at=datetime.now(timezone.utc),
-                input_snapshot=input_data.model_dump(mode="json"),
-                error_code="AI_SERVICE_FAILED",
-                error_message=str(e),
-            )
-            self.db.add(failed_prediction)
-            self._commit()  # Commit immediately to ensure failure record is saved despite the exception
-            raise AiServiceError(f"Mô hình AI gặp lỗi khi dự đoán: {str(e)}")
-        finally:
-            executor.shutdown(wait=False)
-        
-        prediction = AiPrediction(
-            assessment_id=assessment_id,
-            model_version_id=active_model.model_version_id,
-            status="succeeded",
-            requested_at=requested_at,
-            completed_at=datetime.now(timezone.utc),
-            predicted_esi=predicted_esi,
-            confidence=confidence,
-            input_snapshot=input_data.model_dump(mode="json"),
-            class_probabilities=probabilities.model_dump(mode="json"),
-            xai_explanation=xai_explanation.model_dump(mode="json"),
-            latency_ms=latency_ms
-        )
-        self.db.add(prediction)
-        self._flush()
-        self._audit(
-            "AI_PREDICTION_CREATED",
-            "ai_predictions",
-            prediction.prediction_id,
-            visit_id=assessment.visit_id,
-            after_state={
-                "predicted_esi": prediction.predicted_esi,
-                "confidence": str(prediction.confidence),
-            },
-        )
-        self._commit()
-        self.db.refresh(prediction)
-        
-        model_version_str = f"{active_model.model_name}-{active_model.version}"
-        
-        return EsiPredictionResponse(
-            prediction_id=prediction.prediction_id,
-            assessment_id=assessment_id,
-            model_version_id=active_model.model_version_id,
-            model_version=model_version_str,
-            predicted_esi=predicted_esi,
-            confidence=confidence,
-            class_probabilities=probabilities,
-            xai_explanation=xai_explanation,
-            input_snapshot=input_data,
-            latency_ms=latency_ms,
-            predicted_at=prediction.completed_at
-        )
-
-    def _calculate_priority_score(
-        self,
-        effective_esi: int,
-        waiting_seconds: int,
-        policy: QueuePolicy,
-    ) -> Decimal:
-        esi_component = Decimal(6 - effective_esi) * policy.esi_weight
-        waiting_minutes = Decimal(max(0, waiting_seconds)) / Decimal(60)
-        time_component = waiting_minutes * policy.waiting_time_weight
-        return round(esi_component + time_component, 4)
-
-    def _get_active_queue_policy(self, policy_id: UUID | None = None) -> QueuePolicy:
-        policy = (
-            self.db.get(QueuePolicy, policy_id)
-            if policy_id
-            else self.db.scalar(
-                select(QueuePolicy)
-                .where(QueuePolicy.active.is_(True))
-                .order_by(QueuePolicy.effective_from.desc())
-            )
-        )
-        if policy is None:
-            raise ResourceNotFoundError("No matching queue policy was found")
-        return policy
-
-    def create_review(
-        self, prediction_id: UUID, payload: ClinicalReviewCreate
-    ) -> ClinicalReview:
-        prediction = self.db.get(AiPrediction, prediction_id)
-        if prediction is None:
-            raise ResourceNotFoundError("AI prediction not found")
-        if prediction.status != "succeeded" or prediction.predicted_esi is None:
-            raise InvalidStateError("Only succeeded predictions can be reviewed")
-        if payload.decision == "confirmed" and payload.final_esi != prediction.predicted_esi:
-            raise InvalidStateError("A confirmed review must keep the AI ESI value")
-        if payload.decision == "overridden" and payload.final_esi == prediction.predicted_esi:
-            raise InvalidStateError("An overridden review must change the AI ESI value")
-
-        review = ClinicalReview(
-            review_id=uuid4(),
-            prediction_id=prediction_id,
-            **payload.model_dump(),
-        )
-        self.db.add(review)
-        assessment = self.db.get(TriageAssessment, prediction.assessment_id)
-        if assessment is None:
-            raise ResourceNotFoundError("Triage assessment not found")
-
-        now = datetime.now(timezone.utc)
-        visit = self.db.scalar(
-            select(EdVisit).where(EdVisit.visit_id == assessment.visit_id).with_for_update()
-        )
-        if visit is None:
-            raise ResourceNotFoundError("ED visit not found")
-
-        policy = self._get_active_queue_policy()
-
-        # Check if an active queue entry exists for this visit using pessimistic lock
-        active_entry = self.db.scalar(
-            select(QueueEntry)
-            .where(
-                QueueEntry.visit_id == visit.visit_id,
-                QueueEntry.status.in_(["waiting", "called"]),
-            )
-            .with_for_update()
-        )
-
-        if active_entry is not None:
-            waiting_seconds = max(0, int((now - _ensure_utc(active_entry.entered_at)).total_seconds()))
-            active_entry.effective_esi = payload.final_esi
-            active_entry.waiting_seconds = waiting_seconds
-            active_entry.policy_id = policy.policy_id
-            active_entry.priority_score = self._calculate_priority_score(
-                payload.final_esi, waiting_seconds, policy
-            )
-            self._audit(
-                "QUEUE_ENTRY_UPDATED",
-                "queue_entries",
-                active_entry.queue_entry_id,
-                visit_id=visit.visit_id,
-                after_state={
-                    "effective_esi": active_entry.effective_esi,
-                    "priority_score": str(active_entry.priority_score),
-                    "reason": "clinical_review_update",
-                },
-            )
+            db.add(notification)
+            db.flush()
+            audit(db, actor, "CREATE_CRITICAL_ALERT", notification.id, {"visit_id": visit.id, "esi": esi})
         else:
-            waiting_seconds = max(0, int((now - _ensure_utc(visit.arrived_at)).total_seconds()))
-            score = self._calculate_priority_score(
-                payload.final_esi, waiting_seconds, policy
-            )
-            entry = QueueEntry(
-                queue_entry_id=uuid4(),
-                visit_id=visit.visit_id,
-                policy_id=policy.policy_id,
-                effective_esi=payload.final_esi,
-                priority_score=score,
-                waiting_seconds=waiting_seconds,
-                status="waiting",
-                entered_at=now,
-            )
-            self.db.add(entry)
-            self._flush()
-            self._audit(
-                "QUEUE_ENTRY_CREATED",
-                "queue_entries",
-                entry.queue_entry_id,
-                visit_id=visit.visit_id,
-                after_state={
-                    "effective_esi": entry.effective_esi,
-                    "priority_score": str(score),
-                    "reason": "clinical_review_enqueued",
-                },
-            )
+            notification.title = title
+            notification.esi = esi
+            notification.reason = reason
+            notification.status = "active"
+            notification.is_read = False
+            notification.updated_at = now
+            notification.read_at = None
+            notification.resolved_at = None
+    elif notification is not None and notification.status != "resolved":
+        notification.status = "resolved"
+        notification.resolved_at = now
+        notification.updated_at = now
+        audit(db, actor, "RESOLVE_CRITICAL_ALERT", notification.id, {"visit_id": visit.id, "esi": esi})
+    queue_event(db, "alerts.updated", "alerts", visit.id)
 
-        visit.status = "queued"
-        visit.updated_at = now
-        self._flush()
-        self._audit(
-            "CLINICAL_REVIEW_CREATED",
-            "clinical_reviews",
-            review.review_id,
-            actor_id=review.doctor_id,
-            visit_id=visit.visit_id,
-            after_state={"decision": review.decision, "final_esi": review.final_esi},
-        )
-        self._commit()
-        self.db.refresh(review)
-        return review
 
-    def create_queue_entry(
-        self, visit_id: UUID, payload: QueueEntryCreate
-    ) -> QueueEntry:
-        now = datetime.now(timezone.utc)
-        visit = self.db.scalar(
-            select(EdVisit).where(EdVisit.visit_id == visit_id).with_for_update()
-        )
-        if visit is None:
-            raise ResourceNotFoundError("ED visit not found")
-
-        policy = self._get_active_queue_policy(payload.policy_id)
-
-        # Check active entry with lock to avoid duplicate active queue entries
-        active_entry = self.db.scalar(
-            select(QueueEntry)
-            .where(
-                QueueEntry.visit_id == visit_id,
-                QueueEntry.status.in_(["waiting", "called"]),
-            )
-            .with_for_update()
-        )
-
-        score = payload.priority_score
-        if score is None:
-            score = self._calculate_priority_score(
-                payload.effective_esi, payload.waiting_seconds, policy
-            )
-
-        if active_entry is not None:
-            before_score = str(active_entry.priority_score)
-            active_entry.policy_id = policy.policy_id
-            active_entry.effective_esi = payload.effective_esi
-            active_entry.priority_score = score
-            active_entry.waiting_seconds = payload.waiting_seconds
-            if payload.reassessment_due_at is not None:
-                active_entry.reassessment_due_at = payload.reassessment_due_at
-            visit.status = "queued"
-            visit.updated_at = now
-            self._flush()
-            self._audit(
-                "QUEUE_ENTRY_UPDATED",
-                "queue_entries",
-                active_entry.queue_entry_id,
-                visit_id=visit_id,
-                before_state={"priority_score": before_score},
-                after_state={"effective_esi": active_entry.effective_esi, "priority_score": str(score)},
-            )
-            self._commit()
-            self.db.refresh(active_entry)
-            return active_entry
-
-        entry = QueueEntry(
-            queue_entry_id=uuid4(),
-            visit_id=visit_id,
-            policy_id=policy.policy_id,
-            effective_esi=payload.effective_esi,
-            priority_score=score,
-            waiting_seconds=payload.waiting_seconds,
-            reassessment_due_at=payload.reassessment_due_at,
-            status="waiting",
-            entered_at=now,
-        )
-        self.db.add(entry)
-        visit.status = "queued"
-        visit.updated_at = now
-        self._flush()
-        self._audit(
-            "QUEUE_ENTRY_CREATED",
-            "queue_entries",
-            entry.queue_entry_id,
-            visit_id=visit_id,
-            after_state={"effective_esi": entry.effective_esi, "priority_score": str(score)},
-        )
-        self._commit()
-        self.db.refresh(entry)
-        return entry
-
-    def list_queue(self, *, limit: int = 100) -> list[QueueEntry]:
-        return list(
-            self.db.scalars(
-                select(QueueEntry)
-                .where(QueueEntry.status.in_(["waiting", "called", "exception"]))
-                .order_by(QueueEntry.priority_score.desc().nullslast(), QueueEntry.entered_at.asc())
-                .limit(limit)
-            )
-        )
-
-    def update_queue_entry(
-        self, queue_entry_id: UUID, payload: QueueEntryUpdate
-    ) -> QueueEntry:
-        now = datetime.now(timezone.utc)
-        entry = self.db.scalar(
-            select(QueueEntry).where(QueueEntry.queue_entry_id == queue_entry_id).with_for_update()
-        )
-        if entry is None:
-            raise ResourceNotFoundError("Queue entry not found")
-        before = entry.status
-        entry.status = payload.status
-        if payload.waiting_seconds is not None:
-            entry.waiting_seconds = payload.waiting_seconds
-        if payload.status == "closed":
-            entry.closed_at = now
-
-        visit = self.db.scalar(
-            select(EdVisit).where(EdVisit.visit_id == entry.visit_id).with_for_update()
-        )
-        if visit is not None:
-            if payload.status == "in_treatment" and visit.status != "in_treatment":
-                visit.status = "in_treatment"
-                visit.updated_at = now
-            elif payload.status == "waiting" and visit.status != "queued":
-                visit.status = "queued"
-                visit.updated_at = now
-
-        self._audit(
-            "QUEUE_ENTRY_UPDATED",
-            "queue_entries",
-            entry.queue_entry_id,
-            visit_id=entry.visit_id,
-            before_state={"status": before},
-            after_state={"status": entry.status},
-        )
-        self._commit()
-        self.db.refresh(entry)
-        return entry
-
-    def list_beds(self) -> list[EmergencyBed]:
-        return list(
-            self.db.scalars(
-                select(EmergencyBed)
-                .where(EmergencyBed.is_active.is_(True))
-                .order_by(EmergencyBed.bed_number)
-            )
-        )
-
-    def assign_bed(
-        self, bed_id: UUID, payload: BedAssignmentCreate
-    ) -> BedAssignment:
-        bed = self.db.scalar(
-            select(EmergencyBed)
-            .where(EmergencyBed.bed_id == bed_id)
-            .with_for_update()
-        )
-        if bed is None or not bed.is_active:
-            raise ResourceNotFoundError("Emergency bed not found")
-        self.get_visit(payload.visit_id)
-        if bed.status != "available":
-            raise InvalidStateError("Bed is not available")
-        existing = self.db.scalar(
-            select(BedAssignment).where(
-                BedAssignment.visit_id == payload.visit_id,
-                BedAssignment.status.in_(["reserved", "occupied"]),
-            )
-        )
-        if existing is not None:
-            raise ConflictError("Visit already has an active bed assignment")
-        now = datetime.now(timezone.utc)
-        assignment = BedAssignment(
-            bed_id=bed_id,
-            visit_id=payload.visit_id,
-            assigned_by=payload.assigned_by,
-            status=payload.status,
-            patient_entered_at=now if payload.status == "occupied" else None,
-        )
-        bed.status = payload.status
-        bed.updated_at = now
-        self.db.add(assignment)
-        self._flush()
-        self._audit(
-            "BED_ASSIGNED",
-            "bed_assignments",
-            assignment.assignment_id,
-            actor_id=payload.assigned_by,
-            visit_id=payload.visit_id,
-            after_state={"bed_id": str(bed_id), "status": payload.status},
-        )
-        self._commit()
-        self.db.refresh(assignment)
-        return assignment
-
-    def transition_bed_assignment(
-        self, assignment_id: UUID, payload: BedAssignmentTransition
-    ) -> BedAssignment:
-        assignment = self.db.scalar(
-            select(BedAssignment)
-            .where(BedAssignment.assignment_id == assignment_id)
-            .with_for_update()
-        )
-        if assignment is None:
-            raise ResourceNotFoundError("Bed assignment not found")
-        allowed = {
-            "reserved": {"occupied", "released", "cancelled"},
-            "occupied": {"released"},
-            "released": set(),
-            "cancelled": set(),
-        }
-        if payload.status not in allowed.get(assignment.status, set()):
-            raise InvalidStateError(
-                f"Cannot transition assignment from {assignment.status} to {payload.status}"
-            )
-        bed = self.db.scalar(
-            select(EmergencyBed)
-            .where(EmergencyBed.bed_id == assignment.bed_id)
-            .with_for_update()
-        )
-        if bed is None:
-            raise ResourceNotFoundError("Emergency bed not found")
-        now = datetime.now(timezone.utc)
-        before = assignment.status
-        assignment.status = payload.status
-        if payload.status == "occupied":
-            assignment.patient_entered_at = now
-            bed.status = "occupied"
-        else:
-            assignment.patient_left_at = now
-            assignment.released_by = payload.actor_id
-            assignment.release_note = payload.release_note
-            bed.status = "available"
-        bed.updated_at = now
-        self._audit(
-            "BED_ASSIGNMENT_UPDATED",
-            "bed_assignments",
-            assignment.assignment_id,
-            actor_id=payload.actor_id,
-            visit_id=assignment.visit_id,
-            before_state={"status": before},
-            after_state={"status": assignment.status},
-        )
-        self._commit()
-        self.db.refresh(assignment)
-        return assignment
-
-    def create_alert(self, payload: AlertCreate) -> Alert:
-        self.get_visit(payload.visit_id)
-        alert = Alert(**payload.model_dump())
-        self.db.add(alert)
-        self._flush()
-        self._audit(
-            "ALERT_CREATED",
-            "alerts",
-            alert.alert_id,
-            visit_id=alert.visit_id,
-            after_state={"severity": alert.severity, "alert_type": alert.alert_type},
-        )
-        self._commit()
-        self.db.refresh(alert)
-        return alert
-
-    def create_notification(self, payload: NotificationCreate) -> Notification:
-        notification = Notification(**payload.model_dump())
-        self.db.add(notification)
-        self._flush()
-        self._audit(
-            "NOTIFICATION_CREATED",
-            "notifications",
-            notification.notification_id,
-            actor_id=notification.user_id,
-            visit_id=notification.visit_id,
-        )
-        self._commit()
-        self.db.refresh(notification)
-        return notification
+def complete(db, actor, visit_id, disposition):
+    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update())
+    if visit is None:
+        raise HTTPException(404, "VISIT_NOT_FOUND")
+    if visit.status == "completed":
+        raise HTTPException(409, "VISIT_ALREADY_COMPLETED")
+    bed = db.scalar(select(Bed).where(Bed.current_visit_id == visit_id))
+    if bed:
+        release_bed(db, actor, bed.id)
+    visit.status, visit.disposition, visit.departed_at = "completed", disposition, utcnow()
+    queue = db.scalar(select(QueueEntry).where(QueueEntry.visit_id == visit_id))
+    queue.status = "completed"
+    now = utcnow()
+    db.execute(
+        update(Notification)
+        .where(Notification.visit_id == visit_id)
+        .values(is_read=True, status="resolved", read_at=now, resolved_at=now, updated_at=now)
+    )
+    audit(db, actor, "COMPLETE_VISIT", visit.id, {"disposition": disposition})
+    audit(db, actor, "QUEUE_EXIT", visit.id, {"status": visit.status, "disposition": disposition})
+    queue_event(db, "visits.updated", "visits", visit.id)
+    queue_event(db, "queue.updated", "queue", visit.id)
+    queue_event(db, "beds.updated", "beds", bed.id if bed else None)
+    queue_event(db, "alerts.updated", "alerts", visit.id)
+    return {"id": visit.id, "status": visit.status, "disposition": disposition}
