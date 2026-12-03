@@ -1,84 +1,129 @@
-"""Password hashing and JWT helpers for authentication."""
-
-from datetime import datetime, timedelta, timezone
-from typing import Any
-from uuid import UUID
+"""Authentication and action authorization; tokens never grant client-supplied roles."""
 
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
-from jwt import ExpiredSignatureError, InvalidTokenError
-
+from argon2.exceptions import VerificationError, InvalidHashError
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPBearer
 from app.core.config import settings
+from app.core.database import get_db, utcnow, aware
+from app.models.entities import User, AuthSession
+
+hasher = PasswordHasher()
+bearer = HTTPBearer(auto_error=False)
+PERMISSIONS = {
+    "staff": set(),
+    "nurse": {"read", "intake", "triage", "predict", "bed.assign", "visit.complete"},
+    "doctor": {"read", "triage", "predict", "review", "bed.assign", "visit.complete"},
+    "manager": {"read", "bed.assign", "bed.manage", "visit.complete", "audit", "users.read"},
+    "admin": {
+        "read",
+        "intake",
+        "triage",
+        "predict",
+        "review",
+        "bed.assign",
+        "bed.manage",
+        "visit.complete",
+        "audit",
+        "users.read",
+        "users.write",
+        "model.manage",
+    },
+}
 
 
-_password_hasher = PasswordHasher()
+def hash_password(password):
+    return hasher.hash(password)
 
 
-class AuthenticationTokenError(Exception):
-    """Raised when an access token is missing required claims or is invalid."""
-
-
-class SecurityConfigurationError(Exception):
-    """Raised when authentication security settings are not configured."""
-
-
-def hash_password(password: str) -> str:
-    """Hash a plaintext password before persistence."""
-    return _password_hasher.hash(password)
-
-
-def verify_password(password: str, password_hash: str) -> bool:
-    """Verify a plaintext password without logging or persisting it."""
+def verify_password(password, hashed):
     try:
-        return _password_hasher.verify(password_hash, password)
+        return hasher.verify(hashed, password)
     except (VerificationError, InvalidHashError):
         return False
 
 
-def _jwt_secret() -> str:
-    secret = settings.secret_key.get_secret_value().strip()
-    if not secret:
-        raise SecurityConfigurationError("SECRET_KEY is required for JWT authentication")
-    return secret
+def permissions_for(user):
+    role = user if isinstance(user, str) else user.role
+    permissions = PERMISSIONS.get(role, set()).copy()
+    # Technical administrators must not act as clinicians in the production profile.
+    if settings.environment == "production" and role in {"admin", "manager"}:
+        permissions -= {"triage", "predict", "review", "visit.complete"}
+    if not settings.ai_enabled:
+        permissions.discard("predict")
+    return permissions
 
 
-def create_access_token(
-    *,
-    user_id: UUID | str,
-    username: str,
-    role: str,
-    display_name: str,
-    expires_delta: timedelta | None = None,
-) -> tuple[str, int]:
-    """Create a signed JWT access token and return it with its lifetime in seconds."""
-    lifetime = expires_delta or timedelta(minutes=settings.access_token_expire_minutes)
-    now = datetime.now(timezone.utc)
-    expires_at = now + lifetime
-    payload: dict[str, Any] = {
-        "sub": str(user_id),
-        "username": username,
-        "role": role,
-        "display_name": display_name,
-        "iat": now,
-        "exp": expires_at,
-    }
-    token = jwt.encode(payload, _jwt_secret(), algorithm=settings.jwt_algorithm)
-    return token, max(1, int(lifetime.total_seconds()))
+def create_token(user, session):
+    return jwt.encode(
+        {
+            "sub": user.id,
+            "ver": user.token_version,
+            "sid": session.id,
+            "iat": utcnow(),
+            "exp": session.expires_at,
+        },
+        settings.secret_key,
+        algorithm="HS256",
+    )
 
 
-def decode_access_token(token: str) -> dict[str, Any]:
-    """Verify signature/expiry and return validated JWT claims."""
+def resolve_token(raw_token: str | None, db):
+    if not raw_token:
+        raise HTTPException(401, "AUTHENTICATION_REQUIRED")
     try:
-        claims = jwt.decode(
-            token,
-            _jwt_secret(),
-            algorithms=[settings.jwt_algorithm],
-            options={"require": ["sub", "exp", "iat", "username", "role"]},
+        token = jwt.decode(
+            raw_token,
+            settings.secret_key,
+            algorithms=["HS256"],
+            options={"require": ["sub", "exp", "ver", "sid"]},
         )
-    except (ExpiredSignatureError, InvalidTokenError) as exc:
-        raise AuthenticationTokenError("Access token is invalid or expired") from exc
+        user = db.get(User, token["sub"])
+        session = db.get(AuthSession, token["sid"])
+    except (jwt.PyJWTError, KeyError):
+        raise HTTPException(401, "INVALID_SESSION") from None
+    if user is not None and session is not None and session.user_id == user.id and user.account_status == "locked":
+        raise HTTPException(401, "ACCOUNT_LOCKED")
+    if (
+        user is None
+        or not user.is_active
+        or token["ver"] != user.token_version
+        or session is None
+        or session.user_id != user.id
+        or session.revoked_at is not None
+        or aware(session.expires_at) <= utcnow()
+    ):
+        raise HTTPException(401, "INVALID_SESSION")
+    return user, session
 
-    if not claims.get("sub") or not claims.get("username") or not claims.get("role"):
-        raise AuthenticationTokenError("Access token is missing required claims")
-    return claims
+
+def current_user(request: Request, credentials=Depends(bearer), db=Depends(get_db, scope="function")):
+    user, session = resolve_token(credentials.credentials if credentials else None, db)
+    request.state.auth_session_id = session.id
+    return user
+
+
+def require(permission):
+    def dependency(user=Depends(current_user)):
+        if user.must_change_password:
+            raise HTTPException(403, "PASSWORD_CHANGE_REQUIRED")
+        if permission not in permissions_for(user):
+            raise HTTPException(403, "PERMISSION_DENIED")
+        return user
+
+    return dependency
+
+
+def public_user(user):
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role,
+        "is_active": user.is_active,
+        "gender": getattr(user, "gender", None),
+        "professional_role": getattr(user, "professional_role", None),
+        "avatar_present": bool(getattr(user, "avatar_data", None)),
+        "must_change_password": user.must_change_password,
+    }
