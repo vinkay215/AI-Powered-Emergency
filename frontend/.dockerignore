@@ -1,10 +1,7 @@
 node_modules
 .next
-out
-coverage
-.git
-.gitignore
-npm-debug.log*
-.env
-.env.local
-.env.*.local
+.next-runtime-tests
+.next-verification
+.env*
+playwright-report
+test-results
