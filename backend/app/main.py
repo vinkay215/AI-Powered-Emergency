@@ -1,161 +1,146 @@
-"""AI-Powered Emergency Triage API."""
+"""Application factory with injectable database/model for isolated tests."""
 
-from fastapi import FastAPI, Request, status
+from contextlib import asynccontextmanager
+from pathlib import Path
+from uuid import uuid4
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.exceptions import RequestValidationError
-from sqlalchemy.exc import SQLAlchemyError
-
-from app.api import health, v1
-from app.repositories import (
-    ConflictError, 
-    InvalidStateError, 
-    ResourceNotFoundError,
-    PredictionPreconditionError,
-    NlpProcessingError,
-    AiServiceError,
-    AiTimeoutError,
-)
-
-app = FastAPI(
-    title="AI-Powered Emergency Triage API",
-    version="0.1.0",
-    description="REST API for emergency patient triage and patient flow management.",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-app.include_router(health.router, tags=["health"])
-app.include_router(v1.router)
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from app.core.config import settings
+from app.core.database import SessionLocal, engine
+from app.api.routes import router
+from app.services.ai_service import esi_service
+from app.services.seed import seed
+from app.services.readiness import require_production_inventory
+from app.services.realtime import realtime_hub
+from app.core.request_context import request_id_context
+from app.core.security import resolve_token, permissions_for
 
 
-def format_error_response(code: str, message: str, details: list = None) -> dict:
-    return {
-        "success": False,
-        "error": {
-            "code": code,
-            "message": message,
-            "details": details or [],
-        },
-    }
+@asynccontextmanager
+async def lifespan(application):
+    # Schema changes are explicit: run Alembic before starting the server.
+    with engine.connect() as connection:
+        applied = set(connection.scalars(text("SELECT version_num FROM alembic_version")))
+        config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        expected = set(ScriptDirectory.from_config(config).get_heads())
+        if applied != expected:
+            raise RuntimeError("DATABASE_MIGRATION_REQUIRED: run alembic upgrade head before startup")
+    with SessionLocal.begin() as session:
+        seed(session, settings.seed_demo, reference_beds=settings.environment != "production")
+        if settings.environment == "production":
+            require_production_inventory(session)
+    with SessionLocal() as session:
+        esi_service.ensure_selected(session)
+    yield
 
 
-@app.exception_handler(RequestValidationError)
-def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
-    details = []
-    for err in exc.errors():
-        field = err["loc"][-1] if err["loc"] else "unknown"
-        msg = err.get("msg", "Dữ liệu không hợp lệ")
-        
-        # Dịch các lỗi phổ biến của Pydantic sang tiếng Việt
-        err_type = err.get("type", "")
-        if err_type == "greater_than_equal":
-            ge = err.get("ctx", {}).get("ge")
-            msg = f"Giá trị phải lớn hơn hoặc bằng {ge}"
-        elif err_type == "less_than_equal":
-            le = err.get("ctx", {}).get("le")
-            msg = f"Giá trị phải nhỏ hơn hoặc bằng {le}"
-        elif err_type == "missing":
-            msg = "Trường dữ liệu này là bắt buộc"
-        elif err_type == "string_too_short":
-            min_len = err.get("ctx", {}).get("min_length")
-            msg = f"Chuỗi quá ngắn, yêu cầu ít nhất {min_len} ký tự"
-        elif err_type == "string_too_long":
-            max_len = err.get("ctx", {}).get("max_length")
-            msg = f"Chuỗi quá dài, tối đa {max_len} ký tự"
-        elif "Value error, " in msg:
-            msg = msg.replace("Value error, ", "")
-
-        details.append({
-            "field": str(field),
-            "message": msg
-        })
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content=format_error_response("VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ", details),
+def create_app():
+    application = FastAPI(
+        title=settings.app_name,
+        version="1.1.0",
+        lifespan=lifespan,
+        docs_url=None if settings.environment == "production" else "/docs",
+        redoc_url=None if settings.environment == "production" else "/redoc",
+        openapi_url=None if settings.environment == "production" else "/openapi.json",
     )
-
-
-@app.exception_handler(ResourceNotFoundError)
-def handle_not_found(_: Request, exc: ResourceNotFoundError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_404_NOT_FOUND,
-        content=format_error_response(getattr(exc, "code", "NOT_FOUND"), str(exc)),
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[x.strip() for x in settings.cors_origins.split(",")],
+        allow_methods=["GET", "POST", "PATCH"],
+        allow_headers=["Authorization", "Content-Type"],
     )
+    application.include_router(router)
+
+    @application.websocket("/api/v1/realtime")
+    async def realtime(websocket: WebSocket):
+        allowed_origins = {value.strip() for value in settings.cors_origins.split(",") if value.strip()}
+        if websocket.headers.get("origin") not in allowed_origins:
+            await websocket.close(code=1008, reason="ORIGIN_NOT_ALLOWED")
+            return
+        try:
+            with Session(engine) as session:
+                user, _ = resolve_token(websocket.cookies.get("triage_session"), session)
+                if user.must_change_password or "read" not in permissions_for(user):
+                    raise HTTPException(403, "PERMISSION_DENIED")
+        except HTTPException:
+            await websocket.close(code=1008, reason="AUTHENTICATION_REQUIRED")
+            return
+        await realtime_hub.connect(websocket)
+        try:
+            while True:
+                message = await websocket.receive_text()
+                if message == "ping":
+                    await websocket.send_json({"type": "pong"})
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await realtime_hub.disconnect(websocket)
+
+    @application.middleware("http")
+    async def response_safety(request: Request, call_next):
+        # Generate locally; do not echo untrusted correlation strings or request data.
+        request.state.request_id = str(uuid4())
+        token = request_id_context.set(request.state.request_id)
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_context.reset(token)
+        response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, exception: RequestValidationError):
+        # Default validation errors echo inputs, potentially passwords or patient data.
+        return JSONResponse(
+            {"detail": [{"loc": e["loc"], "type": e["type"], "msg": e["msg"]} for e in exception.errors()]},
+            status_code=422,
+        )
+
+    @application.exception_handler(IntegrityError)
+    async def conflict(_: Request, __: IntegrityError):
+        return JSONResponse({"detail": "DATA_CONFLICT"}, status_code=409)
+
+    @application.get("/health")
+    def health():
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            with Session(engine) as session:
+                esi_service.ensure_selected(session)
+            db_status = "ok"
+        except Exception:
+            db_status = "unavailable"
+        return JSONResponse(
+            {
+                "status": "ok"
+                if db_status == "ok" and (not settings.ai_enabled or esi_service.model is not None)
+                else "degraded",
+                "database": db_status,
+                "ai": esi_service.health(),
+            },
+            status_code=200 if db_status == "ok" else 503,
+        )
+
+    @application.get("/health/database")
+    def database_health():
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+        except Exception:
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return {"status": "ok", "dialect": engine.dialect.name}
+
+    return application
 
 
-@app.exception_handler(ConflictError)
-def handle_conflict(_: Request, exc: ConflictError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_409_CONFLICT,
-        content=format_error_response(getattr(exc, "code", "CONFLICT"), str(exc)),
-    )
-
-
-@app.exception_handler(PredictionPreconditionError)
-def handle_prediction_precondition(_: Request, exc: PredictionPreconditionError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content=format_error_response(exc.code, str(exc)),
-    )
-
-
-@app.exception_handler(NlpProcessingError)
-def handle_nlp_processing(_: Request, exc: NlpProcessingError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content=format_error_response(exc.code, str(exc)),
-    )
-
-
-@app.exception_handler(AiServiceError)
-def handle_ai_service(_: Request, exc: AiServiceError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        content=format_error_response(exc.code, str(exc)),
-    )
-
-
-@app.exception_handler(AiTimeoutError)
-def handle_ai_timeout(_: Request, exc: AiTimeoutError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-        content=format_error_response(exc.code, str(exc)),
-    )
-
-
-@app.exception_handler(InvalidStateError)
-def handle_invalid_state(_: Request, exc: InvalidStateError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_400_BAD_REQUEST,
-        content=format_error_response("INVALID_DATA", str(exc)),
-    )
-
-
-@app.exception_handler(SQLAlchemyError)
-def handle_database_error(_: Request, __: SQLAlchemyError) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content=format_error_response(
-            "DATABASE_ERROR", "Không thể lưu dữ liệu bệnh nhân vào cơ sở dữ liệu"
-        ),
-    )
-
-
-@app.exception_handler(Exception)
-def handle_unexpected_error(_: Request, __: Exception) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content=format_error_response("INTERNAL_SERVER_ERROR", "Đã xảy ra lỗi hệ thống"),
-    )
-
-
-@app.get("/")
-def root() -> dict[str, str]:
-    return {"message": "AI-Powered Emergency Triage API", "docs": "/docs"}
+app = create_app()

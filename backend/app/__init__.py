@@ -1,1 +1,1 @@
-"""Application package."""
+"""TriageFlow backend application."""
