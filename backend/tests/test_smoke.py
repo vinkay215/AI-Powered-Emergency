@@ -311,3 +311,26 @@ def test_postgres_ddl_compiles():
         assert str(CreateTable(table).compile(dialect=dialect()))
         for index in table.indexes:
             assert str(CreateIndex(index).compile(dialect=dialect()))
+
+
+def test_clinical_history_includes_staff_employee_code(client, headers):
+    nurse = headers("nurse")
+    doctor = headers("doctor")
+    visit = reception(client, nurse)
+    assess(client, nurse, visit["id"])
+    response = client.post(
+        f"/api/v1/visits/{visit['id']}/clinical-review",
+        headers=doctor,
+        json={"final_esi": 2, "reason": "Clinical assessment"},
+    )
+    assert response.status_code == 201, response.text
+    staff = client.get("/api/v1/users", headers=headers("admin")).json()
+    person = next(user for user in staff if user["email"] == "doctor@triageflow.local")
+    for path in (f"/api/v1/visits/{visit['id']}", f"/api/v1/visits/by-code/{visit['visit_code']}"):
+        result = client.get(path, headers=nurse)
+        assert result.status_code == 200, result.text
+        review = result.json()["reviews"][0]
+        assert review["decided_by"] == person["id"]
+        assert review["decided_by_name"] == person["full_name"]
+        assert review["decided_by_employee_code"] == person["employee_code"]
+        assert review["decided_by_employee_code"].isdigit()

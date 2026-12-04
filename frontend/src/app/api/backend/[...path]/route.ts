@@ -21,16 +21,17 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   try {
     const url = new URL(request.url)
 
+    const requestContentType = request.headers.get('content-type') ?? 'application/json'
     const response = await fetch(`${backendUrl}/${path.map(encodeURIComponent).join('/')}${url.search}`, {
       method: request.method,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.text(),
+      headers: { 'Content-Type': requestContentType, Authorization: `Bearer ${token}` },
+      body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer(),
       cache: 'no-store',
       signal: AbortSignal.timeout(60000)
     })
 
-    const contentType = response.headers.get('Content-Type')?.split(';')[0] ?? 'application/json'
-    const safeType = ['image/png', 'image/jpeg', 'image/webp'].includes(contentType) ? contentType : 'application/json'
+    const responseContentType = response.headers.get('Content-Type')?.split(';')[0] ?? 'application/json'
+    const safeType = ['image/png', 'image/jpeg', 'image/webp'].includes(responseContentType) ? responseContentType : 'application/json'
 
     return new NextResponse(await response.arrayBuffer(), {
       status: response.status,

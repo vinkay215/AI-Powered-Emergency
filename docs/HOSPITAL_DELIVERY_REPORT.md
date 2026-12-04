@@ -30,7 +30,7 @@ Frontend tiếp tục dùng component/tokens/font/layout của theme hiện có,
 ## Thay đổi hành vi cần biết
 
 - Queue/phân bố ESI chỉ lấy quyết định lâm sàng đã xác nhận, không fallback sang AI. UI không tự chọn sẵn ESI/AVPU; API không suy luận tỉnh khi thiếu quan sát.
-- Production phải PostgreSQL + HTTPS origin + secret đủ dài + TTL <=60 + không demo + AI tắt. Không tự tạo giường mẫu; import manifest thật và named admin có chủ đích.
+- Production phải PostgreSQL + HTTPS origin + secret đủ dài + TTL <=48 giờ + không demo + AI tắt. Không tự tạo giường mẫu; import manifest thật và named admin có chủ đích.
 - JWT có sid lưu database. Logout chỉ thu hồi phiên đó; disable/đổi quyền vẫn thu hồi toàn bộ. Token cũ sau migration không có sid cần đăng nhập lại.
 - Throttle nay chia sẻ trong DB thay vì RAM/IP; tránh khóa cả khoa do chung BFF IP. Vẫn cần rate limit ở gateway để chống request phân tán.
 - Production admin/manager không chốt ESI, ghi triage hay kết thúc lượt; ma trận nhân viên lâm sàng cần cơ sở duyệt.

@@ -2,7 +2,7 @@
 
 ## Cập nhật hướng vận hành bệnh viện (13/10/2026)
 
-Phạm vi đích: ED độc lập. Các mô tả MVP phía dưới phải đọc cùng `HOSPITAL_READINESS.md` và `deployment/HOSPITAL_OPERATIONS.md`: queue/KPI không còn dùng AI provisional; production tắt model nghiên cứu, yêu cầu PostgreSQL/HTTPS/TTL <=60, không seed giường/demo. Session và login throttle lưu DB qua revision `002_auth_sessions`, `003_login_throttle`. Admin/manager không có quyền lâm sàng trong production; chưa nghiệm thu/chứng nhận bệnh viện.
+Phạm vi đích: ED độc lập. Các mô tả MVP phía dưới phải đọc cùng `HOSPITAL_READINESS.md` và `deployment/HOSPITAL_OPERATIONS.md`: queue/KPI không còn dùng AI provisional; production tắt model nghiên cứu, yêu cầu PostgreSQL/HTTPS/TTL <=48 giờ, không seed giường/demo. Session và login throttle lưu DB qua revision `002_auth_sessions`, `003_login_throttle`. Admin/manager không có quyền lâm sàng trong production; chưa nghiệm thu/chứng nhận bệnh viện.
 
 Ngày: 13/10/2026, giờ người dùng Asia/Bangkok. Source runtime mới ở AI-Powered-Emergency-Main. Dự án cũ chỉ là nguồn tham khảo nghiệp vụ; không nhập source/logic sang implementation.
 

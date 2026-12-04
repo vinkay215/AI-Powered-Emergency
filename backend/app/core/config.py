@@ -14,10 +14,12 @@ class Settings(BaseSettings):
     app_name: str = "TriageFlow ED"
     environment: Literal["development", "test", "production"] = "development"
     secret_key: str = ""
+    pii_encryption_key: str = ""
+    tesseract_tessdata_dir: str = ""
     database_url: str = f"sqlite:///{(ROOT / 'data' / 'triageflow-v1.db').as_posix()}"
     ai_model_path: str = "ai/models/esi_model_full.joblib"
     cors_origins: str = "http://localhost:3000"
-    access_token_expire_minutes: int = Field(default=480, ge=5, le=480)
+    access_token_expire_minutes: int = Field(default=480, ge=5, le=2880)
     inference_timeout_seconds: float = Field(default=15, gt=0, le=60)
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)
@@ -34,6 +36,8 @@ class Settings(BaseSettings):
         if self.environment == "production":
             if len(self.secret_key) < 32 or self.seed_demo:
                 raise ValueError("Production requires SECRET_KEY >=32 characters and SEED_DEMO=false")
+            if len(self.pii_encryption_key) < 32:
+                raise ValueError("Production requires PII_ENCRYPTION_KEY >=32 characters")
             if not self.database_url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
                 raise ValueError("Production requires PostgreSQL; SQLite is for development/test only")
             origins = [urlsplit(origin.strip()) for origin in self.cors_origins.split(",")]
@@ -41,8 +45,8 @@ class Settings(BaseSettings):
                 o.scheme != "https" or not o.hostname or o.path or o.query or o.fragment or o.username for o in origins
             ):
                 raise ValueError("Production requires explicit HTTPS CORS origins without paths or credentials")
-            if self.access_token_expire_minutes > 60:
-                raise ValueError("Production requires ACCESS_TOKEN_EXPIRE_MINUTES <=60")
+            if self.access_token_expire_minutes > 2880:
+                raise ValueError("Production requires ACCESS_TOKEN_EXPIRE_MINUTES <=2880 (48 hours)")
             if self.ai_enabled:
                 raise ValueError("The supplied research model cannot be enabled in production")
         if self.ai_enabled is None:

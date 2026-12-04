@@ -1,5 +1,5 @@
 FROM python:3.13.16-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace/backend
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

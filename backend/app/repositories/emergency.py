@@ -23,6 +23,7 @@ from app.schemas.contracts import VitalInput
 from app.services.patient import next_patient_code
 from app.core.request_context import current_request_id
 from app.services.realtime import queue_event
+from app.services.patient_documents import encrypt_identity_data, identity_hash
 
 
 def code(prefix):
@@ -51,7 +52,26 @@ def get_visit(db, visit_id, active=False):
 
 
 def new_patient(db, actor, payload):
-    patient = Patient(patient_code=next_patient_code(db), **payload.model_dump(exclude={"contacts"}))
+    values = payload.model_dump(exclude={"contacts", "identity_documents"})
+    identity_data = payload.identity_documents.model_dump(mode="json", exclude_none=True) if payload.identity_documents else {}
+    national_hash = identity_hash(identity_data.get("national_id"), "national_id")
+    insurance_hash = identity_hash(identity_data.get("insurance_id"), "insurance_id")
+    if national_hash or insurance_hash:
+        from sqlalchemy import or_
+        duplicate = db.scalar(select(Patient.id).where(or_(
+            Patient.national_id_hash == national_hash if national_hash else False,
+            Patient.insurance_id_hash == insurance_hash if insurance_hash else False,
+        )).limit(1))
+        if duplicate:
+            raise HTTPException(409, "PATIENT_IDENTITY_DUPLICATE")
+    encrypted = encrypt_identity_data(identity_data) if identity_data else None
+    patient = Patient(
+        patient_code=next_patient_code(db),
+        identity_data_enc=encrypted,
+        national_id_hash=national_hash,
+        insurance_id_hash=insurance_hash,
+        **values,
+    )
     db.add(patient)
     db.flush()
     for contact in payload.contacts:
@@ -203,7 +223,7 @@ def detail(db, visit_id):
         )
     )
     reviewers = {
-        user.id: user.full_name
+        user.id: user
         for user in db.scalars(select(User).where(User.id.in_({review.decided_by for review in reviews})))
     }
     bed = db.scalar(select(Bed).where(Bed.current_visit_id == visit_id))
@@ -228,7 +248,8 @@ def detail(db, visit_id):
                 "reason": r.reason,
                 "decision_type": r.decision_type,
                 "decided_by": r.decided_by,
-                "decided_by_name": reviewers.get(r.decided_by, "Không xác định"),
+                "decided_by_name": reviewers[r.decided_by].full_name if r.decided_by in reviewers else "Không xác định",
+                "decided_by_employee_code": reviewers[r.decided_by].employee_code if r.decided_by in reviewers else None,
                 "decided_at": aware(r.decided_at).isoformat(),
             }
             for r in reviews

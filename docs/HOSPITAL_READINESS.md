@@ -23,7 +23,7 @@ Tài liệu cũ trong `docs/architecture`, `docs/database`, `docs/api`, `docs/de
 |---|---|---|
 | Tách AI khỏi điều phối chăm sóc | Queue/KPI chỉ đọc `triage_decisions.final_esi`; null là chưa phân loại | `test_ai_does_not_set_operational_priority_or_distribution` |
 | Không bật model nghiên cứu tại production | `AI_ENABLED=false`, chặn startup nếu true; không deserialize artifact khi tắt | Settings tests; manual triage khi AI disabled |
-| Production fail-closed | PostgreSQL, HTTPS origin, secret >=32 ký tự, TTL <=60 phút, không demo | Negative config tests |
+| Production fail-closed | PostgreSQL, HTTPS origin, secret >=32 ký tự, TTL <=48 giờ, không demo | Negative config tests |
 | Giường và tài khoản cơ sở thật | Không seed giường ở production; manifest có chủ đích; kiểm tra admin và demo accounts | Isolated inventory/readiness tests |
 | Phiên cá nhân có thể thu hồi | `auth_sessions`, JWT sid; logout một phiên, token_version vẫn thu hồi toàn bộ khi đổi quyền/disable | Multi-workstation, unknown/expired session tests |
 | Giới hạn đăng nhập bền vững | Atomic upsert `login_throttles`, khóa HMAC username, cửa sổ 60s/20 lần | Rollback/window reset tests; gateway rate limit vẫn cần |

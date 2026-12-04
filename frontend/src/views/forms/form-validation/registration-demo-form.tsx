@@ -37,8 +37,8 @@ const formSchema = z.object({
   priority: z.string().min(1, {
     message: 'Kindly select a priority.'
   }),
-  selectedOption: z.enum(['replace', 'refund', 'support'], {
-    required_error: 'Selection of an option is required.'
+  selectedOption: z.enum(['replace', 'refund', 'support'] as const, {
+    error: 'Selection of an option is required.'
   }),
   message: z.string().min(50, 'Describe your issue using at least 50 characters.')
 })

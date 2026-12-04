@@ -19,6 +19,7 @@ from test_smoke import reception, assess
 PRODUCTION = {
     "environment": "production",
     "secret_key": "s" * 48,
+    "pii_encryption_key": "p" * 48,
     "seed_demo": False,
     "database_url": "postgresql+psycopg://user:secret@localhost/isolated",
     "cors_origins": "https://ed.hospital.example",
@@ -42,7 +43,7 @@ def test_production_disables_research_model_by_default():
         {"cors_origins": "*"},
         {"cors_origins": "http://ed.hospital.example"},
         {"cors_origins": "https://ed.hospital.example/path"},
-        {"access_token_expire_minutes": 480},
+        {"access_token_expire_minutes": 2881},
     ],
 )
 def test_production_rejects_unsafe_settings(override):

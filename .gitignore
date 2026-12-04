@@ -3,6 +3,7 @@
 !.env.example
 !.env.production.example
 .app-db-secret.tmp
+.tools/
 frontend/.env.local
 **/__pycache__/
 **/.venv/
@@ -16,3 +17,7 @@ frontend/.env.local
 **/playwright-report/
 data/
 dist/
+
+backend/tessdata/*.traineddata
+
+backend/tessdata_best/*.traineddata

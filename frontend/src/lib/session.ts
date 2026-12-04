@@ -52,14 +52,35 @@ export async function roleUser(role: Role) {
 
   if (user.must_change_password) redirect('/doi-mat-khau')
 
-  if (user.role !== role && user.role !== 'admin') redirect(`/${user.role}`)
+  if (user.role !== role && user.role !== 'admin') redirect(`/${user.role}?reason=forbidden`)
 
   return user
 }
 
 export function validOrigin(request: Request) {
   const origin = request.headers.get('origin')
-  const expected = process.env.APP_ORIGIN ?? new URL(request.url).origin
+  const expectedOrigins = (process.env.APP_ORIGIN ?? new URL(request.url).origin)
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
 
-  return origin === expected
+  if (origin && expectedOrigins.includes(origin)) return true
+  if (process.env.NODE_ENV === 'production' || !origin) return false
+
+  // A Quick Tunnel has a per-run hostname. Permit only same-origin HTTPS requests
+  // whose forwarded host is that exact trycloudflare hostname; do not trust a wildcard origin.
+  try {
+    const parsedOrigin = new URL(origin)
+    const forwardedHost = request.headers.get('x-forwarded-host') ?? request.headers.get('host')
+    const forwardedProtocol = request.headers.get('x-forwarded-proto')
+    return Boolean(
+      forwardedHost &&
+      forwardedProtocol === 'https' &&
+      parsedOrigin.protocol === 'https:' &&
+      parsedOrigin.host === forwardedHost &&
+      parsedOrigin.hostname.endsWith('.trycloudflare.com')
+    )
+  } catch {
+    return false
+  }
 }

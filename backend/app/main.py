@@ -1,6 +1,7 @@
 """Application factory with injectable database/model for isolated tests."""
 
 from contextlib import asynccontextmanager
+import asyncio
 from pathlib import Path
 from uuid import uuid4
 from alembic.config import Config
@@ -21,6 +22,7 @@ from app.services.readiness import require_production_inventory
 from app.services.realtime import realtime_hub
 from app.core.request_context import request_id_context
 from app.core.security import resolve_token, permissions_for
+from app.services.email_management import send_one_queued_email
 
 
 @asynccontextmanager
@@ -38,7 +40,24 @@ async def lifespan(application):
             require_production_inventory(session)
     with SessionLocal() as session:
         esi_service.ensure_selected(session)
-    yield
+    async def email_worker():
+        while True:
+            try:
+                sent = await asyncio.to_thread(send_one_queued_email)
+            except Exception:
+                sent = False
+            if not sent:
+                await asyncio.sleep(2)
+
+    worker = asyncio.create_task(email_worker())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        try:
+            await worker
+        except asyncio.CancelledError:
+            pass
 
 
 def create_app():

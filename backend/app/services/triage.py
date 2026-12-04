@@ -21,6 +21,9 @@ def bounded_prediction(adapter, snapshot):
     try:
         return future.result(timeout=settings.inference_timeout_seconds)
     except TimeoutError:
+        mark_error = getattr(adapter, "mark_error", None)
+        if callable(mark_error):
+            mark_error("AI_TIMEOUT")
         raise HTTPException(504, "AI_TIMEOUT") from None
 
 

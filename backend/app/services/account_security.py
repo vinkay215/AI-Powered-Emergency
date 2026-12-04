@@ -40,6 +40,9 @@ def deliver_email(recipient: str, subject: str, body: str) -> None:
     message["To"] = recipient
     message["Subject"] = subject
     message.set_content(body)
+    html_body = getattr(body, "html", None)
+    if html_body:
+        message.add_alternative(html_body, subtype="html")
     tls_context = ssl.create_default_context()
     smtp_class = smtplib.SMTP_SSL if settings.smtp_use_ssl else smtplib.SMTP
     options = {"context": tls_context} if settings.smtp_use_ssl else {}

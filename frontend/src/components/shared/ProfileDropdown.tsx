@@ -2,9 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react'
 
-import Link from 'next/link'
-
-import { LogOutIcon, LayoutDashboardIcon, ShieldCheckIcon } from 'lucide-react'
+import { LogOutIcon, ShieldCheckIcon, SettingsIcon } from 'lucide-react'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -20,6 +18,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { SessionUser } from '@/lib/session'
 import { getStaffAvatarUrl } from '@/lib/avatar'
+import { AppearanceSettings } from '@/features/ed/appearance-settings'
 
 const roleNames = { nurse: 'Điều dưỡng', doctor: 'Bác sĩ', manager: 'Quản lý khoa', admin: 'Quản trị viên', staff: 'Nhân viên' }
 
@@ -32,6 +31,7 @@ export default function ProfileDropdown({ user, onLogout }: { user: SessionUser;
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
 
   const avatarUrl = getStaffAvatarUrl(user)
@@ -57,6 +57,7 @@ export default function ProfileDropdown({ user, onLogout }: { user: SessionUser;
   }
 
   return (
+    <>
     <DropdownMenu
       open={open}
       onOpenChange={nextOpen => {
@@ -74,11 +75,11 @@ export default function ProfileDropdown({ user, onLogout }: { user: SessionUser;
                 disabled={!hydrated || busy}
                 variant='ghost'
                 size='icon'
-                className='relative rounded-full hover:bg-transparent'
+                className='relative size-10 rounded-full hover:bg-transparent'
               />
             }
           >
-            <Avatar className='size-8 transition-transform hover:scale-105'>
+            <Avatar className='size-10 transition-transform hover:scale-105'>
               {avatarUrl && <AvatarImage src={avatarUrl} alt={user.full_name} />}
               <AvatarFallback className='bg-primary/10 text-primary text-xs font-semibold'>{initials}</AvatarFallback>
             </Avatar>
@@ -89,9 +90,9 @@ export default function ProfileDropdown({ user, onLogout }: { user: SessionUser;
           Hồ sơ
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align='end' className='w-56'>
+      <DropdownMenuContent align='end' sideOffset={12} className='w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-border/50 p-2 shadow-[0_12px_40px_-8px_rgba(0,0,0,0.22),0_4px_12px_-4px_rgba(0,0,0,0.08)] ring-0 dark:shadow-[0_12px_40px_-8px_rgba(0,0,0,0.6)]'>
         <DropdownMenuGroup>
-          <DropdownMenuLabel className='flex items-center gap-3 px-3 py-3 font-normal'>
+          <DropdownMenuLabel className='flex items-center gap-3 px-2 py-3 font-normal'>
             <Avatar className='size-10'>
               {avatarUrl && <AvatarImage src={avatarUrl} alt={user.full_name} />}
               <AvatarFallback className='bg-primary/10 text-primary font-semibold'>{initials}</AvatarFallback>
@@ -104,18 +105,18 @@ export default function ProfileDropdown({ user, onLogout }: { user: SessionUser;
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link href={'/' + user.role} />}>
-            <LayoutDashboardIcon />
-            <span>Workspace của tôi</span>
+          <DropdownMenuItem className='min-h-10 cursor-pointer gap-3 rounded-xl px-3' onClick={() => { setOpen(false); setSettingsOpen(true) }}>
+            <SettingsIcon />
+            <span>Cài đặt</span>
           </DropdownMenuItem>
-          <DropdownMenuLabel className='flex items-center gap-2 px-2 py-2 font-normal'>
+          <DropdownMenuLabel className='flex items-center gap-3 px-3 py-2 text-xs font-normal'>
             <ShieldCheckIcon className='size-4' />
             <span>{roleNames[user.role]}</span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem variant='destructive' disabled={busy} onClick={() => void logout()}>
+          <DropdownMenuItem className='min-h-10 cursor-pointer gap-3 rounded-xl px-3' variant='destructive' disabled={busy} onClick={() => void logout()}>
             <LogOutIcon />
             <span>{busy ? 'Đang đăng xuất…' : 'Đăng xuất'}</span>
           </DropdownMenuItem>
@@ -127,5 +128,7 @@ export default function ProfileDropdown({ user, onLogout }: { user: SessionUser;
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+    <AppearanceSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
+    </>
   )
 }

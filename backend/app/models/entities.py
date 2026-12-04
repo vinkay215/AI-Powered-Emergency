@@ -71,7 +71,11 @@ class User(Entity, Base):
 
 class Patient(Entity, Base):
     __tablename__ = "patients"
-    __table_args__ = (CheckConstraint("age >= 0 AND age <= 130"),)
+    __table_args__ = (
+        CheckConstraint("age >= 0 AND age <= 130"),
+        Index("uq_patient_national_id_hash", "national_id_hash", unique=True, sqlite_where=text("national_id_hash IS NOT NULL"), postgresql_where=text("national_id_hash IS NOT NULL")),
+        Index("uq_patient_insurance_id_hash", "insurance_id_hash", unique=True, sqlite_where=text("insurance_id_hash IS NOT NULL"), postgresql_where=text("insurance_id_hash IS NOT NULL")),
+    )
     patient_code: Mapped[str] = mapped_column(String(30), unique=True)
     full_name: Mapped[str] = mapped_column(String(120), index=True)
     age: Mapped[int] = mapped_column(Integer)
@@ -79,6 +83,9 @@ class Patient(Entity, Base):
     date_of_birth: Mapped[date | None] = mapped_column(Date)
     phone: Mapped[str | None] = mapped_column(String(30))
     address: Mapped[str | None] = mapped_column(String(500))
+    identity_data_enc: Mapped[str | None] = mapped_column(Text)
+    national_id_hash: Mapped[str | None] = mapped_column(String(64))
+    insurance_id_hash: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     contacts: Mapped[list["EmergencyContact"]] = relationship(lazy="selectin")
 
@@ -107,6 +114,31 @@ class PasswordResetThrottle(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     attempts: Mapped[int] = mapped_column(Integer)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EmailCampaign(Entity, Base):
+    __tablename__ = "email_campaigns"
+    subject: Mapped[str] = mapped_column(String(250))
+    html_body: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class EmailDelivery(Entity, Base):
+    __tablename__ = "email_deliveries"
+    campaign_id: Mapped[str] = mapped_column(ForeignKey("email_campaigns.id", ondelete="CASCADE"), index=True)
+    recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    recipient_email: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    error: Mapped[str | None] = mapped_column(String(500))
+    queued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OcrRequestEvent(Entity, Base):
+    __tablename__ = "ocr_request_events"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class LoginThrottle(Base):

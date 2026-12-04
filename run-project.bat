@@ -30,8 +30,8 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo Backend:  http://127.0.0.1:8000
-echo Frontend: http://localhost:3000
+echo Backend:  http://127.0.0.1:8000 (LAN: http://192.168.1.208:8000)
+echo Frontend: http://localhost:3000 (LAN: http://YOUR-PC-IP:3000)
 echo Keep both log windows open. Close them to stop the project.
 exit /b 0
 
@@ -71,8 +71,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [BACKEND] Starting at http://127.0.0.1:8000
-call ".venv\Scripts\python.exe" -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+echo [BACKEND] Starting at http://0.0.0.0:8000
+echo [BACKEND] LAN address: http://192.168.1.208:8000
+call ".venv\Scripts\python.exe" -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 set "RUN_EXIT=%errorlevel%"
 echo [BACKEND] Exited with code %RUN_EXIT%.
 exit /b %RUN_EXIT%
@@ -86,8 +87,9 @@ cd /d "%PROJECT_ROOT%frontend"
 if errorlevel 1 goto frontend_error
 if not exist "node_modules\.bin\next.cmd" goto frontend_error
 
-echo [FRONTEND] Starting at http://localhost:3000
-call "node_modules\.bin\next.cmd" dev --port 3000
+echo [FRONTEND] Starting at http://0.0.0.0:3000
+echo [FRONTEND] Open from another device using your PC LAN IP, for example http://192.168.1.208:3000
+call "node_modules\.bin\next.cmd" dev --webpack --hostname 0.0.0.0 --port 3000
 set "RUN_EXIT=%errorlevel%"
 echo [FRONTEND] Exited with code %RUN_EXIT%.
 exit /b %RUN_EXIT%

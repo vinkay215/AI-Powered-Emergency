@@ -14,8 +14,15 @@ const views: Record<string, View> = {
   'hieu-suat': 'dashboard', 'giam-sat': 'dashboard', 'tai-nguyen': 'beds', 'cai-dat': 'roles'
 }
 
-export default async function WorkspacePage({ params }: { params: Promise<{ role: string; section?: string[] }> }) {
+export default async function WorkspacePage({
+  params,
+  searchParams
+}: {
+  params: Promise<{ role: string; section?: string[] }>
+  searchParams: Promise<{ reason?: string }>
+}) {
   const { role: requested, section = [] } = await params
+  const { reason } = await searchParams
 
   if (!['admin', 'nurse', 'doctor', 'manager'].includes(requested)) notFound()
 
@@ -23,7 +30,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ role
   const user = await roleUser(role)
 
   if (section[0] === 'tiep-nhan' && section.length === 1) {
-    if (!user.permissions.includes('intake')) redirect(`/${role}`)
+    if (!user.permissions.includes('intake')) redirect(`/${role}?reason=forbidden`)
 
     return <IntakeWorklist role={role} />
   }
@@ -37,10 +44,21 @@ export default async function WorkspacePage({ params }: { params: Promise<{ role
   const view = detail ? 'detail' : views[section[0] ?? 'bang-dieu-khien']
 
   if (!view || (detail && (section.length !== 2 || !section[1])) || (!detail && section.length > 1)) notFound()
-  if (view === 'ai' && user.role !== 'admin') redirect(`/${role}`)
-  if (['users', 'audit', 'roles'].includes(view) && !['admin', 'manager'].includes(user.role)) redirect(`/${role}`)
+  if (view === 'ai' && user.role !== 'admin') redirect(`/${role}?reason=forbidden`)
+
+  if (['users', 'audit', 'roles'].includes(view) && !['admin', 'manager'].includes(user.role)) {
+    redirect(`/${role}?reason=forbidden`)
+  }
 
   if (view === 'users') return <StaffPanel canWrite={user.permissions.includes('users.write')} />
 
-  return <Workspace role={role} view={view} user={user} initialCode={detail ? section[1] : undefined} />
+  return (
+    <Workspace
+      role={role}
+      view={view}
+      user={user}
+      initialCode={detail ? section[1] : undefined}
+      accessNotice={reason === 'forbidden' ? 'Bạn không có quyền truy cập chức năng vừa yêu cầu.' : undefined}
+    />
+  )
 }

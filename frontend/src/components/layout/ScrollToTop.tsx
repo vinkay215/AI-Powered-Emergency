@@ -17,10 +17,7 @@ const ScrollToTop = () => {
   const [showScrollButton, setShowScrollButton] = useState(false)
 
   const scrollToTop = () => {
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    })
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
 
   useEffect(() => {
@@ -29,7 +26,7 @@ const ScrollToTop = () => {
       setShowScrollButton(window.scrollY > 320)
     }
 
-    window.addEventListener('scroll', handleScroll)
+    window.addEventListener('scroll', handleScroll, { passive: true })
     handleScroll()
 
     return () => {
@@ -40,12 +37,12 @@ const ScrollToTop = () => {
   return (
     <Button
       size='icon'
-      className={cn('fixed right-4 bottom-8 z-50 cursor-pointer rounded-full transition-all duration-200', {
+      className={cn('fixed right-4 bottom-8 z-50 size-12 cursor-pointer rounded-full transition-all duration-200', {
         'scale-0': !showScrollButton
       })}
       onClick={scrollToTop}
     >
-      <ArrowUpIcon />
+      <ArrowUpIcon className='size-6' />
       <span className='sr-only'>Scroll to top</span>
     </Button>
   )

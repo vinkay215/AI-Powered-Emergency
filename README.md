@@ -91,7 +91,7 @@ Backend đọc `.env` ở root:
 | AI_ENABLED | true ở development/test; production phải false vì model chưa kiểm định |
 | SEED_DEMO | Bật demo users; phải false ở production |
 | CORS_ORIGINS | localhost:3000 mặc định; frontend dùng proxy cùng origin |
-| ACCESS_TOKEN_EXPIRE_MINUTES | 480 local; production yêu cầu <=60, mẫu cấu hình dùng 30 |
+| ACCESS_TOKEN_EXPIRE_MINUTES | 480 local; production tối đa 2880 phút (48 giờ), mẫu cấu hình dùng 2880 |
 | SMTP_HOST, SMTP_PORT, SMTP_FROM | Bắt buộc cấu hình để gửi tài khoản/OTP; tạo nhân sự và cấp lại mật khẩu sẽ báo lỗi và rollback nếu gửi thất bại. |
 | SMTP_USERNAME, SMTP_PASSWORD, SMTP_USE_SSL | Thông tin SMTP chỉ ở backend. Cổng 587 dùng STARTTLS; cổng 465 dùng SMTP_USE_SSL=true. |
 | INFERENCE_TIMEOUT_SECONDS | 15; deadline inference, tối đa 2 worker |

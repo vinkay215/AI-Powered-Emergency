@@ -1,10 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { toast } from 'sonner'
 
-import { Activity, BedDouble, ChevronLeft, ChevronRight, ClipboardList, Clock, Fingerprint, FlaskConical, ShieldAlert } from 'lucide-react'
+import { Activity, BedDouble, Clock, Users, ChevronLeft, ChevronRight, Fingerprint, FlaskConical, ShieldAlert } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +25,7 @@ import type { Metrics, Visit, Bed, QueueItem, Patient, Detail, View, Audit, Noti
 import { statusLabels, dateTime } from './types'
 import { Panel, EsiBadge, Empty, Message } from './ui'
 import { cn } from '@/lib/utils'
+import { AnimatedNumber, MotionReplayContext, useDashboardMotion } from './dashboard-motion'
 
 const auditActionLabels: Record<string, string> = {
   LOGIN: 'Đăng nhập',
@@ -77,13 +80,23 @@ export function Workspace({
   role,
   view = 'dashboard',
   user,
-  initialCode
+  initialCode,
+  accessNotice
 }: {
   role: Role
   view?: View
   user: SessionUser
   initialCode?: string
+  accessNotice?: string
 }) {
+  const searchParams = useSearchParams()
+
+  const forbiddenNotice =
+    accessNotice ??
+    (searchParams.get('reason') === 'forbidden' ? 'Bạn không có quyền truy cập chức năng vừa yêu cầu.' : undefined)
+
+  const motionScope = useRef<HTMLDivElement>(null)
+  const [motionReplay, setMotionReplay] = useState(0)
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [visits, setVisits] = useState<Visit[]>([])
   const [queue, setQueue] = useState<QueueItem[]>([])
@@ -157,11 +170,12 @@ export function Workspace({
     }
   }, [initialCode])
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (replayMotion = false) => {
     setBusy(true)
 
     try {
       applyData(await fetchData())
+      if (replayMotion) setMotionReplay(value => value + 1)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Không thể tải dữ liệu')
     } finally {
@@ -194,10 +208,10 @@ export function Workspace({
 
     try {
       await api(`/api/v1/beds/${bed.id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
-      await refresh()
+      applyData(await fetchData())
+      toast.success('Đã cập nhật trạng thái giường')
     } catch (error) {
       setBeds(current => current.map(item => item.id === bed.id ? bed : item))
-      await refresh()
       setError(error instanceof Error ? error.message : 'Không thể cập nhật giường')
     }
   }
@@ -207,8 +221,6 @@ export function Workspace({
       label: 'Đang trong ED',
       value: metrics?.active_visits ?? 0,
       unit: 'ca',
-      icon: Activity,
-      iconColor: 'text-muted-foreground/45',
       cardBg: 'bg-gradient-to-br from-teal-50 via-white to-teal-100/70 dark:from-teal-950/40 dark:via-card dark:to-teal-900/30',
       badgeBg: 'bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-300',
       subtitle: 'Bệnh nhân đang lưu viện',
@@ -218,8 +230,6 @@ export function Workspace({
       label: 'Đang chờ',
       value: metrics?.waiting_queue ?? 0,
       unit: 'ca',
-      icon: ClipboardList,
-      iconColor: 'text-muted-foreground/45',
       cardBg: 'bg-gradient-to-br from-orange-50 via-white to-amber-100/70 dark:from-orange-950/40 dark:via-card dark:to-amber-900/30',
       badgeBg: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300',
       subtitle: 'Hàng đợi chờ phân loại',
@@ -229,8 +239,6 @@ export function Workspace({
       label: 'Giường trống',
       value: metrics?.available_beds ?? 0,
       unit: 'giường',
-      icon: BedDouble,
-      iconColor: 'text-muted-foreground/45',
       cardBg: 'bg-gradient-to-br from-violet-50 via-white to-purple-100/70 dark:from-violet-950/40 dark:via-card dark:to-purple-900/30',
       badgeBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300',
       subtitle: 'Sẵn sàng tiếp nhận',
@@ -240,8 +248,6 @@ export function Workspace({
       label: 'Chờ trung bình',
       value: metrics?.average_waiting_minutes ?? 0,
       unit: 'phút',
-      icon: Clock,
-      iconColor: 'text-muted-foreground/45',
       cardBg: 'bg-gradient-to-br from-indigo-50 via-white to-blue-100/70 dark:from-indigo-950/40 dark:via-card dark:to-blue-900/30',
       badgeBg: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300',
       subtitle: 'Thời gian chờ từ lúc tiếp nhận',
@@ -253,85 +259,78 @@ export function Workspace({
   const editableBeds = beds.filter(b => !b.visit_id)
 
   useEffect(() => {
-    const refreshFromHeader = () => void refresh()
+    const refreshFromHeader = () => void refresh(true)
 
     window.addEventListener('app:refresh', refreshFromHeader)
 
     return () => window.removeEventListener('app:refresh', refreshFromHeader)
   }, [refresh])
 
-  if (busy) {
+  useDashboardMotion(motionScope, view, Boolean(metrics), motionReplay)
+
+  if (busy && !metrics) {
     return (
-      <div className='flex min-h-56 items-center justify-center rounded-2xl border border-border/60 bg-card'>
+      <div
+        role='status'
+        aria-live='polite'
+        aria-label='Đang tải dữ liệu'
+        className='flex min-h-56 items-center justify-center rounded-2xl border border-border/60 bg-card'
+      >
         <Ripple className='size-16 text-primary/70' />
+        <span className='sr-only'>Đang tải dữ liệu…</span>
       </div>
     )
   }
 
   return (
-    <div className='space-y-6'>
+    <MotionReplayContext.Provider value={motionReplay}>
+    <div ref={motionScope} className={view === 'dashboard' || view === 'beds' ? 'space-y-3' : 'space-y-6'}>
+      {forbiddenNotice && <Message text={forbiddenNotice} error />}
       {error && <Message text={error} error />}
-      {metrics?.ai.status === 'degraded' && (
-        <Message
-          text={`Hệ thống AI đang gặp trục trặc (${metrics.ai.load_error ?? 'không khả dụng'}). Tiếp nhận và phân loại thủ công vẫn hoạt động.`}
-          error
-        />
-      )}
       {metrics?.ai.status === 'disabled' && (
         <Message text='AI nghiên cứu đã bị tắt theo chính sách triển khai. Phân loại và hàng đợi sử dụng quyết định của nhân viên lâm sàng được phân quyền.' />
       )}
       {view === 'dashboard' && metrics && (
         <>
-          <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+          <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
             {statCardsConfig.map(
-              ({ label, value, unit, icon: Icon, subtitle, statusTag, cardBg, iconColor }) => (
+              ({ label, value, unit, subtitle, statusTag }, index) => (
                 <Card
                   key={label}
-                  className={cn('gap-0 rounded-[14px_30px_14px_30px] border border-border/80 px-4 py-1 shadow-none ring-0', cardBg)}
+                  className='gap-0 rounded-2xl border-0 bg-card px-3 py-2.5 shadow-none ring-0'
                 >
-                  <div className='flex items-start justify-between'>
-                    <span className='text-xs font-medium text-muted-foreground sm:text-sm'>
+                  <div className='flex items-center gap-2'>
+                    <span className='flex size-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-linear-to-b from-white to-zinc-100 text-zinc-800 shadow-[0_2px_4px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,1),inset_0_-1px_2px_rgba(0,0,0,0.06)] dark:border-zinc-600 dark:from-zinc-700 dark:to-zinc-800 dark:text-zinc-100'>
+                      {index === 0 ? <Activity className='size-4' /> : index === 1 ? <Users className='size-4' /> : index === 2 ? <BedDouble className='size-4' /> : <Clock className='size-4' />}
+                    </span>
+                    <span className='text-sm font-medium text-muted-foreground'>
                       {label}
                     </span>
-                    <div
-                      className={cn(
-                        'flex size-10 shrink-0 items-center justify-center rounded-lg'
-                      )}
-                    >
-                      <Icon className={cn('size-9', iconColor)} strokeWidth={1.5} />
-                    </div>
                   </div>
-                  <div className='mt-0 flex items-baseline gap-1.5'>
-                    <span className='text-2xl font-bold tracking-tight text-foreground'>
-                      {value}
+                  <div className='mt-1.5 flex items-baseline gap-1.5'>
+                    <span className='text-2xl font-semibold tracking-tight text-foreground'>
+                      <AnimatedNumber value={Number(value)} />
                     </span>
-                    <span className='text-xs font-medium text-muted-foreground'>
-                      {unit}
+                    <span className='inline-flex shrink-0 items-center text-[10px] font-medium text-muted-foreground'>
+                      {label === 'Giường trống' ? `/${beds.length || 20} giường` : unit}
                     </span>
                   </div>
-                  <div className='mt-0 flex items-center justify-between border-t border-border/40 pt-0.5 text-[11px] text-muted-foreground'>
-                    <span className='truncate'>{subtitle}</span>
-                    <span
-                      className={cn(
-                        'shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium',
-                        statusTag === 'Cần xử lý' && 'bg-amber-50/80 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300',
-                        statusTag === 'Đang trống' && 'bg-emerald-50/80 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300',
-                        statusTag === 'Thời gian thực' && 'bg-teal-50/80 text-teal-700 dark:bg-teal-950/30 dark:text-teal-300',
-                        statusTag.startsWith('Mục tiêu') && 'bg-slate-50 text-slate-600 dark:bg-slate-900/40 dark:text-slate-300'
-                      )}
-                    >
-                      {statusTag}
-                    </span>
+                  <div className='mt-1 flex items-center justify-between gap-2 text-[10px]'>
+                    <span className='shrink-0 font-medium text-primary'>{statusTag}</span>
+                    <span className='truncate text-right text-muted-foreground'>{subtitle}</span>
                   </div>
                 </Card>
               )
             )}
           </div>
-          <div className='grid gap-6'>
-            <QueueTable queue={queue} role={role} />
+          <div className='grid items-stretch gap-3 lg:grid-cols-3 lg:[&>[data-slot=card]]:h-full'>
             <EsiDistributionCard metrics={metrics} />
+            <div className='flex min-w-0 flex-col gap-3 lg:h-full'>
+              <QueueOverviewCard queue={queue} role={role} compact />
+              <BedRadarCard beds={beds} compact />
+            </div>
+            <BedOverviewCard beds={beds} />
           </div>
-          <BedMap beds={beds} role={role} visits={visits} canManageBeds={canManageBeds} onStatusChange={updateBed} />
           {notices.filter(n => !n.is_read).length > 0 && (
             <Panel
               title='Cảnh báo cần đánh giá'
@@ -440,14 +439,50 @@ export function Workspace({
           </div>
         </Panel>
       )}
-      {view === 'queue' && <QueueTable queue={queue} role={role} />}
+      {view === 'queue' && (
+        <div className='grid items-stretch gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'>
+          <QueueTable queue={queue} role={role} />
+          <div className='flex min-w-0 flex-col gap-3'>
+            <EsiDistributionCard metrics={metrics} />
+            <QueueOverviewCard queue={queue} role={role} />
+          </div>
+        </div>
+      )}
       {view === 'beds' && (
         <>
-          <BedMap beds={beds} role={role} visits={visits} canManageBeds={canManageBeds} onStatusChange={updateBed} />
+          <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+            {[
+              { label: 'Tổng giường', value: beds.filter(b => b.resource_type === 'bed').length, description: 'Giường trong khoa', Icon: BedDouble },
+              { label: 'Đang sử dụng', value: beds.filter(b => b.resource_type === 'bed' && b.status === 'occupied').length, description: 'Đã bố trí bệnh nhân', Icon: Users },
+              { label: 'Giường trống', value: beds.filter(b => b.resource_type === 'bed' && b.status === 'available').length, description: 'Sẵn sàng tiếp nhận', Icon: Activity },
+              { label: 'Chưa sẵn sàng', value: beds.filter(b => b.resource_type === 'bed' && !['available', 'occupied'].includes(b.status)).length, description: 'Vệ sinh, dự phòng hoặc bảo trì', Icon: Clock }
+            ].map(({ label, value, description, Icon }) => (
+              <Card key={label} className='min-w-0 gap-0 rounded-2xl border-0 bg-card px-3 py-2.5 shadow-none ring-0'>
+                <div className='flex items-center gap-2'>
+                  <span className='flex size-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-linear-to-b from-white to-zinc-100 text-zinc-800 shadow-sm dark:border-zinc-600 dark:from-zinc-700 dark:to-zinc-800 dark:text-zinc-100'>
+                    <Icon className='size-4' />
+                  </span>
+                  <span className='text-sm font-medium text-muted-foreground'>{label}</span>
+                </div>
+                <div className='mt-1.5 flex items-baseline gap-1.5'>
+                  <span className={cn('text-2xl font-semibold tracking-tight tabular-nums', label === 'Giường trống' ? 'text-emerald-700 dark:text-emerald-400' : 'text-foreground')}><AnimatedNumber value={value} /></span>
+                  <span className='text-[10px] font-medium text-muted-foreground'>giường</span>
+                </div>
+                <p className='mt-1 text-[10px] text-muted-foreground'>{description}</p>
+              </Card>
+            ))}
+          </div>
+          <div className='grid items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]'>
+            <div className='flex min-w-0 flex-col gap-3'>
+              <BedOverviewCard beds={beds} />
+              <BedRadarCard beds={beds} />
+            </div>
+            <BedMap beds={beds} role={role} visits={visits} canManageBeds={canManageBeds} onStatusChange={updateBed} />
+          </div>
           {canManageBeds && (
-            <Card className='gap-0 overflow-hidden rounded-[14px] border border-border/80 bg-card py-0 shadow-none ring-0'>
+            <Card className='gap-0 overflow-hidden rounded-2xl border-0 bg-card py-0 shadow-none ring-0'>
               <div className='border-b px-4 py-3 sm:px-5'>
-                <CardTitle className='text-sm font-semibold'>Chỉnh trạng thái nhanh</CardTitle>
+                <CardTitle className='text-base tracking-tight'>Chỉnh trạng thái nhanh</CardTitle>
                 <CardDescription className='mt-0.5 text-xs'>Giường có bệnh nhân cần được giải phóng trong hồ sơ ca.</CardDescription>
               </div>
               <div className='grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'>
@@ -494,7 +529,14 @@ export function Workspace({
         </>
       )}
       {view === 'detail' && detail && (
-        <PatientDetail key={detail.id} detail={detail} beds={beds} permissions={user.permissions} refresh={refresh} />
+        <PatientDetail
+          key={detail.id}
+          detail={detail}
+          beds={beds}
+          permissions={user.permissions}
+          refresh={refresh}
+          aiReady={metrics?.ai.status === 'ok'}
+        />
       )}
       {view === 'ai' && metrics && (
         <Card className='gap-0 overflow-hidden rounded-[14px] border border-border/80 bg-card p-0 shadow-none ring-0'>
@@ -514,10 +556,9 @@ export function Workspace({
                     : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
                 }`}
               >
-                {metrics.ai.status}
+                {{ ok: 'Sẵn sàng', degraded: 'Suy giảm', disabled: 'Đã tắt' }[metrics.ai.status] ?? metrics.ai.status}
               </span>
             </div>
-
             <dl className='grid gap-3 sm:grid-cols-2'>
               <div className='bg-muted/50 rounded-xl p-3.5'>
                 <dt className='text-muted-foreground text-xs font-medium'>Chế độ</dt>
@@ -763,6 +804,7 @@ export function Workspace({
       )}
       {view === 'roles' && <RolesPanel />}
     </div>
+    </MotionReplayContext.Provider>
   )
 }
 
@@ -790,6 +832,7 @@ function relativeTime(value: string) {
   if (elapsedSeconds < 3600) return `${Math.floor(elapsedSeconds / 60)} phút trước`
   if (elapsedSeconds < 86400) return `${Math.floor(elapsedSeconds / 3600)} giờ trước`
   if (elapsedSeconds < 604800) return `${Math.floor(elapsedSeconds / 86400)} ngày trước`
+
   return dateTime(value)
 }
 
@@ -802,32 +845,28 @@ function QueueTable({ queue, role }: { queue: QueueItem[]; role: Role }) {
 
   return (
     <Card className='gap-0 overflow-hidden rounded-[14px] border border-border/80 p-0 shadow-none ring-0'>
-      <div className='flex flex-wrap items-start justify-between gap-3 border-b bg-muted/10 px-4 py-3.5 sm:px-5'>
+      <div className='flex items-center justify-between gap-3 px-3 py-2.5'>
         <div>
           <CardTitle className='text-base tracking-tight'>Hàng đợi ED</CardTitle>
-          <CardDescription className='mt-1 max-w-3xl leading-relaxed'>
-            ESI 1 được ưu tiên trước ESI 5; cùng mức ESI thì ca chờ lâu hơn được xếp trước.
-          </CardDescription>
         </div>
         <span className='rounded-full border border-border/60 bg-background px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs'>
           {queue.length} đang chờ
         </span>
       </div>
-      <div className='overflow-x-auto'>
-        <Table className='[&_th]:px-4 [&_td]:px-4 sm:[&_th]:px-5 sm:[&_td]:px-5'>
-        <TableHeader className='bg-muted/25'>
+      <div className='mx-3 mb-2.5 overflow-x-auto rounded-xl border border-border/60'>
+        <Table className='[&_th]:h-10 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2.5'>
+        <TableHeader className='bg-muted/40'>
           <TableRow>
-            <TableHead className='w-16 text-sm font-semibold text-foreground'>#</TableHead>
-            <TableHead className='text-sm font-semibold text-foreground'>Bệnh nhân</TableHead>
-            <TableHead className='text-sm font-semibold text-foreground'>ESI</TableHead>
-            <TableHead className='text-sm font-semibold text-foreground'>Chờ</TableHead>
-            <TableHead className='text-sm font-semibold text-foreground'>Trạng thái</TableHead>
+            <TableHead className='w-14 whitespace-nowrap text-xs font-medium text-muted-foreground'>STT</TableHead>
+            <TableHead className='text-xs font-medium text-muted-foreground'>Bệnh nhân</TableHead>
+            <TableHead className='text-xs font-medium text-muted-foreground'>ESI</TableHead>
+            <TableHead className='text-xs font-medium text-muted-foreground'>Chờ</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {visibleQueue.map(q => (
             <TableRow key={q.visit_id} className='transition-colors hover:bg-muted/20'>
-              <TableCell className='font-medium tabular-nums'>{q.queue_position}</TableCell>
+              <TableCell className='w-14 whitespace-nowrap text-sm tabular-nums'>{q.queue_position}</TableCell>
               <TableCell>
                 <Link
                   href={`/${role}/luot-cap-cuu/${q.visit_code}`}
@@ -846,18 +885,6 @@ function QueueTable({ queue, role }: { queue: QueueItem[]; role: Role }) {
                 </p>
               </TableCell>
               <TableCell className='whitespace-nowrap font-medium tabular-nums'>{formatWaitingTime(q.waiting_minutes)}</TableCell>
-              <TableCell>
-                <span
-                  className={cn(
-                    'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold',
-                    q.status === 'waiting' && 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300',
-                    q.status === 'called' && 'bg-teal-50 text-teal-700 dark:bg-teal-950/30 dark:text-teal-300',
-                    !['waiting', 'called'].includes(q.status) && 'bg-slate-100 text-slate-600 dark:bg-slate-900/50 dark:text-slate-300'
-                  )}
-                >
-                  {q.status === 'waiting' ? 'Đang chờ xử lý' : q.status === 'called' ? 'Đang xử lý' : q.status}
-                </span>
-              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -1049,10 +1076,194 @@ const esiConfig: Record<
   }
 }
 
+function BedRadarCard({ beds, compact = false }: { beds: Bed[]; compact?: boolean }) {
+  const bedResources = beds.filter(b => b.resource_type === 'bed')
+
+  const axes = [
+    { label: 'Đang dùng', count: bedResources.filter(b => b.status === 'occupied').length, total: bedResources.length },
+    { label: 'Trống', count: bedResources.filter(b => b.status === 'available').length, total: bedResources.length },
+    { label: 'Vệ sinh', count: bedResources.filter(b => b.status === 'cleaning').length, total: bedResources.length },
+    { label: 'Dự phòng', count: bedResources.filter(b => b.status === 'reserved').length, total: bedResources.length },
+    { label: 'Bảo trì', count: bedResources.filter(b => b.status === 'maintenance').length, total: bedResources.length }
+  ]
+
+  const point = (index: number, radius: number) => {
+    const angle = -Math.PI / 2 + index * 2 * Math.PI / axes.length
+
+    return { x: 180 + Math.cos(angle) * radius, y: 155 + Math.sin(angle) * radius }
+  }
+
+  const polygon = (radius: number) => axes.map((_, index) => {
+    const p = point(index, radius)
+
+    return `${p.x},${p.y}`
+  }).join(' ')
+
+  return (
+    <Card className='flex-1 gap-0 border-0 p-3 shadow-none ring-0'>
+      <CardTitle className='text-base tracking-tight'>Phân tích sử dụng giường</CardTitle>
+      <svg viewBox='0 0 360 300' className={cn('mx-auto my-auto w-full', compact ? 'max-w-56' : 'max-w-72')} role='img' aria-label={axes.map(axis => `${axis.label}: ${axis.total ? Math.round(axis.count / axis.total * 100) : 0}%`).join(', ')}>
+        {[0.2, 0.4, 0.6, 0.8, 1].map(level => <polygon key={level} points={polygon(105 * level)} fill='none' stroke='var(--border)' strokeWidth='1' />)}
+        {axes.map((axis, index) => {
+          const end = point(index, 105)
+          const label = point(index, 137)
+
+          return <g key={axis.label}>
+            <line x1='180' y1='155' x2={end.x} y2={end.y} stroke='var(--border)' />
+            <text x={label.x} y={label.y} textAnchor='middle' className='fill-muted-foreground text-sm'>
+              <tspan x={label.x}>{axis.label}</tspan>
+              <tspan x={label.x} dy='17'><AnimatedNumber svg value={axis.total ? Math.round(axis.count / axis.total * 100) : 0} />%</tspan>
+            </text>
+          </g>
+        })}
+        <polygon data-chart-radar points={axes.map((axis, index) => {
+          const p = point(index, axis.total ? axis.count / axis.total * 105 : 0)
+
+          return `${p.x},${p.y}`
+        }).join(' ')} fill='#fb923c' fillOpacity='0.65' stroke='#f97316' strokeWidth='2' strokeLinejoin='round' />
+      </svg>
+    </Card>
+  )
+}
+
+function BedOverviewCard({ beds }: { beds: Bed[] }) {
+  const resources = beds.filter(b => b.resource_type === 'bed')
+
+  const zones = [
+    { label: 'Hồi sức', items: resources.filter(b => b.zone === 'Resus'), unit: 'giường' },
+    { label: 'Cấp cứu', items: resources.filter(b => b.zone === 'Acute'), unit: 'giường' },
+    { label: 'Theo dõi', items: resources.filter(b => b.zone === 'Observation'), unit: 'giường' },
+    { label: 'Phòng điều trị', items: beds.filter(b => b.resource_type === 'room'), unit: 'phòng' }
+  ].map(zone => {
+    const totalBeds = zone.items.length
+    const occupiedBeds = zone.items.filter(b => b.status === 'occupied').length
+
+    const percentage = totalBeds ? occupiedBeds / totalBeds * 100 : 0
+
+    return { ...zone, totalBeds, occupiedBeds, value: Math.max(percentage, 10), percentage }
+  })
+
+  function layoutZones(items: typeof zones, x = 0, y = 0, width = 100, height = 100): Array<(typeof zones)[number] & { x: number; y: number; width: number; height: number }> {
+    if (!items.length) return []
+    if (items.length === 1) return [{ ...items[0], x, y, width, height }]
+    const total = items.reduce((sum, item) => sum + item.value, 0)
+    let split = 1
+    let firstValue = items[0].value
+
+    while (split < items.length - 1 && Math.abs(firstValue + items[split].value - total / 2) < Math.abs(firstValue - total / 2)) {
+      firstValue += items[split].value
+      split++
+    }
+
+    const ratio = firstValue / total
+
+    return width >= height
+      ? [...layoutZones(items.slice(0, split), x, y, width * ratio, height), ...layoutZones(items.slice(split), x + width * ratio, y, width * (1 - ratio), height)]
+      : [...layoutZones(items.slice(0, split), x, y, width, height * ratio), ...layoutZones(items.slice(split), x, y + height * ratio, width, height * (1 - ratio))]
+  }
+
+  const tiles = layoutZones(zones.filter(zone => zone.value > 0).sort((a, b) => b.value - a.value))
+
+  const stats = [
+    { label: 'Tổng giường', value: resources.length },
+    { label: 'Đang dùng', value: resources.filter(b => b.status === 'occupied').length },
+    { label: 'Còn trống', value: resources.filter(b => b.status === 'available').length }
+  ]
+
+  return (
+    <Card className='gap-0 border-0 p-3 shadow-none ring-0'>
+      <CardTitle className='text-base tracking-tight'>Tình trạng giường</CardTitle>
+      <div className='mt-3 flex w-full flex-nowrap gap-2'>
+        {stats.map(stat => (
+          <div key={stat.label} className='min-w-0 flex-1 rounded-2xl bg-slate-50 px-3 py-2.5 dark:bg-muted/40'>
+            <p className={cn('text-2xl font-semibold tabular-nums', stat.label === 'Còn trống' ? 'text-emerald-700 dark:text-emerald-400' : 'text-foreground')}><AnimatedNumber value={stat.value} /></p>
+            <p className='mt-1 text-[11px] text-muted-foreground'>{stat.label}</p>
+          </div>
+        ))}
+      </div>
+      <div className='relative mt-3 aspect-square w-full' aria-label='Tỷ lệ sử dụng theo phân khu'>
+            {tiles.map(zone => (
+              <div
+                data-chart-tile
+                key={zone.label}
+                className={cn('absolute flex min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl border-[3px] border-card p-1 text-center', {
+                  'bg-rose-100 text-rose-800': zone.label === 'Hồi sức',
+                  'bg-sky-100 text-sky-800': zone.label === 'Cấp cứu',
+                  'bg-violet-100 text-violet-800': zone.label === 'Theo dõi',
+                  'bg-teal-100 text-teal-800': zone.label === 'Phòng điều trị'
+                })}
+                style={{ left: `${zone.x}%`, top: `${zone.y}%`, width: `${zone.width}%`, height: `${zone.height}%` }}
+                title={`${zone.label}: ${zone.occupiedBeds}/${zone.totalBeds} đang dùng`}
+              >
+                <p className='text-[11px] font-semibold sm:text-xs'>{zone.label}</p>
+                <p className='mt-1 text-xl font-semibold tabular-nums sm:text-2xl'><AnimatedNumber value={Math.round(zone.percentage)} />%</p>
+                <p className='mt-1 text-[10px] sm:text-[11px]'><AnimatedNumber value={zone.totalBeds} /> {zone.unit}</p>
+              </div>
+            ))}
+        {tiles.length === 0 && <p className='flex h-full items-center justify-center text-xs text-muted-foreground'>Chưa có giường đang sử dụng.</p>}
+      </div>
+      <div className='mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground'>
+        <span className='inline-flex items-center gap-1'><span className='size-2 rounded-full bg-rose-500' />Hồi sức</span>
+        <span className='inline-flex items-center gap-1'><span className='size-2 rounded-full bg-sky-500' />Cấp cứu</span>
+        <span className='inline-flex items-center gap-1'><span className='size-2 rounded-full bg-violet-500' />Theo dõi</span>
+        <span className='inline-flex items-center gap-1'><span className='size-2 rounded-full bg-teal-500' />Phòng điều trị</span>
+      </div>
+    </Card>
+  )
+}
+
+function QueueOverviewCard({ queue, role, compact = false }: { queue: QueueItem[]; role: Role; compact?: boolean }) {
+  const groups = [
+    { label: 'ESI 3–5', count: queue.filter(q => q.esi != null && q.esi >= 3 && q.esi <= 5).length, color: '#0ea5e9' },
+    { label: 'Chưa phân loại', count: queue.filter(q => !q.esi).length, color: '#f59e0b' },
+    { label: 'ESI 1–2', count: queue.filter(q => q.esi === 1 || q.esi === 2).length, color: '#f87171' }
+  ]
+
+  let offset = 0
+
+  return (
+    <Card className='flex-1 gap-0 border-0 p-3 shadow-none ring-0'>
+      <CardTitle className='text-base tracking-tight'>Tổng quan hàng đợi</CardTitle>
+      <div className={cn('flex flex-1 flex-col justify-center', compact ? 'py-1.5' : 'py-3')}>
+      <div className={cn('relative mx-auto w-full', compact ? 'max-w-52' : 'max-w-72')}>
+        <svg viewBox='0 0 240 145' className='w-full' role='img' aria-label={`${queue.length} ca đang chờ trong hàng đợi`}>
+          <path d='M 24 120 A 96 96 0 0 1 216 120' fill='none' stroke='currentColor' className='text-muted' strokeWidth='13' strokeLinecap='round' />
+          {groups.map(group => {
+            const share = queue.length ? group.count / queue.length * 100 : 0
+            const start = offset
+
+            offset += share
+            const gap = Math.min(7, share * 0.75)
+            const startAngle = Math.PI + (start + gap / 2) / 100 * Math.PI
+            const endAngle = Math.PI + (start + share - gap / 2) / 100 * Math.PI
+            const arc = `M ${120 + 96 * Math.cos(startAngle)} ${120 + 96 * Math.sin(startAngle)} A 96 96 0 0 1 ${120 + 96 * Math.cos(endAngle)} ${120 + 96 * Math.sin(endAngle)}`
+
+            return share > 0 ? (
+              <path data-chart-arc key={group.label} d={arc} fill='none' stroke={group.color} strokeWidth='13' strokeLinecap='round' />
+            ) : null
+          })}
+          <text x='120' y='96' textAnchor='middle' className='fill-foreground text-4xl font-semibold'><AnimatedNumber svg value={queue.length} /></text>
+          <text x='120' y='115' textAnchor='middle' className='fill-muted-foreground text-[10px]'>ca đang chờ</text>
+        </svg>
+      </div>
+      <div className='flex flex-wrap justify-center gap-x-3 gap-y-2 text-[10px] text-muted-foreground'>
+        {groups.map(group => (
+          <span key={group.label} className='inline-flex items-center gap-1'>
+            <span className='size-1.5 rounded-full' style={{ backgroundColor: group.color }} />
+            {group.label} <strong className='text-foreground'><AnimatedNumber value={group.count} /></strong>
+          </span>
+        ))}
+      </div>
+      </div>
+      <Link href={`/${role}/hang-doi`} className='mt-2 flex items-center justify-center gap-1 rounded-full bg-muted/60 px-3 py-2 text-xs font-medium hover:bg-muted'>
+        Xem hàng đợi <ChevronRight className='size-3.5' />
+      </Link>
+    </Card>
+  )
+}
+
 function EsiDistributionCard({ metrics }: { metrics: Metrics | null }) {
   const activeVisits = metrics?.active_visits || 0
-  const unassessed = metrics?.unassessed || 0
-  const completed = metrics?.completed_visits || 0
 
   const highRiskCount = (metrics?.esi_distribution['1'] ?? 0) + (metrics?.esi_distribution['2'] ?? 0)
 
@@ -1062,81 +1273,50 @@ function EsiDistributionCard({ metrics }: { metrics: Metrics | null }) {
     (metrics?.esi_distribution['5'] ?? 0)
 
   return (
-    <Card className='gap-0 overflow-hidden p-0 shadow-sm'>
-      <div className='flex flex-wrap items-start justify-between gap-3 border-b px-4 py-4 sm:px-5'>
+    <Card className='gap-0 overflow-hidden border-0 p-0 shadow-none ring-0'>
+      <div className='flex items-center justify-between gap-3 px-4 py-3.5'>
         <div>
-          <CardTitle className='text-base'>Phân bố ESI ca trong ED</CardTitle>
-          <CardDescription className='mt-1 max-w-3xl leading-relaxed'>
-            Chưa phân loại: <span className='font-medium text-foreground'>{unassessed}</span> · Đã rời ED:{' '}
-            <span className='font-medium text-foreground'>{completed}</span>
-          </CardDescription>
+          <CardTitle className='text-base tracking-tight sm:text-lg'>Phân bố ESI</CardTitle>
         </div>
-        <span className='rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground'>
-          {activeVisits} ca đang điều trị
+        <span className='shrink-0 rounded-full border border-border/60 bg-background px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs sm:text-sm'>
+          <AnimatedNumber value={activeVisits} /> ca đang điều trị
         </span>
       </div>
 
-      <div className='p-4 sm:p-5'>
+      <div className='px-4 pb-4'>
         {/* Tóm tắt phân loại nguy cơ */}
-        <div className='grid grid-cols-2 gap-3 mb-4'>
-          <div className='flex items-center justify-between rounded-xl border border-rose-200/60 bg-rose-50/70 p-3 dark:border-rose-900/30 dark:bg-rose-950/20'>
-            <div className='flex items-center gap-2'>
-              <span className='size-2 animate-pulse rounded-full bg-rose-500' />
-              <span className='text-xs font-medium text-rose-700 dark:text-rose-300'>ESI 1–2 (Nguy kịch)</span>
-            </div>
-            <span className='text-sm font-bold text-rose-700 dark:text-rose-300'>{highRiskCount} ca</span>
+        <div className='mb-3 grid grid-cols-2 gap-2.5'>
+          <div className='rounded-2xl bg-rose-50 px-3 py-3 text-rose-700 sm:px-4 dark:bg-rose-950/20 dark:text-rose-300'>
+            <p className='text-xs font-medium sm:text-sm'>ESI 1–2 · Nguy kịch</p>
+            <p className='mt-1.5 flex items-baseline gap-1'><span className='text-2xl font-semibold leading-none sm:text-3xl'><AnimatedNumber value={highRiskCount} /></span><span className='text-xs sm:text-sm'>ca</span></p>
           </div>
-          <div className='flex items-center justify-between rounded-xl border border-emerald-200/60 bg-emerald-50/70 p-3 dark:border-emerald-900/30 dark:bg-emerald-950/20'>
-            <div className='flex items-center gap-2'>
-              <span className='size-2 rounded-full bg-emerald-500' />
-              <span className='text-xs font-medium text-emerald-700 dark:text-emerald-300'>ESI 3–5 (Ổn định)</span>
-            </div>
-            <span className='text-sm font-bold text-emerald-700 dark:text-emerald-300'>{stableCount} ca</span>
+          <div className='rounded-2xl bg-emerald-50 px-3 py-3 text-emerald-700 sm:px-4 dark:bg-emerald-950/20 dark:text-emerald-300'>
+            <p className='text-xs font-medium sm:text-sm'>ESI 3–5 · Ổn định</p>
+            <p className='mt-1.5 flex items-baseline gap-1'><span className='text-2xl font-semibold leading-none sm:text-3xl'><AnimatedNumber value={stableCount} /></span><span className='text-xs sm:text-sm'>ca</span></p>
           </div>
         </div>
 
         {/* Danh sách 5 mức độ ESI */}
-        <div className='space-y-3.5'>
+        <div className='space-y-2.5 sm:space-y-3'>
           {[1, 2, 3, 4, 5].map(esi => {
             const config = esiConfig[esi]
             const count = metrics?.esi_distribution[String(esi)] ?? 0
             const percentage = activeVisits > 0 ? Math.round((count / activeVisits) * 100) : 0
 
             return (
-              <div key={esi} className='group rounded-xl p-2 transition-all hover:bg-muted/40'>
-                <div className='mb-2 flex items-center justify-between gap-2 text-sm'>
-                  <div className='flex min-w-0 items-center gap-2.5'>
-                    <span
-                      className={cn(
-                        'inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-bold',
-                        config.badgeClass
-                      )}
-                    >
-                      ESI {esi}
-                    </span>
-                    <span className='truncate text-sm font-medium text-foreground'>{config.name}</span>
-                    <span className='hidden truncate text-xs text-muted-foreground sm:inline'>
-                      · {config.subtext}
-                    </span>
-                  </div>
-                  <div className='flex shrink-0 items-center gap-2'>
-                    <span className='text-sm font-bold tracking-tight text-foreground'>
-                      {count} <span className='text-xs font-normal text-muted-foreground'>ca</span>
-                    </span>
-                    <span className='w-11 text-right text-xs font-medium text-muted-foreground'>
-                      ({percentage}%)
-                    </span>
-                  </div>
+              <div key={esi} className='flex items-center gap-3 rounded-2xl px-2 py-2.5 sm:gap-3.5 sm:py-3.5'>
+                <div className='relative size-14 shrink-0 sm:size-16' role='img' aria-label={`ESI ${esi}: ${percentage}%`}>
+                  <svg viewBox='0 0 64 64' className='size-full -rotate-90' aria-hidden='true' style={{ color: ['#f43f5e', '#f97316', '#eab308', '#10b981', '#0ea5e9'][esi - 1] }}>
+                    <circle cx='32' cy='32' r='26' fill='none' stroke='currentColor' strokeOpacity='0.14' strokeWidth='7' />
+                    <circle data-chart-ring={percentage} cx='32' cy='32' r='26' fill='none' stroke='currentColor' strokeWidth='7' strokeLinecap='round' pathLength='100' strokeDasharray={`${percentage} 100`} opacity={percentage > 0 ? 1 : 0} />
+                  </svg>
+                  <span className='absolute inset-0 flex items-center justify-center text-xs font-semibold tabular-nums sm:text-sm'><AnimatedNumber value={percentage} />%</span>
                 </div>
-
-                <div className='h-2.5 w-full overflow-hidden rounded-full bg-muted/80 dark:bg-muted/40'>
-                  <div
-                    className={cn(
-                      'h-full rounded-full bg-gradient-to-r transition-all duration-700 ease-out',
-                      config.barGradient
-                    )}
-                    style={{ width: `${percentage}%` }}
-                  />
+                <div className='min-w-0'>
+                  <p className='text-xs font-semibold text-foreground sm:text-sm'>ESI {esi} · {config.name}</p>
+                  <p className='mt-1 text-[11px] leading-relaxed text-muted-foreground sm:text-xs'>
+                    <AnimatedNumber value={count} /> ca trong ED · {config.subtext}
+                  </p>
                 </div>
               </div>
             )

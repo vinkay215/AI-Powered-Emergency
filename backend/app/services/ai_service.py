@@ -59,16 +59,20 @@ class ESIModelService:
         self.report = {}
         self.sha256 = None
         self.error = "NOT_LOADED"
+        self.last_error = "NOT_LOADED"
 
     def load(self):
         self.model = None
         if not settings.ai_enabled:
             self.explainer, self.metadata, self.report, self.sha256 = None, {}, {}, None
             self.error = "DISABLED_BY_POLICY"
+            self.last_error = self.error
             return
         try:
             if not self.path.is_file():
-                raise FileNotFoundError()
+                raise FileNotFoundError(f"MODEL_ARTIFACT_MISSING:{self.path.name}")
+            if not self.report_path.is_file():
+                raise FileNotFoundError(f"MODEL_REPORT_MISSING:{self.report_path.name}")
             self.sha256 = hashlib.sha256(self.path.read_bytes()).hexdigest()
             self.report = json.loads(self.report_path.read_text(encoding="utf-8"))
             if self.report.get("artifact_sha256") != self.sha256:
@@ -83,11 +87,14 @@ class ESIModelService:
             self.metadata, self.model = metadata, model
             self.explainer = artifact.get("shap_explainer")
             self.error = None
+            self.last_error = None
         except Exception as exc:
             self.model, self.explainer, self.metadata, self.report, self.sha256 = None, None, {}, {}, None
-            self.error = (
-                str(exc) if str(exc) in {"ARTIFACT_HASH_MISMATCH", "MODEL_CONTRACT_MISMATCH"} else type(exc).__name__
-            )
+            self.error = str(exc) if str(exc).startswith(("MODEL_ARTIFACT_MISSING:", "MODEL_REPORT_MISSING:")) or str(exc) in {
+                "ARTIFACT_HASH_MISMATCH",
+                "MODEL_CONTRACT_MISMATCH",
+            } else type(exc).__name__
+            self.last_error = self.error
             logger.warning("Local model unavailable (%s)", self.error)
 
     def activate(self, candidate):
@@ -95,6 +102,7 @@ class ESIModelService:
             self.path, self.report_path, self.active_key = candidate.path, candidate.report_path, candidate.active_key
             self.metadata, self.report, self.sha256 = candidate.metadata, candidate.report, candidate.sha256
             self.explainer, self.error = candidate.explainer, candidate.error
+            self.last_error = candidate.last_error
             self.model = candidate.model
 
     def snapshot(self):
@@ -102,6 +110,7 @@ class ESIModelService:
             adapter = ESIModelService(self.path, self.report_path, self.active_key)
             adapter.metadata, adapter.report, adapter.sha256 = self.metadata, self.report, self.sha256
             adapter.model, adapter.explainer, adapter.error = self.model, self.explainer, self.error
+            adapter.last_error = self.last_error
             adapter._parent = self
             return adapter
 
@@ -135,6 +144,18 @@ class ESIModelService:
             if self.model is model:
                 self.model = None
                 self.error = "INFERENCE_FAILED"
+                self.last_error = self.error
+
+    def mark_error(self, code):
+        with self._lock:
+            self.last_error = code
+        if self._parent is not None:
+            self._parent.mark_error(code)
+
+    def mark_healthy(self):
+        with self._lock:
+            if self.model is not None:
+                self.last_error = None
 
     @staticmethod
     def _validate(values):
@@ -151,7 +172,11 @@ class ESIModelService:
             selected = self.report.get("selected_model")
             metrics = self.report.get("comparison", {}).get(selected, {})
             return {
-                "status": "disabled" if not settings.ai_enabled else "ok" if self.model is not None else "degraded",
+                "status": "disabled"
+                if not settings.ai_enabled
+                else "ok"
+                if self.model is not None and self.last_error is None
+                else "degraded",
                 "mode": "disabled"
                 if not settings.ai_enabled
                 else "trained_model"
@@ -159,10 +184,12 @@ class ESIModelService:
                 else "unavailable",
                 "model_name": self.metadata.get("model_name"),
                 "model_key": self.active_key,
+                "artifact_file": self.path.name,
+                "report_file": self.report_path.name,
                 "version": self.metadata.get("version"),
                 "artifact_sha256": self.sha256,
                 "features": FEATURES,
-                "load_error": self.error,
+                "load_error": self.last_error or self.error,
                 "research_only": True,
                 "limitations": self.metadata.get("limitations", []),
                 "evaluation": {key: metrics.get(key) for key in ("accuracy", "macro_f1", "esi_1_2_recall")},
@@ -190,11 +217,16 @@ class ESIModelService:
         except Exception:
             failed_model = self.model
             self.error = "INFERENCE_FAILED"
+            self.last_error = self.error
             self.model = None
             if self._parent is not None:
                 self._parent.invalidate_if_current(failed_model)
             raise RuntimeError("AI_SERVICE_UNAVAILABLE") from None
         explanation = self.explain(frame, esi)
+        if self._parent is not None:
+            self._parent.mark_healthy()
+        else:
+            self.mark_healthy()
         return {
             "predicted_esi": esi,
             "confidence": probabilities[f"esi_{esi}"],

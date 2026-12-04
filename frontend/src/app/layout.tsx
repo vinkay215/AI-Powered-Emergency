@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 // Next Imports
 import type { Metadata } from 'next'
+import Script from 'next/script'
 import { Geist, Geist_Mono } from 'next/font/google'
 
 // Third-party Imports
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils'
 
 // Style Imports
 import './globals.css'
+import './landing.css'
 import ScrollToTop from '@/components/layout/ScrollToTop'
 
 
@@ -66,6 +68,7 @@ const RootLayout = ({ children }: Readonly<{ children: ReactNode }>) => {
       suppressHydrationWarning
     >
       <body className='flex min-h-full w-full flex-auto flex-col'>
+        <Script src='https://mcp.figma.com/mcp/html-to-design/capture.js' strategy='afterInteractive' />
         <NuqsAdapter>
           <Providers sidebarDefaultOpen={true}>
             <TooltipProvider>{children}</TooltipProvider>

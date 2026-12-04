@@ -56,7 +56,8 @@ test('anonymous deep links, wrong password, cookie security and role guard', asy
   expect(csrf.status()).toBe(403)
   expect((await page.request.get('/api/backend/api/v1/auth/me')).status()).toBe(400)
   await page.goto('/admin/nguoi-dung')
-  await expect(page).toHaveURL(/nurse$/)
+  await expect(page).toHaveURL(/nurse\?reason=forbidden$/)
+  await expect(page.getByText('Bạn không có quyền truy cập chức năng vừa yêu cầu.', { exact: true })).toBeVisible()
   await logout(page)
   await expect(page).toHaveURL(/dang-nhap/)
 })
@@ -68,37 +69,41 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
   page.on('pageerror', error => failures.push(error.message))
   await login(page, 'nurse')
   await page.goto('/nurse/tiep-nhan/moi')
-  await page.getByLabel('Họ và tên', { exact: true }).fill('Playwright Bệnh nhân')
-  await page.getByLabel('Tuổi', { exact: true }).fill('45')
+  await page.locator('#full_name').fill('Playwright Bệnh nhân')
+  await page.locator('#age').fill('45')
   await page.getByLabel('Giới tính', { exact: true }).selectOption('F')
-  await page.getByLabel('Lý do đến khám', { exact: true }).fill('Chest pain and shortness of breath')
+  await page.locator('#chief_complaint').fill('Chest pain and shortness of breath')
   await page.getByRole('button', { name: 'Lưu tiếp nhận → nhập sinh hiệu' }).click()
   await expect(page).toHaveURL(/phan-loai\/ED-/)
-  await expect(page.getByLabel('Nhịp tim (bpm)')).toBeVisible()
+  await expect(page.locator('#heart_rate')).toBeVisible()
   const visitCode = page.url().split('/').pop()
 
-  for (const [label, value] of [
-    ['Nhịp tim (bpm)', '112'],
-    ['Nhịp thở (/phút)', '24'],
-    ['HA tâm thu (mmHg)', '108'],
-    ['HA tâm trương (mmHg)', '70'],
-    ['SpO₂ (%)', '94'],
-    ['Nhiệt độ (°C)', '37.2'],
-    ['Đau (0–10)', '7']
+  for (const [id, value] of [
+    ['heart_rate', '112'],
+    ['respiratory_rate', '24'],
+    ['systolic_bp', '108'],
+    ['diastolic_bp', '70'],
+    ['spo2', '94'],
+    ['temperature', '37.2'],
+    ['pain_score', '7']
   ]) {
-    await page.getByLabel(label, { exact: true }).fill(value)
+    await page.locator(`#${id}`).fill(value)
   }
 
   await page.getByRole('button', { name: 'Lưu assessment và sinh hiệu' }).click()
   await expect(page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' })).toHaveCount(0)
-  await page.getByLabel('Ý thức (AVPU)').selectOption('alert')
+  await page.getByLabel('Ý thức (AVPU)').click()
+  await page.getByRole('option', { name: 'Tỉnh', exact: true }).click()
   await page.getByRole('button', { name: 'Lưu assessment và sinh hiệu' }).click()
   await expect(page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' })).toBeEnabled()
   await page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' }).click()
   await expect(page.getByText('Kết quả AI & giải thích', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Vì sao AI gợi ý ESI/ })).toBeVisible()
-  await page.getByText('Xem dữ liệu AI đã dùng khi dự đoán').click()
-  await expect(page.locator('details').getByText('Độ bão hòa oxy (SpO₂)', { exact: true })).toBeVisible()
+
+  const predictionDetails = page.locator('details').filter({ hasText: 'Xem dữ liệu AI đã dùng khi dự đoán' })
+
+  await expect(predictionDetails).toHaveAttribute('open', '')
+  await expect(predictionDetails.getByText('Độ bão hòa oxy (SpO₂)', { exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByText('Kết quả AI & giải thích', { exact: true })).toBeVisible()
   await page.screenshot({ path: 'test-results/nurse-triage.png', fullPage: true })
@@ -113,11 +118,16 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
   await page.getByLabel('Lý do / ghi nhận đánh giá').fill('Reviewed clinically by doctor')
   await page.getByRole('button', { name: 'Lưu quyết định' }).click()
   await expect(page.getByText('Reviewed clinically by doctor').first()).toBeVisible()
-  await page.getByLabel('Giường/phòng trống', { exact: true }).selectOption({ label: 'G01 · Hồi sức' })
+
+  const availableBed = page.getByLabel('Giường/phòng trống', { exact: true })
+  const availableBedId = await availableBed.locator('option').nth(1).getAttribute('value')
+
+  expect(availableBedId).toBeTruthy()
+  await availableBed.selectOption(availableBedId!)
   await page.getByRole('button', { name: 'Gán giường', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Giải phóng giường', exact: true })).toBeVisible()
   await page.goto('/doctor/giuong')
-  await expect(page.getByRole('button', { name: /G01.*mở hồ sơ/ })).toBeVisible()
+  await expect(page.getByTitle('Playwright Bệnh nhân', { exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Phòng điều trị' })).toBeVisible()
   await expect(page.getByRole('group', { name: /Phòng P01.*Trống/ })).toBeVisible()
   await page
@@ -125,7 +135,7 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
     .filter({ has: page.getByText('Sơ đồ giường Khoa Cấp cứu', { exact: true }) })
     .screenshot({ path: 'test-results/bed-map-redesign.png' })
   await page.screenshot({ path: 'test-results/doctor-beds-occupied.png', fullPage: true })
-  await page.getByRole('button', { name: /G01.*mở hồ sơ/ }).click()
+  await page.getByTitle('Playwright Bệnh nhân', { exact: true }).click()
   await expect(page).toHaveURL(new RegExp(visitCode + '$'))
   await page.getByLabel('Phương án rời Khoa Cấp cứu').selectOption('discharged_home')
   await page.getByRole('button', { name: 'Hoàn tất lượt khám & giải phóng giường' }).click()
@@ -165,10 +175,10 @@ test('queue and critical alerts update through WebSocket without reloading', asy
   })
 
   expect(review.status()).toBe(201)
-  await expect(page.getByText(`${visit.visit_code}: ESI 1 cần ưu tiên xử lý`, { exact: true })).toBeVisible({
+  await expect(page.getByText('ESI 1 cần ưu tiên xử lý', { exact: true }).first()).toBeVisible({
     timeout: 5000
   })
-  await expect(page.getByText(`Lượt tiếp nhận: ${visit.visit_code}`, { exact: true })).toBeVisible()
+  await expect(page.getByText(patientName, { exact: true })).toBeVisible()
 })
 
 test('admin management, audit and mobile dashboard', async ({ page }) => {
@@ -231,7 +241,7 @@ test('admin management, audit and mobile dashboard', async ({ page }) => {
   await expect(page.locator('table').getByText(email, { exact: true })).toBeVisible()
   await page.screenshot({ path: 'test-results/staff-directory.png', fullPage: true })
   await page.goto('/admin/nhat-ky')
-  await expect(page.getByRole('cell', { name: 'CREATE_USER', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Tạo tài khoản nhân sự', exact: true })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/admin')
   await expect(page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true })).toBeVisible()

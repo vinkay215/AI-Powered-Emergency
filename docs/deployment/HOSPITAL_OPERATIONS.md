@@ -11,7 +11,7 @@ Runbook cho profile kỹ thuật mới; **không xác nhận đủ điều kiệ
 
 ## 2. Cấu hình bắt buộc
 
-`ENVIRONMENT=production`, `SEED_DEMO=false`, `AI_ENABLED=false`, `SECRET_KEY` ngẫu nhiên >=32 ký tự; `DATABASE_URL` PostgreSQL qua psycopg; `CORS_ORIGINS` origin HTTPS chính xác không path; `ACCESS_TOKEN_EXPIRE_MINUTES=30` (không quá 60).
+`ENVIRONMENT=production`, `SEED_DEMO=false`, `AI_ENABLED=false`, `SECRET_KEY` ngẫu nhiên >=32 ký tự; `DATABASE_URL` PostgreSQL qua psycopg; `CORS_ORIGINS` origin HTTPS chính xác không path; `ACCESS_TOKEN_EXPIRE_MINUTES=2880` (48 giờ, không quá 2880 phút).
 
 Cấp tài khoản nhân sự và khôi phục OTP cần SMTP đã phê duyệt: đặt `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_SSL` bằng secret manager/runtime environment. Dùng STARTTLS cho cổng 587 hoặc SSL cho cổng 465; kiểm tra gửi/nhận và chính sách lưu trữ email trước khi mở tính năng. Khi nâng cấp lên migration `007_account_security`, sao lưu DB trước, kiểm tra `SELECT lower(email), count(*) FROM users GROUP BY lower(email) HAVING count(*) > 1` để xử lý trùng không phân biệt hoa/thường trước khi tạo unique index. Không dùng `downgrade` trên dữ liệu vận hành; phục hồi từ backup đã thử nghiệm nếu migration lỗi.
 

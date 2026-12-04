@@ -3,19 +3,24 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
-import { Activity, BedDouble, ClipboardCheck, Clock3, UserRound } from 'lucide-react'
+import { toast } from 'sonner'
+import { Stethoscope, ShieldCheck, MessageSquareText, Clock3 } from 'lucide-react'
+
 
 import { Button } from '@/components/ui/button'
+import { Card, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import type { Bed, Detail } from './types'
-import { bedZoneLabels, dateTime, dispositions, statusLabels } from './types'
+import { dateTime, dispositions } from './types'
 import { Panel, EsiBadge, Message } from './ui'
+import { PatientInfoCard } from './patient-info-card'
+import { PatientBedCard } from './patient-bed-card'
 
 const vitalFields = [
   ['heart_rate', 'Nhịp tim (bpm)', 0, 350],
@@ -45,6 +50,13 @@ const vitalInputColors: Record<string, string> = {
   spo2: 'text-blue-700 dark:text-blue-300',
   temperature: 'text-amber-700 dark:text-amber-300',
   pain_score: 'text-red-700 dark:text-red-300'
+}
+
+const consciousnessLabels: Record<string, string> = {
+  alert: 'Tỉnh',
+  verbal: 'Đáp ứng lời nói',
+  pain: 'Đáp ứng đau',
+  unresponsive: 'Không đáp ứng'
 }
 
 const predictionInputs = [
@@ -101,25 +113,20 @@ function factorLabel(featureName: string) {
   return predictionInputLabel(featureName)
 }
 
-function vitalLabel(name: string, label: string) {
-  if (!['heart_rate', 'respiratory_rate', 'systolic_bp', 'diastolic_bp'].includes(name)) return label
-  const parts = label.split(' (')
-  return parts.length === 2 ? <>{parts[0]}<br />({parts[1]}</> : label
-}
-
 export function PatientDetail({
   detail,
   beds,
   permissions,
-  refresh
+  refresh,
+  aiReady
 }: {
   detail: Detail
   beds: Bed[]
   permissions: string[]
   refresh: () => Promise<void>
+  aiReady: boolean
 }) {
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [vitalErrors, setVitalErrors] = useState<Record<string, string>>({})
   const prediction = detail.predictions[0]
@@ -132,17 +139,31 @@ export function PatientDetail({
     .filter(([name]) => name !== 'pain_score' && latestVitals?.[name] == null)
     .map(([, label]) => label)
 
-  async function action(path: string, payload?: unknown) {
+  async function action(path: string, payload?: unknown, successMessage = 'Đã lưu thay đổi thành công.') {
     setBusy(true)
     setError('')
-    setMessage('')
 
     try {
       await api(path, { method: 'POST', body: payload ? JSON.stringify(payload) : undefined })
-      setMessage('Đã lưu thay đổi.')
+      toast.success('Thao tác thành công', { description: successMessage })
       await refresh()
+
+      return true
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Thao tác thất bại')
+      const message = error instanceof Error ? error.message : 'Thao tác thất bại'
+
+      if (error instanceof ApiError && error.status === 409 && message.includes('được gán')) {
+        toast.error('Giường đã được gán cho bệnh nhân khác', {
+          description: 'Người khác vừa hoàn tất thao tác trước bạn. Danh sách giường đã được cập nhật, vui lòng chọn giường khác.'
+        })
+        setError('Giường/phòng vừa chọn đã được gán cho bệnh nhân khác. Vui lòng chọn giường/phòng khác.')
+        await refresh()
+      } else {
+        setError(message)
+        if (error instanceof ApiError && error.status === 409) await refresh()
+      }
+
+      return false
     } finally {
       setBusy(false)
     }
@@ -156,12 +177,16 @@ export function PatientDetail({
       vitalFields.map(([name]) => [name, form.get(name) === '' ? null : Number(form.get(name))])
     )
 
-    await action(`/api/v1/visits/${detail.id}/triage-assessments`, {
-      chief_complaint: form.get('chief_complaint'),
-      medical_history: form.get('medical_history') || null,
-      consciousness_level: form.get('consciousness_level'),
-      vital_signs: [vitals]
-    })
+    await action(
+      `/api/v1/visits/${detail.id}/triage-assessments`,
+      {
+        chief_complaint: form.get('chief_complaint'),
+        medical_history: form.get('medical_history') || null,
+        consciousness_level: form.get('consciousness_level'),
+        vital_signs: [vitals]
+      },
+      'Đã lưu assessment và sinh hiệu thành công.'
+    )
   }
 
   async function review(event: FormEvent<HTMLFormElement>) {
@@ -176,54 +201,54 @@ export function PatientDetail({
     )
   }
 
+  const vitalHistory = detail.assessments.flatMap(item => item.vital_signs)
+
+  const decisionHistory = [
+    ...detail.predictions.map(item => ({ id: `ai-${item.prediction_id}`, isAI: true, esi: item.predicted_esi, reason: 'Gợi ý phân loại từ mô hình AI', name: 'Hệ thống AI', employeeCode: null, at: item.predicted_at })),
+    ...detail.reviews.map((item, index) => ({ id: `review-${index}`, isAI: false, esi: item.final_esi, reason: item.reason, name: item.decided_by_name || 'Chưa có thông tin người xác nhận', employeeCode: item.decided_by_employee_code, at: item.decided_at }))
+  ].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
+
   return (
-    <div className='grid items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]'>
-      <Panel title='Thông tin bệnh nhân' className='self-start lg:sticky lg:top-24'>
-        <div className='space-y-4 text-sm'>
-          <div>
-            <p className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-foreground'><UserRound className='size-4 text-foreground' />Họ và tên</p>
-            <p className='mt-1 text-base font-semibold text-primary'>{detail.patient_name}</p>
-          </div>
-          <div>
-            <p className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-foreground'><ClipboardCheck className='size-4 text-foreground' />Mã bệnh nhân</p>
-            <p className='text-muted-foreground mt-1 font-normal'>{detail.patient_code || 'Chưa cập nhật'}</p>
-          </div>
-          <div>
-            <p className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-foreground'><Activity className='size-4 text-foreground' />Trạng thái</p>
-            <p className={cn(
-              'mt-1 font-medium',
-              detail.status === 'intake' && 'text-sky-700 dark:text-sky-300',
-              detail.status === 'awaiting_review' && 'text-amber-700 dark:text-amber-300',
-              detail.status === 'in_treatment' && 'text-emerald-700 dark:text-emerald-300',
-              detail.status === 'completed' && 'text-muted-foreground'
-            )}>{statusLabels[detail.status]}</p>
-          </div>
-          <div>
-            <p className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-foreground'><Clock3 className='size-4 text-foreground' />Đến lúc</p>
-            <p className='text-muted-foreground mt-1 font-normal'>
-              <span className='block'>{dateTime(detail.arrival_at).split(' ')[0]}</span>
-              <span className='text-muted-foreground block text-sm'>{dateTime(detail.arrival_at).split(' ').slice(1).join(' ')}</span>
-            </p>
-          </div>
-          <div>
-            <p className='flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-foreground'><BedDouble className='size-4 text-foreground' />Giường</p>
-            <p className='text-muted-foreground mt-1 font-normal'>{detail.bed_code ?? 'Chưa gán'}</p>
-          </div>
+    <div className='grid items-start gap-3 lg:grid-cols-[300px_minmax(0,1fr)]'>
+      <div className='patient-case-sidebar min-w-0 self-start'>
+        <div className='patient-case-sidebar-content space-y-3'>
+        <PatientInfoCard detail={detail} />
+        <PatientBedCard key={detail.id} detail={detail} beds={beds} permissions={permissions} busy={busy} onAction={action} />
         </div>
-      </Panel>
+      </div>
       <div className='min-w-0 space-y-6'>
       <Panel
         title='Lý do đến khám'
+        headerClassName='border-0 bg-transparent pb-0 sm:pb-0'
+        contentClassName='space-y-4 pt-4 sm:pt-4'
       >
-        <div>
-          <p className='text-red-600 dark:text-red-400'>{detail.chief_complaint}</p>
+        <div className='flex items-start gap-3'>
+          <span className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary'>
+            <Stethoscope className='size-5' aria-hidden='true' />
+          </span>
+          <p className='min-w-0 pt-1 text-base font-medium leading-relaxed break-words text-foreground'>{detail.chief_complaint || 'Chưa ghi nhận lý do đến khám.'}</p>
         </div>
-        {detail.disposition && <p className='mt-2'>{dispositions[detail.disposition]}</p>}
-        <div className='mt-4 flex flex-wrap items-center gap-3'>
-          <span className='text-sm'>ESI đã xác nhận:</span>
-          <EsiBadge value={detail.reviews[0]?.final_esi} />
-          {detail.reviews[0] && <span className='text-muted-foreground text-sm'>{detail.reviews[0].reason}</span>}
+        <div className='space-y-3 rounded-xl bg-muted/40 px-4 py-3'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <span className='flex items-center gap-2 text-xs font-medium text-muted-foreground'><ShieldCheck className='size-4' aria-hidden='true' />Phân loại ESI đã xác nhận</span>
+            <EsiBadge value={detail.reviews[0]?.final_esi} />
+          </div>
+          {detail.reviews[0] && (
+            <p className='text-xs text-muted-foreground'>
+              Người xác nhận: <span className='font-medium text-foreground'>{detail.reviews[0].decided_by_name || 'Chưa có thông tin'}</span>
+            </p>
+          )}
+          {detail.reviews[0]?.reason && (
+            <div className='flex items-start gap-2 border-t border-border/50 pt-3'>
+              <MessageSquareText className='mt-0.5 size-4 shrink-0 text-muted-foreground' aria-hidden='true' />
+              <div className='min-w-0'>
+                <p className='text-[11px] text-muted-foreground'>Ghi chú xác nhận</p>
+                <p className='mt-0.5 text-sm leading-relaxed break-words text-foreground'>{detail.reviews[0].reason}</p>
+              </div>
+            </div>
+          )}
         </div>
+        {detail.disposition && <p className='text-xs text-muted-foreground'>Kết thúc lượt khám: <span className='font-medium text-foreground'>{dispositions[detail.disposition] ?? detail.disposition}</span></p>}
       </Panel>
       {error && (
         <Message
@@ -239,20 +264,20 @@ export function PatientDetail({
           error
         />
       )}
-      {message && <Message text={message} />}
       {!completed && can('triage') && (
         <Panel
-          title='Đánh giá triage & sinh hiệu'
-          description='Không tự điền giá trị sinh hiệu. Dữ liệu thiếu vẫn lưu được; AI chỉ chạy khi có đủ 6 sinh hiệu hợp lệ.'
+          title='Đánh giá & sinh hiệu'
+          headerClassName='border-0 bg-transparent pb-0 sm:pb-0'
+          contentClassName='pt-4 sm:pt-4'
         >
           <form id='triage-form' onSubmit={triage} className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
             <div className='space-y-2 sm:col-span-2 lg:col-span-4'>
-              <Label htmlFor='triage-complaint'>Lý do đến khám tại lần đánh giá</Label>
-              <Textarea id='triage-complaint' name='chief_complaint' defaultValue={detail.chief_complaint} />
+              <Label htmlFor='triage-complaint' className='text-sm font-medium'>Lý do đến khám</Label>
+              <Textarea id='triage-complaint' name='chief_complaint' rows={2} spellCheck={false} className='min-h-18 rounded-xl border-border/70 bg-muted/15 shadow-none' defaultValue={detail.chief_complaint} />
             </div>
             {vitalFields.map(([name, label, min, max]) => (
-              <div className='space-y-2' key={name}>
-                <Label className={cn('block min-h-0 whitespace-normal break-words text-sm leading-tight', ['heart_rate', 'respiratory_rate', 'systolic_bp', 'diastolic_bp'].includes(name) && 'min-h-8', vitalLabelColors[name])} htmlFor={name}>{vitalLabel(name, label)}</Label>
+              <div className='space-y-2 rounded-xl bg-muted/30 p-3' key={name}>
+                <Label className={cn('flex min-h-8 flex-wrap content-center gap-x-1 gap-y-0 text-xs leading-snug', vitalLabelColors[name])} htmlFor={name}><span>{label.split(' (')[0]}</span><span className='font-normal text-muted-foreground'>({label.split(' (')[1]}</span></Label>
                 <Input
                   id={name}
                   name={name}
@@ -272,16 +297,22 @@ export function PatientDetail({
 
                     setVitalErrors(current => ({ ...current, [name]: validationMessage }))
                   }}
-                  className={cn('h-11 focus-visible:ring-0 focus-visible:border-input', vitalInputColors[name], vitalErrors[name] && 'border-destructive/70 ring-1 ring-destructive/20')}
+                  className={cn('h-10 rounded-lg border-border/70 bg-card text-base shadow-none focus-visible:border-primary focus-visible:ring-primary/15', vitalInputColors[name], vitalErrors[name] && 'border-destructive/70 ring-1 ring-destructive/20')}
                 />
                 {vitalErrors[name] && <p className='text-destructive text-xs'>{vitalErrors[name]}</p>}
               </div>
             ))}
-            <div className='space-y-2'>
-              <Label className='block min-h-0 whitespace-normal break-words text-sm leading-tight text-foreground' htmlFor='consciousness_level'>Ý thức (AVPU)</Label>
+            <div className='space-y-2 rounded-xl bg-muted/30 p-3'>
+              <Label className='flex min-h-8 items-center text-xs text-foreground' htmlFor='consciousness_level'>Ý thức <span className='font-normal text-muted-foreground'>(AVPU)</span></Label>
               <Select name='consciousness_level' defaultValue='' required>
-                <SelectTrigger id='consciousness_level' className='h-11 min-h-11 w-full text-base focus-visible:ring-0 focus-visible:border-input'>
-                  <SelectValue placeholder='Chọn quan sát thực tế' />
+                <SelectTrigger id='consciousness_level' className='h-10 min-h-10 w-full rounded-lg border-border/70 bg-card text-sm shadow-none focus-visible:border-primary focus-visible:ring-primary/15'>
+                  <SelectValue>
+                    {value =>
+                      typeof value === 'string' && value
+                        ? consciousnessLabels[value] ?? value
+                        : 'Chọn ý thức'
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent side='bottom' align='start' sideOffset={4} alignItemWithTrigger={false}>
                   <SelectItem value='alert'>Tỉnh</SelectItem>
@@ -292,23 +323,26 @@ export function PatientDetail({
               </Select>
             </div>
             <div className='space-y-2 sm:col-span-2 lg:col-span-4'>
-              <Label htmlFor='medical_history'>Bệnh sử / tiền sử</Label>
+              <Label htmlFor='medical_history'>Tiền sử bệnh</Label>
               <Textarea
                 id='medical_history'
                 name='medical_history'
+                rows={2}
+                spellCheck={false}
+                className='min-h-18 rounded-xl border-border/70 bg-muted/15 shadow-none'
                 maxLength={4000}
                 defaultValue={assessment?.medical_history ?? detail.medical_history ?? ''}
               />
             </div>
           </form>
-          <div className='mt-5 flex flex-wrap items-center gap-3'>
-            <Button type='submit' form='triage-form' disabled={busy} className='h-11'>
-              Lưu assessment và sinh hiệu
+          <div className='mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4'>
+            <Button type='submit' form='triage-form' disabled={busy} className='h-10 rounded-xl px-4'>
+              Lưu đánh giá
             </Button>
             {assessment && (
               <>
-              <span className='text-muted-foreground text-sm'>
-                Lần đánh giá mới nhất: {dateTime(assessment.assessed_at)}
+              <span className='order-2 w-full text-[11px] text-muted-foreground'>
+                Cập nhật: {dateTime(assessment.assessed_at)}
               </span>
               {can('predict') && (
                 <Button
@@ -317,25 +351,36 @@ export function PatientDetail({
                     !assessment.ready_for_inference ||
                     detail.predictions.some(p => p.assessment_id === assessment.id)
                   }
-                  onClick={() => action(`/api/v1/triage-assessments/${assessment.id}/esi-prediction`)}
-                  className='h-11'
+                  onClick={() => {
+                    if (!aiReady) {
+                      const text = 'AI chưa sẵn sàng. ESI cần được bác sĩ xác nhận thủ công.'
+
+                      setError(text)
+                      toast.error('AI chưa sẵn sàng', { description: text })
+
+                      return
+                    }
+
+                    void action(
+                      `/api/v1/triage-assessments/${assessment.id}/esi-prediction`,
+                      undefined,
+                      'Đã yêu cầu gợi ý ESI AI thành công. Kết quả đã được cập nhật.'
+                    )
+                  }}
+                  className='h-10 rounded-xl px-4'
                 >
-                  Yêu cầu gợi ý ESI AI
+                  Gợi ý ESI bằng AI
                 </Button>
               )}
-              <span className='text-sm'>
+              <span className='order-3 w-full text-xs text-muted-foreground' role='status'>
                 {assessment.ready_for_inference
-                  ? 'Đủ dữ liệu cho AI'
-                  : `Chưa đủ dữ liệu cho AI: ${missingVitals.length ? `cần bổ sung ${missingVitals.join(', ')}` : 'cần kiểm tra lại sinh hiệu'}. Lưu đánh giá mới trước khi yêu cầu dự đoán.`}
+                  ? 'Đủ sinh hiệu cho AI'
+                  : `Cần bổ sung: ${missingVitals.length ? `cần bổ sung ${missingVitals.join(', ')}` : 'cần kiểm tra lại sinh hiệu'}. Lưu lại sau khi bổ sung.`}
               </span>
               </>
             )}
           </div>
-          {assessment && !prediction && (
-            <p className='text-muted-foreground mt-3 text-sm' role='status'>
-              Chưa có kết quả dự đoán AI cho lượt này. Khi đủ dữ liệu, hãy yêu cầu gợi ý ESI; bác sĩ vẫn có thể đánh giá thủ công.
-            </p>
-          )}
+
         </Panel>
       )}
       {prediction && (
@@ -441,133 +486,66 @@ export function PatientDetail({
           </form>
         </Panel>
       )}
-      {!completed && can('bed.assign') && (
-        <Panel title='Điều phối giường & kết thúc lượt khám'>
-          <div className='grid gap-6 lg:grid-cols-2'>
-            <form
-              onSubmit={e => {
-                e.preventDefault()
-                const form = new FormData(e.currentTarget)
-                const targetBed = String(form.get('bed'))
-
-                void action(
-                  `/api/v1/beds/${targetBed}/${detail.bed_code ? 'transfer' : 'assignments'}`,
-                  { visit_id: detail.id }
-                )
-              }}
-              className='space-y-3'
-            >
-              <Label htmlFor='bed'>{detail.bed_code ? 'Chuyển sang giường/phòng trống' : 'Giường/phòng trống'}</Label>
-              <select name='bed' id='bed' className='ed-select' required>
-                <option value=''>{detail.bed_code ? 'Chọn nơi chuyển đến' : 'Chọn giường/phòng'}</option>
-                {beds
-                  .filter(b => b.status === 'available')
-                  .map(b => (
-                    <option key={b.id} value={b.id}>
-                      {b.bed_code} · {b.resource_type === 'room' ? 'Phòng điều trị · ' : ''}
-                      {bedZoneLabels[b.zone] ?? 'Chưa rõ phân khu'}
-                    </option>
-                  ))}
-              </select>
-              <div className='flex gap-2'>
-                <Button type='submit' disabled={busy}>
-                  {detail.bed_code ? 'Chuyển giường' : 'Gán giường'}
-                </Button>
-                {detail.bed_code && (
-                  <Button
-                    type='button'
-                    variant='outline'
-                    disabled={busy}
-                    onClick={() => action(`/api/v1/beds/${beds.find(b => b.visit_id === detail.id)?.id}/release`)}
-                  >
-                    Giải phóng giường
-                  </Button>
-                )}
-              </div>
-            </form>
-            {can('visit.complete') && (
-              <form
-                onSubmit={e => {
-                  e.preventDefault()
-                  const form = new FormData(e.currentTarget)
-
-                  void action(`/api/v1/visits/${detail.id}/complete`, { disposition: form.get('disposition') })
-                }}
-                className='space-y-3'
-              >
-                <Label htmlFor='disposition'>Phương án rời Khoa Cấp cứu</Label>
-                <select name='disposition' id='disposition' className='ed-select' required>
-                  <option value=''>Chọn phương án</option>
-                  {Object.entries(dispositions).map(([key, label]) => (
-                    <option value={key} key={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <Button type='submit' variant='outline' disabled={busy}>
-                  Hoàn tất lượt khám & giải phóng giường
-                </Button>
-              </form>
-            )}
-          </div>
-        </Panel>
-      )}
-      <Panel
-        title='Lịch sử sinh hiệu'
-        description='Lần đo và assessment được giữ lại để truy vết, không ghi đè.'
-        headerClassName='!border-border/60 !bg-muted/10 !px-4 !py-3.5 sm:!px-5'
-        contentClassName='!p-0'
-      >
-        <Table className='[&_th]:px-4 [&_td]:px-4 sm:[&_th]:px-5 sm:[&_td]:px-5'>
-          <TableHeader className='bg-muted/25'>
-            <TableRow>
-              <TableHead className='text-sm font-semibold text-foreground'>Thời điểm đo</TableHead>
-              <TableHead className='text-sm font-semibold text-foreground'>HR</TableHead>
-              <TableHead className='text-sm font-semibold text-foreground'>RR</TableHead>
-              <TableHead className='text-sm font-semibold text-foreground'>BP</TableHead>
-              <TableHead className='text-sm font-semibold text-foreground'>SpO₂</TableHead>
-              <TableHead className='text-sm font-semibold text-foreground'>°C</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {detail.assessments
-              .flatMap(a => a.vital_signs)
-              .map((v, index) => (
-                <TableRow key={index} className='transition-colors hover:bg-muted/20'>
-                  <TableCell>{dateTime(v.recorded_at)}</TableCell>
-                  <TableCell>{v.heart_rate ?? '—'}</TableCell>
-                  <TableCell>{v.respiratory_rate ?? '—'}</TableCell>
-                  <TableCell>
-                    {v.systolic_bp ?? '—'}/{v.diastolic_bp ?? '—'}
+      <Card className='gap-0 overflow-hidden border border-border/80 p-0 shadow-none ring-0'>
+        <div className='flex items-center justify-between gap-3 px-3 py-2.5'>
+          <CardTitle className='text-base tracking-tight'>Lịch sử sinh hiệu</CardTitle>
+          <span className='shrink-0 rounded-full border border-border/60 bg-background px-3 py-1.5 text-xs font-semibold shadow-xs'>{vitalHistory.length} lần đo</span>
+        </div>
+        <div className='mx-3 mb-2.5 overflow-x-auto rounded-xl border border-border/60'>
+          <Table className='[&_th]:h-10 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2.5'>
+            <TableHeader className='bg-muted/40'>
+              <TableRow>
+                <TableHead className='whitespace-nowrap text-xs font-medium text-muted-foreground'>Thời điểm đo</TableHead>
+                <TableHead className='whitespace-nowrap text-xs font-medium text-muted-foreground'>HR <span className='text-[10px]'>(bpm)</span></TableHead>
+                <TableHead className='whitespace-nowrap text-xs font-medium text-muted-foreground'>RR <span className='text-[10px]'>(/phút)</span></TableHead>
+                <TableHead className='whitespace-nowrap text-xs font-medium text-muted-foreground'>BP <span className='text-[10px]'>(mmHg)</span></TableHead>
+                <TableHead className='whitespace-nowrap text-xs font-medium text-muted-foreground'>SpO₂ <span className='text-[10px]'>(%)</span></TableHead>
+                <TableHead className='whitespace-nowrap text-xs font-medium text-muted-foreground'>Nhiệt độ <span className='text-[10px]'>(°C)</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {vitalHistory.map((vital, index) => (
+                <TableRow key={`${vital.recorded_at}-${index}`} className='transition-colors hover:bg-muted/20'>
+                  <TableCell className='whitespace-nowrap'>
+                    <time dateTime={vital.recorded_at}>
+                      <span className='block text-sm font-medium tabular-nums'>{dateTime(vital.recorded_at).split(' ')[0]}</span>
+                      <span className='mt-0.5 block text-xs text-muted-foreground'>{dateTime(vital.recorded_at).split(' ').slice(1).join(' ')}</span>
+                    </time>
                   </TableCell>
-                  <TableCell>{v.spo2 ?? '—'}</TableCell>
-                  <TableCell>{v.temperature ?? '—'}</TableCell>
+                  <TableCell className='text-sm font-medium tabular-nums'>{vital.heart_rate ?? '—'}</TableCell>
+                  <TableCell className='text-sm font-medium tabular-nums'>{vital.respiratory_rate ?? '—'}</TableCell>
+                  <TableCell className='whitespace-nowrap text-sm font-medium tabular-nums'>{vital.systolic_bp ?? '—'}/{vital.diastolic_bp ?? '—'}</TableCell>
+                  <TableCell className='text-sm font-medium tabular-nums'>{vital.spo2 ?? '—'}</TableCell>
+                  <TableCell className='text-sm font-medium tabular-nums'>{vital.temperature ?? '—'}</TableCell>
                 </TableRow>
               ))}
-          </TableBody>
-        </Table>
-      </Panel>
-      {(detail.predictions.length > 0 || detail.reviews.length > 0) && (
-        <Panel title='Lịch sử quyết định lâm sàng'>
-          <ul className='divide-y divide-border/60'>
-            {detail.predictions.map(prediction => (
-              <li key={`ai-${prediction.prediction_id}`} className='border-b border-border/80 py-4 text-sm last:border-b-0'>
-                <EsiBadge value={prediction.predicted_esi} />{' '}
-                <span className='ml-3'>Gợi ý phân loại từ mô hình AI</span>
-                <p className='text-muted-foreground mt-2'>
-                  Gợi ý AI · <span className='font-medium text-foreground'>AI HỆ THỐNG</span> · {dateTime(prediction.predicted_at)}
-                </p>
+              {vitalHistory.length === 0 && <TableRow><TableCell colSpan={6} className='h-24 text-center text-sm text-muted-foreground'>Chưa có dữ liệu sinh hiệu.</TableCell></TableRow>}
+            </TableBody>
+          </Table>
+        </div>
+      </Card>
+      {decisionHistory.length > 0 && (
+        <Panel title='Lịch sử quyết định lâm sàng' headerClassName='border-0 bg-transparent pb-0 sm:pb-0' contentClassName='pt-4 sm:pt-4'>
+          <ol>
+            {decisionHistory.map((entry, index) => (
+              <li key={entry.id} className='relative flex gap-3 pb-5 last:pb-0'>
+                {index < decisionHistory.length - 1 && <span aria-hidden='true' className='absolute top-7 bottom-0 left-4 w-0.5 -translate-x-1/2 bg-zinc-200 dark:bg-zinc-700' />}
+                <span aria-hidden='true' className='relative flex size-8 shrink-0 items-center justify-center'>
+                  <span className='size-5 rounded-full border-[4px] border-zinc-300 bg-zinc-900 ring-4 ring-card dark:border-zinc-600 dark:bg-zinc-100' />
+                </span>
+                <div className={cn('min-w-0 flex-1 rounded-xl border px-4 py-3', entry.isAI ? 'border-violet-200/70 bg-violet-50/60 dark:border-violet-800/50 dark:bg-violet-950/20' : 'border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/50')}>
+                  <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <p className='text-sm font-semibold text-foreground'>{entry.isAI ? 'Gợi ý từ AI' : 'Quyết định lâm sàng'}</p>
+                    <EsiBadge value={entry.esi} />
+                  </div>
+                  <p className='mt-1 text-xs font-medium text-foreground'>{entry.name}</p>
+                  {!entry.isAI && <p className='mt-1 text-[11px] text-muted-foreground'>Mã nhân sự: <span className='inline-block rounded-md bg-background px-2 py-0.5 font-medium tabular-nums text-foreground select-text'>{entry.employeeCode || 'Chưa cập nhật'}</span></p>}
+                  {entry.reason && <p className='mt-1.5 text-sm leading-relaxed break-words text-zinc-700 dark:text-zinc-300'>{entry.reason}</p>}
+                  <time dateTime={entry.at} className='mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground'><Clock3 className='size-3' aria-hidden='true' />{dateTime(entry.at)}</time>
+                </div>
               </li>
             ))}
-            {detail.reviews.map((r, i) => (
-              <li key={`review-${i}`} className='border-b border-border/80 py-4 text-sm last:border-b-0'>
-                <EsiBadge value={r.final_esi} /> <span className='ml-3'>{r.reason}</span>
-                <p className='text-muted-foreground mt-2'>
-                  {r.decision_type} · {r.decided_by_name} · {dateTime(r.decided_at)}
-                </p>
-              </li>
-            ))}
-          </ul>
+          </ol>
         </Panel>
       )}
       </div>

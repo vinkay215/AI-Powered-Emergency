@@ -17,6 +17,8 @@ export type AiHealth = {
   status: string
   mode: string
   model_key: string | null
+  artifact_file?: string
+  report_file?: string
   load_error: string | null
   version: string
   artifact_sha256: string
@@ -128,6 +130,7 @@ export type Detail = Visit & {
     decision_type: string
     decided_by: string
     decided_by_name: string
+    decided_by_employee_code?: string | null
     decided_at: string
   }[]
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription } from '@/components/ui/card'
@@ -19,6 +20,10 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
   const formRef = useRef<HTMLFormElement>(null)
   const [existing, setExisting] = useState('')
   const [busy, setBusy] = useState(false)
+  const [ocrBusy, setOcrBusy] = useState(false)
+  const [ocrNote, setOcrNote] = useState('')
+  const [ocrWarnings, setOcrWarnings] = useState<string[]>([])
+  const [identityData, setIdentityData] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -73,6 +78,23 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
     const medicalHistory = String(form.get('medical_history') ?? '').trim()
     const contactName = String(form.get('contact_name') ?? '')
 
+    if (!existing && (identityData.national_id || identityData.insurance_id)) {
+      try {
+        const duplicate = await api<{ duplicate_exists: boolean }>('/api/v1/patients/identity-duplicate-check', {
+          method: 'POST', body: JSON.stringify({ national_id: identityData.national_id || null, insurance_id: identityData.insurance_id || null })
+        })
+        if (duplicate.duplicate_exists) {
+          setError('CCCD hoặc thẻ BHYT đã được đăng ký trong hệ thống. Hãy tìm hồ sơ bệnh nhân hiện có.')
+          setBusy(false)
+          return
+        }
+      } catch (error) {
+        setError(error instanceof Error ? error.message : 'Không thể kiểm tra trùng hồ sơ')
+        setBusy(false)
+        return
+      }
+    }
+
     const payload = {
       chief_complaint: complaint,
       medical_history: medicalHistory || null,
@@ -83,6 +105,8 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
         gender: form.get('gender'),
         phone: form.get('phone') || null,
         address: form.get('address') || null,
+        date_of_birth: form.get('date_of_birth') || null,
+        identity_documents: Object.keys(identityData).length ? identityData : null,
         contacts: contactName
           ? [{ name: contactName, phone: form.get('contact_phone'), relationship_type: 'Liên hệ khẩn cấp' }]
           : []
@@ -107,12 +131,42 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
             })
           ).visit
 
+      toast.success('Đã lưu tiếp nhận bệnh nhân')
       router.push(`/${role}/phan-loai/${result.visit_code}`)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Không thể tiếp nhận')
     } finally {
       setBusy(false)
     }
+  }
+
+  async function runOcr() {
+    const form = formRef.current
+    if (!form) return
+    const files = ['id_front', 'id_back', 'health_insurance'].map(name => [name, (form.elements.namedItem(name) as HTMLInputElement | null)?.files?.[0] ?? null] as const)
+    if (!files.some(([, file]) => file)) { setOcrNote('Chọn ít nhất một ảnh giấy tờ để nhận dạng.'); return }
+    setOcrBusy(true); setOcrNote(''); setOcrWarnings([])
+    const data = new FormData()
+    for (const [name, file] of files) if (file) data.append(name, file)
+    try {
+      const result = await api<{ identity: Record<string, string>; insurance: Record<string, string>; warnings: string[]; low_confidence_fields: string[] }>('/api/v1/patients/identity-ocr', { method: 'POST', body: data, signal: AbortSignal.timeout(120_000) })
+      const merged = { ...result.identity, ...result.insurance }
+      setIdentityData(merged)
+      const setField = (name: string, value: string) => {
+        const field = formRef.current?.elements.namedItem(name)
+        if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) return
+        const setter = Object.getOwnPropertyDescriptor(field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLSelectElement.prototype, 'value')?.set
+        setter?.call(field, value); field.dispatchEvent(new Event('input', { bubbles: true })); field.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+      for (const [key, field] of Object.entries({ full_name: 'full_name', date_of_birth: 'date_of_birth', gender: 'gender', national_id: 'national_id', address: 'address', insurance_id: 'insurance_id' })) if (merged[key]) setField(field, merged[key])
+      if (merged.date_of_birth) {
+        const born = new Date(`${merged.date_of_birth}T00:00:00`); const now = new Date()
+        setField('age', String(Math.max(0, now.getFullYear() - born.getFullYear() - (now < new Date(now.getFullYear(), born.getMonth(), born.getDate()) ? 1 : 0))))
+      }
+      setOcrWarnings([...result.warnings, ...(result.low_confidence_fields.length ? [`Độ tin cậy thấp ở: ${result.low_confidence_fields.join(', ')}. Vui lòng đối chiếu ảnh.`] : [])])
+      setOcrNote('Nhận dạng xong. Hãy kiểm tra và xác nhận từng trường trước khi lưu.')
+    } catch (error) { setOcrNote(error instanceof Error ? error.message : 'Nhận dạng giấy tờ thất bại.') }
+    finally { setOcrBusy(false) }
   }
 
   return (
@@ -135,6 +189,19 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
         </div>
         {!existing && (
           <div className='grid gap-6 md:col-span-2 md:grid-cols-2'>
+            <section className='space-y-3 rounded-lg border border-border/70 p-4 md:col-span-2'>
+              <h2 className='text-sm font-semibold'>Đọc CCCD / BHYT (OCR nội bộ)</h2>
+              <p className='text-xs text-muted-foreground'>Ảnh được xử lý trên máy chủ của hệ thống, không gửi sang dịch vụ OCR bên ngoài. Kiểm tra lại thông tin nhận dạng trước khi lưu.</p>
+              <div className='grid gap-3 sm:grid-cols-3'>
+                <label className='text-xs'>CCCD mặt trước<input className='mt-1 block w-full text-xs' type='file' name='id_front' accept='image/jpeg,image/png,image/webp' /></label>
+                <label className='text-xs'>CCCD mặt sau<input className='mt-1 block w-full text-xs' type='file' name='id_back' accept='image/jpeg,image/png,image/webp' /></label>
+                <label className='text-xs'>Thẻ BHYT<input className='mt-1 block w-full text-xs' type='file' name='health_insurance' accept='image/jpeg,image/png,image/webp' /></label>
+                <Button type='button' onClick={runOcr} disabled={ocrBusy} className='sm:col-span-3'>{ocrBusy ? 'Đang nhận dạng…' : 'Nhận dạng giấy tờ'}</Button>
+              </div>
+              {ocrNote && <p role='status' className='text-sm'>{ocrNote}</p>}
+              {ocrWarnings.map(warning => <p key={warning} className='text-sm text-amber-700'>{warning}</p>)}
+              {Object.keys(identityData).length > 0 && <p className='text-xs text-muted-foreground'>Đã trích xuất mã định danh và thông tin thẻ để lưu mã hóa; hệ thống không lưu ảnh gốc.</p>}
+            </section>
             <section className='space-y-4'>
               <div className='border-b border-border/60 pb-1'>
                 <h2 className='text-sm font-semibold text-teal-700 dark:text-teal-300'>Thông tin bệnh nhân</h2>
@@ -142,7 +209,7 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
               <Field
                 name='full_name'
                 label='Họ và tên'
-                placeholder='Nguyen Van A'
+                placeholder='Nguyễn Văn An'
                 pattern='[\p{L}]+(?:[\s-][\p{L}]+)*'
                 title='Chỉ dùng chữ cái, khoảng trắng và dấu nối'
                 required
@@ -159,6 +226,9 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
                   </select>
                 </div>
               </div>
+              <Field name='date_of_birth' label='Ngày sinh' type='date' />
+              <Field name='national_id' label='Số CCCD' maxLength={12} />
+              <Field name='insurance_id' label='Mã thẻ BHYT' maxLength={20} />
               <Field
                 name='phone'
                 label='Số điện thoại'
@@ -177,7 +247,7 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
               <Field
                 name='contact_name'
                 label='Họ tên người nhà (tùy chọn)'
-                placeholder='Nguyen Van B'
+                placeholder='Nguyễn Văn Bình'
                 pattern='[\p{L}]+(?:[\s-][\p{L}]+)*'
                 title='Chỉ dùng chữ cái, khoảng trắng và dấu nối'
               />
@@ -246,6 +316,7 @@ function Field({
   placeholder,
   pattern,
   title
+  ,maxLength
 }: {
   name: string
   label: string
@@ -257,16 +328,20 @@ function Field({
   placeholder?: string
   pattern?: string
   title?: string
+  maxLength?: number
 }) {
   const [validationMessage, setValidationMessage] = useState('')
 
   function validate(value: string) {
     if (required && !value.trim()) return 'Vui lòng nhập trường này.'
+
     if (type === 'number' && value) {
       const number = Number(value)
+
       if (min !== undefined && number < min) return `Giá trị tối thiểu là ${min}.`
       if (max !== undefined && number > max) return `Giá trị tối đa là ${max}.`
     }
+
     if (pattern && value) {
       try {
         if (!new RegExp(`^(?:${pattern})$`, 'u').test(value.trim())) return title ?? 'Giá trị chưa đúng định dạng.'
@@ -274,6 +349,7 @@ function Field({
         return ''
       }
     }
+
     return ''
   }
 
@@ -293,7 +369,7 @@ function Field({
         pattern={pattern}
         title={title}
         required={required}
-        maxLength={120}
+        maxLength={maxLength ?? 120}
         aria-invalid={Boolean(validationMessage)}
         onChange={event => setValidationMessage(validate(event.target.value))}
         className={`ed-field h-10 ${validationMessage ? 'border-destructive/70 ring-1 ring-destructive/20' : ''} ${className ?? ''}`}

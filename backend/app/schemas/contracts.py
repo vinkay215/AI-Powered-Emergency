@@ -83,6 +83,20 @@ class ContactInput(Contract):
     relationship_type: str = Field(max_length=60)
 
 
+class IdentityDocumentsInput(Contract):
+    national_id: str | None = Field(default=None, min_length=9, max_length=12, pattern=r"^[0-9]{9,12}$")
+    nationality: str | None = Field(default=None, max_length=100)
+    birth_place: str | None = Field(default=None, max_length=250)
+    residence: str | None = Field(default=None, max_length=500)
+    id_issue_date: date | None = None
+    id_expiry_date: date | None = None
+    insurance_id: str | None = Field(default=None, min_length=8, max_length=20, pattern=r"^[A-Za-z0-9]+$")
+    initial_facility_code: str | None = Field(default=None, max_length=20)
+    initial_facility_name: str | None = Field(default=None, max_length=200)
+    insurance_valid_until: date | None = None
+    continuous_five_year_since: date | None = None
+
+
 class PatientCreate(Contract):
     full_name: str = Field(min_length=2, max_length=120)
     age: int = Field(ge=0, le=130)
@@ -91,6 +105,7 @@ class PatientCreate(Contract):
     phone: str | None = Field(default=None, max_length=30)
     address: str | None = Field(default=None, max_length=500)
     contacts: list[ContactInput] = Field(default_factory=list, max_length=5)
+    identity_documents: IdentityDocumentsInput | None = None
 
     @model_validator(mode="after")
     def birth_date(self):
@@ -111,6 +126,11 @@ class ReceptionCreate(Contract):
     chief_complaint: str = Field(min_length=2, max_length=2000)
     medical_history: str | None = Field(default=None, max_length=4000)
     transport_mode: Literal["walk-in", "ambulance", "transfer"] = "walk-in"
+
+
+class IdentityDuplicateCheck(Contract):
+    national_id: str | None = Field(default=None, min_length=9, max_length=12, pattern=r"^[0-9]{9,12}$")
+    insurance_id: str | None = Field(default=None, min_length=8, max_length=20, pattern=r"^[A-Za-z0-9]+$")
 
 
 class VitalInput(Contract):

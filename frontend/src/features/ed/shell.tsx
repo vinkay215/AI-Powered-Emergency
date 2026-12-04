@@ -1,29 +1,33 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 
 import {
-  LayoutDashboard,
   Users,
   ClipboardList,
-  BedDouble,
   Brain,
   Shield,
   Activity,
   UserPlus,
-  ChevronRight
+  ChevronRight,
+  PanelLeft,
+  Mail
 } from 'lucide-react'
 
 import Header from '@/components/layout/Header'
+import { SlidingSidebarMenu } from '@/components/layout/SlidingSidebarMenu'
+import { OverviewNavIcon, BedNavIcon } from '@/components/layout/SidebarNavIcons'
+import { getSidebarAppearance, getServerSidebarAppearance, subscribeSidebarAppearance } from './sidebar-preferences'
 import { workspaceContainer } from '@/configs/layoutConfig'
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
 import {
   Sidebar,
   SidebarHeader,
+  SidebarFooter,
   SidebarContent,
   SidebarMenu,
   SidebarMenuItem,
@@ -43,13 +47,16 @@ import { intakeStages } from './intake-stages'
 import { useEdRealtime } from '@/hooks/use-ed-realtime'
 
 const common = [
-  ['bang-dieu-khien', 'Tổng quan khoa', LayoutDashboard],
+  ['bang-dieu-khien', 'Tổng quan khoa', OverviewNavIcon],
   ['benh-nhan', 'Bệnh nhân & lượt khám', Users],
   ['hang-doi', 'Hàng đợi ưu tiên', ClipboardList],
-  ['giuong', 'Điều phối giường', BedDouble]
+  ['giuong', 'Điều phối giường', BedNavIcon]
 ] as const
 
 export function Shell({ user, children }: { user: SessionUser; children: ReactNode }) {
+  const sidebarAppearance = useSyncExternalStore(subscribeSidebarAppearance, getSidebarAppearance, getServerSidebarAppearance)
+  const { state, isMobile, toggleSidebar } = useSidebar()
+  const collapseLabel = isMobile ? 'Đóng menu' : state === 'expanded' ? 'Thu gọn menu' : 'Mở rộng menu'
   const pathname = usePathname()
   const router = useRouter()
   const routeRole = pathname.split('/')[1]
@@ -63,6 +70,7 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
     ...common,
     ...(user.permissions.includes('intake') ? [['tiep-nhan', 'Tiếp nhận bệnh nhân', UserPlus] as const] : []),
     ...(role === 'admin' ? [['mo-hinh-ai', 'Model AI', Brain] as const] : []),
+    ...(role === 'admin' && user.permissions.includes('email.manage') ? [['quan-ly-email', 'Quản lý Email', Mail] as const] : []),
     ...(['admin', 'manager'].includes(role)
       ? [
           ['nguoi-dung', 'Nhân sự ED', Users] as const,
@@ -79,13 +87,13 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
   }
 
   return (
-    <div className='flex min-h-screen w-full'>
-      <Sidebar collapsible='icon'>
-        <SidebarHeader>
+    <div data-sidebar-appearance={sidebarAppearance} className='triage-workspace flex min-h-screen w-full min-w-0'>
+      <Sidebar collapsible='icon' variant='floating' appearance={sidebarAppearance}>
+        <SidebarHeader className='triage-brand-header'>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size='lg' render={<Link href={`/${role}`} />}>
-                <div className='flex size-10 shrink-0 items-center justify-center rounded-xl border-0 bg-white p-1.5 shadow-xs transition-colors dark:bg-zinc-800 dark:shadow-none group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:p-1'>
+              <SidebarMenuButton size='lg' className='h-14 gap-2.5 p-0 bg-transparent! hover:bg-transparent! active:bg-transparent!' render={<Link href={`/${role}`} />}>
+                <div className='flex size-12 shrink-0 items-center justify-center rounded-xl border-0 bg-white p-1 shadow-xs transition-colors dark:bg-zinc-800 dark:shadow-none group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:p-1'>
                   <img
                     src='/images/sidebar/logo-header.png'
                     alt='TriageFlow'
@@ -93,8 +101,7 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
                   />
                 </div>
                 <div>
-                  <span className='text-lg font-semibold'>TriageFlow</span>
-                  <p className='text-muted-foreground text-xs'>Khoa Cấp cứu · ED</p>
+                  <span className='text-[28px] font-bold leading-none tracking-tight'>TriageFlow</span>
                 </div>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -104,7 +111,7 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
           <SidebarGroup>
             <SidebarGroupLabel>Workspace {role}</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SlidingSidebarMenu>
                 {navigation.map(([url, title, Icon]) =>
                   url === 'nguoi-dung' ? (
                     <StaffNavigation key={url} role={role} pathname={pathname} />
@@ -123,7 +130,7 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
                     </SidebarMenuItem>
                   )
                 )}
-              </SidebarMenu>
+              </SlidingSidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
           {user.role === 'admin' && (
@@ -142,12 +149,22 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
             </SidebarGroup>
           )}
         </SidebarContent>
+        <SidebarFooter className='px-5 pb-5 pt-3 group-data-[collapsible=icon]:px-4'>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip={collapseLabel} aria-label={collapseLabel} onClick={toggleSidebar}>
+                <PanelLeft />
+                <span>{collapseLabel}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
       </Sidebar>
-      <SidebarInset className='flex min-h-screen min-w-0 flex-1 flex-col'>
+      <SidebarInset className='workspace-surface flex min-h-screen min-w-0 flex-1 flex-col'>
         <Header user={user} onLogout={logout} realtimeStatus={realtimeStatus} />
         <main
           data-slot='workspace-content'
-          className={`${workspaceContainer} flex min-h-0 min-w-0 flex-1 flex-col pt-6 pb-4`}
+          className={`${workspaceContainer} workspace-surface flex min-h-0 min-w-0 flex-1 flex-col pt-6 pb-4`}
         >
           {children}
         </main>

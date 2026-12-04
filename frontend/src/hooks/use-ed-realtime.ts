@@ -29,8 +29,16 @@ export function useEdRealtime(onRefresh: () => Promise<void>) {
       setStatus(retryDelay === 1000 ? 'connecting' : 'reconnecting')
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
       const fallback = `${protocol}//${window.location.hostname}:8000/api/v1/realtime`
+      const configuredRealtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL
+      const usesLoopbackBackend =
+        configuredRealtimeUrl?.startsWith('ws://localhost:') ||
+        configuredRealtimeUrl?.startsWith('ws://127.0.0.1:')
+      const realtimeUrl =
+        protocol === 'wss:' && usesLoopbackBackend
+          ? `${protocol}//${window.location.host}/api/v1/realtime`
+          : configuredRealtimeUrl || fallback
 
-      socket = new WebSocket(process.env.NEXT_PUBLIC_REALTIME_URL || fallback)
+      socket = new WebSocket(realtimeUrl)
 
       socket.onopen = () => {
         retryDelay = 1000

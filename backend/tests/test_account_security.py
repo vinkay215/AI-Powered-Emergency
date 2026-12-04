@@ -98,7 +98,7 @@ def test_email_reset_and_admin_reset(client, headers, mailbox):
     known = client.post("/api/v1/auth/password-reset/request", json={"email": person["email"]})
     assert anonymous.status_code == known.status_code == 200
     assert anonymous.json() == known.json()
-    otp = mailbox[-1][2].split("Mã xác thực của bạn: ", 1)[1].splitlines()[0]
+    otp = mailbox[-1][2].split("Mã xác thực đặt lại mật khẩu TriageFlow: ", 1)[1].splitlines()[0]
     assert (
         client.post(
             "/api/v1/auth/password-reset/verify",
@@ -184,7 +184,7 @@ def test_otp_limit_resend_limit_and_failed_delivery_preserves_prior_code(client,
     endpoint = "/api/v1/auth/password-reset/request"
     verify = "/api/v1/auth/password-reset/verify"
     assert client.post(endpoint, json={"email": person["email"]}).status_code == 200
-    first_otp = mailbox[-1][2].split("Mã xác thực của bạn: ", 1)[1].splitlines()[0]
+    first_otp = mailbox[-1][2].split("Mã xác thực đặt lại mật khẩu TriageFlow: ", 1)[1].splitlines()[0]
     original_count = len(mailbox)
     monkeypatch.setattr(routes, "deliver_email", lambda *_: (_ for _ in ()).throw(RuntimeError("offline")))
     assert client.post(endpoint, json={"email": person["email"]}).status_code == 200

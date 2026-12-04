@@ -3,6 +3,7 @@ import type { NextConfig } from 'next'
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: 'standalone',
+  allowedDevOrigins: ['*.trycloudflare.com'],
 
   // Isolate automated verification from an already-running local dev server.
   distDir:

@@ -22,7 +22,10 @@ export async function POST(request: Request) {
     result.cookies.set('triage_session', body.access_token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: (process.env.APP_ORIGIN ?? request.url).startsWith('https://'),
+      secure:
+        process.env.NODE_ENV === 'production' ||
+        request.headers.get('x-forwarded-proto') === 'https' ||
+        request.url.startsWith('https://'),
       maxAge: body.expires_in,
       path: '/'
     })

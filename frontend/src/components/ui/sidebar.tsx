@@ -3,6 +3,7 @@
 import * as React from 'react'
 
 import { mergeProps } from '@base-ui/react/merge-props'
+import { ScrollArea as ScrollAreaPrimitive } from '@base-ui/react/scroll-area'
 import { useRender } from '@base-ui/react/use-render'
 import { cva, type VariantProps } from 'class-variance-authority'
 
@@ -142,6 +143,7 @@ function SidebarProvider({
 function Sidebar({
   side = 'left',
   variant = 'sidebar',
+  appearance = 'floating',
   collapsible = 'offcanvas',
   className,
   children,
@@ -150,6 +152,7 @@ function Sidebar({
 }: React.ComponentProps<'div'> & {
   side?: 'left' | 'right'
   variant?: 'sidebar' | 'floating' | 'inset'
+  appearance?: 'floating' | 'docked'
   collapsible?: 'offcanvas' | 'icon' | 'none'
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
@@ -174,6 +177,8 @@ function Sidebar({
           data-sidebar='sidebar'
           data-slot='sidebar'
           data-mobile='true'
+          data-sidebar-appearance={appearance}
+          data-variant={variant}
           className='bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden'
           style={
             {
@@ -343,17 +348,25 @@ function SidebarSeparator({ className, ...props }: React.ComponentProps<typeof S
   )
 }
 
-function SidebarContent({ className, ...props }: React.ComponentProps<'div'>) {
+function SidebarContent({ className, children, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div
-      data-slot='sidebar-content'
-      data-sidebar='content'
-      className={cn(
-        'no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden',
-        className
-      )}
-      {...props}
-    />
+    <ScrollAreaPrimitive.Root className='relative min-h-0 flex-1 overflow-hidden' data-slot='sidebar-scroll-area'>
+      <ScrollAreaPrimitive.Viewport
+        data-slot='sidebar-content'
+        data-sidebar='content'
+        className={cn('sidebar-menu-viewport flex size-full min-h-0 flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring', className)}
+        {...props}
+      >
+        {children}
+      </ScrollAreaPrimitive.Viewport>
+      <ScrollAreaPrimitive.Scrollbar
+        orientation='vertical'
+        className='z-10 flex w-[5px] touch-none select-none'
+        style={{ insetInlineStart: 0, insetInlineEnd: 'auto' }}
+      >
+        <ScrollAreaPrimitive.Thumb className='relative w-full rounded-full bg-teal-600/50 transition-colors hover:bg-teal-600/80 dark:bg-teal-400/50 dark:hover:bg-teal-400/80' />
+      </ScrollAreaPrimitive.Scrollbar>
+    </ScrollAreaPrimitive.Root>
   )
 }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Check, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,6 +21,8 @@ export function ModelManager({ onChanged }: { onChanged: () => void }) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let active = true
@@ -63,6 +65,34 @@ export function ModelManager({ onChanged }: { onChanged: () => void }) {
     }
   }
 
+  async function upload(file?: File) {
+    if (!file || uploading) return
+    setUploading(true)
+    setError('')
+    const form = new FormData()
+    form.append('file', file)
+
+    try {
+      const response = await fetch('/api/backend/api/v1/ai/models/upload', { method: 'POST', body: form })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const messages: Record<string, string> = {
+          MODEL_FILE_NAME_INVALID: 'Tên file không hợp lệ. Chỉ nhận esi_model_full.joblib hoặc esi_model_optimized.joblib.',
+          MODEL_HASH_MISMATCH: 'File model không khớp mã kiểm chứng an toàn của hệ thống.',
+          MODEL_REPORT_MISSING: 'Chưa tìm thấy file báo cáo kiểm tra model tương ứng.'
+        }
+        throw new Error(messages[body.detail] ?? 'Không thể tải model AI lên hệ thống.')
+      }
+      toast.success('Đã tải model AI thành công', { description: 'Model đã được kiểm tra và đưa vào thư mục chuẩn.' })
+      onChanged()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Không thể tải model AI lên hệ thống.')
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
   return (
     <section className='rounded-[14px] border border-border/80 bg-card p-4 shadow-none sm:p-5' aria-labelledby='model-manager-title'>
       <div className='flex flex-wrap items-start justify-between gap-3'>
@@ -77,6 +107,26 @@ export function ModelManager({ onChanged }: { onChanged: () => void }) {
             Đang dùng: {catalog.models.find(model => model.key === catalog.active_key)?.label ?? catalog.active_key}
           </span>
         )}
+      </div>
+
+      <div
+        className='mt-4 cursor-pointer rounded-lg border border-dashed border-border/80 bg-muted/20 p-4 text-center text-sm hover:bg-muted/40'
+        onClick={() => fileInputRef.current?.click()}
+        onDragOver={event => event.preventDefault()}
+        onDrop={event => {
+          event.preventDefault()
+          void upload(event.dataTransfer.files[0])
+        }}
+      >
+        <input
+          ref={fileInputRef}
+          type='file'
+          accept='.joblib,application/octet-stream'
+          className='hidden'
+          onChange={event => void upload(event.target.files?.[0])}
+        />
+        <p className='font-medium'>{uploading ? 'Đang kiểm tra và tải model…' : 'Kéo thả file model AI vào đây hoặc bấm để chọn file'}</p>
+        <p className='text-muted-foreground mt-1 text-xs'>Chỉ nhận esi_model_full.joblib hoặc esi_model_optimized.joblib đã được kiểm tra mã SHA-256.</p>
       </div>
 
       {loading ? (
@@ -107,7 +157,7 @@ export function ModelManager({ onChanged }: { onChanged: () => void }) {
               </label>
             ))}
           </div>
-          {!catalog.enabled && (
+      {!catalog.enabled && (
             <p className='text-muted-foreground mt-3 text-xs'>AI nghiên cứu đang bị tắt theo chính sách triển khai.</p>
           )}
           <div className='mt-4 flex justify-end'>

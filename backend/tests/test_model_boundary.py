@@ -26,6 +26,21 @@ def test_invalid_model_probabilities_rejected():
         ESIModelService._validate([0.1, 0.2, float("nan"), 0.4, 0.1])
 
 
+def test_ai_health_reports_timeout_and_recovers():
+    adapter = ESIModelService()
+    adapter.model = object()
+    adapter.error = None
+    adapter.last_error = None
+
+    adapter.mark_error("AI_TIMEOUT")
+    assert adapter.health()["status"] == "degraded"
+    assert adapter.health()["load_error"] == "AI_TIMEOUT"
+
+    adapter.mark_healthy()
+    assert adapter.health()["status"] == "ok"
+    assert adapter.health()["load_error"] is None
+
+
 def test_model_inputs_only_pretriage():
     assert set(FEATURES) == {
         "temperature_c",

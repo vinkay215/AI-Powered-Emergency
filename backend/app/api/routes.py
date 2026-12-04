@@ -4,11 +4,18 @@ from uuid import UUID
 from datetime import datetime, timedelta
 import secrets
 import smtplib
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+import hashlib
+import json
+import shutil
+import tempfile
+from pathlib import Path
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select, func, update, or_, delete, case
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from typing import Literal
+from pydantic import BaseModel, Field
 from app.core.database import get_db, utcnow, aware
 from app.core.config import settings
 from app.core.security import (
@@ -35,6 +42,9 @@ from app.models.entities import (
     AiModelSelection,
     PasswordResetChallenge,
     PasswordResetThrottle,
+    EmailCampaign,
+    EmailDelivery,
+    OcrRequestEvent,
 )
 from app.schemas.contracts import (
     LoginRequest,
@@ -54,6 +64,7 @@ from app.schemas.contracts import (
     ResetEmailRequest,
     VerifyOtpRequest,
     CompleteResetRequest,
+    IdentityDuplicateCheck,
 )
 from app.repositories import emergency as ed
 from app.services.triage import predict_assessment
@@ -61,7 +72,15 @@ from app.services.ai_service import esi_service, ESIModelService, model_catalog,
 from app.services.authentication import consume_login_attempt
 from app.services.staff import CATALOG, staff_user, validate_profile, decode_avatar, next_employee_code
 from app.services.account_security import temporary_password, deliver_email, secret_digest, equal_digest
+from app.services.email_templates import (
+    account_credentials_email,
+    admin_password_reset_email,
+    password_reset_email,
+)
 from app.services.realtime import queue_event
+from app.services.email_management import sanitize_email_html
+from app.services.patient_documents import identity_hash, decrypt_identity_data
+from app.services.patient_ocr import MAX_IMAGE_BYTES, recognize_document, compare_identity_documents
 
 from app.schemas.responses import (
     LoginResponse,
@@ -79,6 +98,19 @@ from app.schemas.responses import (
 
 router = APIRouter(prefix="/api/v1")
 dummy_hash = hash_password("constant-time-login-placeholder")
+
+
+class EmailCampaignCreate(BaseModel):
+    subject: str = Field(min_length=1, max_length=250)
+    html_body: str = Field(min_length=1, max_length=100_000)
+    recipient_ids: list[UUID] | None = Field(default=None, max_length=500)
+    account_status: Literal["active", "locked", "pending"] | None = None
+    created_after: datetime | None = None
+    created_before: datetime | None = None
+
+
+class EmailResend(BaseModel):
+    campaign_id: UUID
 
 
 def patient_read(patient):
@@ -207,8 +239,8 @@ def request_password_reset(payload: ResetEmailRequest, request: Request, db=Depe
     try:
         deliver_email(
             user.email,
-            "Mã khôi phục mật khẩu TriageFlow",
-            f"Mã xác thực của bạn: {otp}\nMã có hiệu lực 5 phút. Nếu không yêu cầu, hãy bỏ qua email này.",
+            "Mã khôi phục mật khẩu · TriageFlow Khoa Cấp cứu",
+            password_reset_email(otp),
         )
     except (OSError, RuntimeError, smtplib.SMTPException):
         # Keep any previously delivered OTP valid if the replacement email failed.
@@ -331,6 +363,87 @@ def patient(patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends
         raise HTTPException(404, "PATIENT_NOT_FOUND")
     ed.audit(db, user, "READ_PATIENT", patient.id)
     return patient_read(patient)
+
+
+def consume_patient_document_request(db, user):
+    cutoff = utcnow() - timedelta(hours=1)
+    db.execute(delete(OcrRequestEvent).where(OcrRequestEvent.created_at < cutoff))
+    count = db.scalar(select(func.count()).select_from(OcrRequestEvent).where(
+        OcrRequestEvent.user_id == user.id, OcrRequestEvent.created_at >= cutoff
+    ))
+    if count >= 20:
+        raise HTTPException(429, "PATIENT_DOCUMENT_RATE_LIMITED")
+    db.add(OcrRequestEvent(user_id=user.id))
+    db.flush()
+
+
+@router.post("/patients/identity-ocr")
+async def patient_identity_ocr(
+    id_front: UploadFile | None = File(None),
+    id_back: UploadFile | None = File(None),
+    health_insurance: UploadFile | None = File(None),
+    db=Depends(get_db, scope="function"), user=Depends(require("intake")),
+):
+    uploads = [("identity", item) for item in (id_front, id_back) if item] + ([ ("insurance", health_insurance) ] if health_insurance else [])
+    if not uploads:
+        raise HTTPException(422, "DOCUMENT_IMAGE_REQUIRED")
+    consume_patient_document_request(db, user)
+    results = {"identity": [], "insurance": []}
+    for expected_type, upload in uploads:
+        data = await upload.read(MAX_IMAGE_BYTES + 1)
+        try:
+            document = await run_in_threadpool(recognize_document, data, expected_type)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        except RuntimeError as error:
+            detail = str(error)
+            status = 503 if detail.startswith("OCR_") else 422
+            raise HTTPException(status, detail) from None
+        results[expected_type].append(document)
+    insurance = max(results["insurance"], key=lambda item: item["confidence"], default=None)
+    merged_identity = {}
+    for document in sorted(results["identity"], key=lambda item: item["confidence"], reverse=True):
+        for key, value in document["fields"].items():
+            merged_identity.setdefault(key, value)
+    warnings = compare_identity_documents(
+        {"fields": merged_identity} if merged_identity else None,
+        insurance,
+    )
+    for item in results["identity"] + results["insurance"]:
+        if item["type_mismatch"]:
+            warnings.append("Hệ thống nhận diện loại giấy tờ khác với mục tải lên.")
+    return {
+        "identity": merged_identity,
+        "insurance": insurance["fields"] if insurance else {},
+        "documents": [{"document_type": d["document_type"], "detected_type": d["detected_type"], "confidence": d["confidence"], "low_confidence_fields": d["low_confidence_fields"], "qr_read": d["qr_read"]} for group in results.values() for d in group],
+        "low_confidence_fields": list(dict.fromkeys([field for group in results.values() for d in group for field in d["low_confidence_fields"]])),
+        "warnings": list(dict.fromkeys(warnings)),
+    }
+
+
+@router.post("/patients/identity-duplicate-check")
+def patient_identity_duplicate_check(payload: IdentityDuplicateCheck, db=Depends(get_db, scope="function"), user=Depends(require("intake"))):
+    consume_patient_document_request(db, user)
+    national_hash = identity_hash(payload.national_id, "national_id")
+    insurance_hash = identity_hash(payload.insurance_id, "insurance_id")
+    if not national_hash and not insurance_hash:
+        return {"duplicate_exists": False}
+    duplicate_filters = []
+    if national_hash:
+        duplicate_filters.append(Patient.national_id_hash == national_hash)
+    if insurance_hash:
+        duplicate_filters.append(Patient.insurance_id_hash == insurance_hash)
+    duplicate = db.scalar(select(Patient.id).where(or_(*duplicate_filters)).limit(1))
+    return {"duplicate_exists": duplicate is not None}
+
+
+@router.get("/patients/{patient_id}/identity-documents")
+def patient_identity_documents(patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("patient.documents.read"))):
+    patient = db.get(Patient, str(patient_id))
+    if patient is None:
+        raise HTTPException(404, "PATIENT_NOT_FOUND")
+    ed.audit(db, user, "READ_PATIENT_IDENTITY_DOCUMENTS", patient.id)
+    return {"identity_documents": decrypt_identity_data(patient.identity_data_enc) if patient.identity_data_enc else {}}
 
 
 @router.post("/emergency-receptions", status_code=201, response_model=ReceptionRead)
@@ -635,8 +748,8 @@ def create_user(payload: UserCreate, db=Depends(get_db, scope="function"), user=
     try:
         deliver_email(
             account.email,
-            "Tài khoản nhân sự TriageFlow",
-            f"Tên đăng nhập: {account.email}\nMật khẩu tạm thời: {password}\nHãy đổi mật khẩu ngay sau lần đăng nhập đầu tiên.",
+            "Tài khoản nhân sự · TriageFlow Khoa Cấp cứu",
+            account_credentials_email(account.email, password),
         )
     except (OSError, RuntimeError, smtplib.SMTPException):
         raise HTTPException(503, "EMAIL_DELIVERY_FAILED") from None
@@ -685,13 +798,146 @@ def admin_reset_password(user_id: UUID, db=Depends(get_db, scope="function"), ac
     try:
         deliver_email(
             user.email,
-            "Mật khẩu tạm thời TriageFlow",
-            f"Tên đăng nhập: {user.email}\nMật khẩu tạm thời mới: {password}\nHãy đổi mật khẩu ngay sau khi đăng nhập.",
+            "Mật khẩu tạm thời · TriageFlow Khoa Cấp cứu",
+            admin_password_reset_email(user.email, password),
         )
     except (OSError, RuntimeError, smtplib.SMTPException):
         raise HTTPException(503, "EMAIL_DELIVERY_FAILED") from None
     ed.audit(db, actor, "ADMIN_RESET_PASSWORD", user.id)
     return {"status": "sent"}
+
+
+def email_campaign_read(db, campaign):
+    counts = dict(db.execute(
+        select(EmailDelivery.status, func.count()).where(EmailDelivery.campaign_id == campaign.id).group_by(EmailDelivery.status)
+    ).all())
+    return {
+        "id": campaign.id, "subject": campaign.subject, "html_body": campaign.html_body,
+        "created_by": db.scalar(select(User.full_name).where(User.id == campaign.created_by)) or "Admin",
+        "created_at": campaign.created_at, "queued": counts.get("queued", 0), "sending": counts.get("sending", 0),
+        "sent": counts.get("sent", 0), "failed": counts.get("failed", 0),
+        "recipients": [
+            {"id": row.recipient_id, "delivery_id": row.id, "email": row.recipient_email, "status": row.status, "error": row.error,
+             "queued_at": row.queued_at, "sent_at": row.sent_at}
+            for row in db.scalars(select(EmailDelivery).where(EmailDelivery.campaign_id == campaign.id).order_by(EmailDelivery.queued_at))
+        ],
+    }
+
+
+@router.get("/email-campaigns/recipient-count")
+def email_recipient_count(
+    account_status: Literal["active", "locked", "pending"] | None = None,
+    created_after: datetime | None = None, created_before: datetime | None = None,
+    db=Depends(get_db, scope="function"), _=Depends(require("email.manage")),
+):
+    filters = []
+    if account_status:
+        filters.append(User.account_status == account_status)
+    if created_after:
+        filters.append(User.created_at >= created_after)
+    if created_before:
+        filters.append(User.created_at <= created_before)
+    return {"count": db.scalar(select(func.count()).select_from(User).where(*filters))}
+
+
+@router.post("/email-campaigns", status_code=202)
+def create_email_campaign(payload: EmailCampaignCreate, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))):
+    import re
+    if any(character in payload.subject for character in "\r\n\x00"):
+        raise HTTPException(422, "INVALID_EMAIL_SUBJECT")
+    body = sanitize_email_html(payload.html_body)
+    if not body.strip():
+        raise HTTPException(422, "EMAIL_BODY_REQUIRED")
+    if re.search(r"mật\s*khẩu|password|passcode|otp|mã\s*xác\s*thực", body, re.I):
+        raise HTTPException(422, "PASSWORDS_AND_AUTH_CODES_MUST_NOT_BE_SENT_BY_CAMPAIGN")
+    if payload.created_after and payload.created_before and payload.created_after > payload.created_before:
+        raise HTTPException(422, "INVALID_RECIPIENT_DATE_RANGE")
+    if payload.recipient_ids is not None:
+        ids = list(dict.fromkeys(str(value) for value in payload.recipient_ids))
+        recipients = list(db.scalars(select(User).where(User.id.in_(ids)))) if ids else []
+    else:
+        filters = []
+        if payload.account_status:
+            filters.append(User.account_status == payload.account_status)
+        if payload.created_after:
+            filters.append(User.created_at >= payload.created_after)
+        if payload.created_before:
+            filters.append(User.created_at <= payload.created_before)
+        recipients = list(db.scalars(select(User).where(*filters).order_by(User.email).limit(501)))
+    if len(recipients) > 500:
+        raise HTTPException(422, "RECIPIENT_LIMIT_EXCEEDED")
+    if not recipients:
+        raise HTTPException(422, "NO_EMAIL_RECIPIENTS")
+    if payload.recipient_ids is not None and len(recipients) != len(ids):
+        raise HTTPException(422, "RECIPIENT_NOT_FOUND")
+    campaign = EmailCampaign(subject=payload.subject.strip(), html_body=body, created_by=actor.id)
+    db.add(campaign)
+    db.flush()
+    db.add_all([EmailDelivery(campaign_id=campaign.id, recipient_id=row.id, recipient_email=row.email) for row in recipients])
+    ed.audit(db, actor, "EMAIL_CAMPAIGN_QUEUED", campaign.id, {"recipient_count": len(recipients)})
+    return {"id": campaign.id, "recipient_count": len(recipients), "status": "queued"}
+
+
+@router.get("/email-campaigns")
+def list_email_campaigns(
+    q: str = Query("", max_length=120), status: Literal["queued", "sending", "sent", "failed"] | None = None,
+    from_at: datetime | None = None, to_at: datetime | None = None,
+    limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0),
+    db=Depends(get_db, scope="function"), _=Depends(require("email.manage")),
+):
+    stmt = select(EmailCampaign)
+    if q.strip():
+        stmt = stmt.where(EmailCampaign.subject.ilike(f"%{q.strip()}%"))
+    if status:
+        stmt = stmt.where(EmailCampaign.id.in_(select(EmailDelivery.campaign_id).where(EmailDelivery.status == status)))
+    if from_at:
+        stmt = stmt.where(EmailCampaign.created_at >= from_at)
+    if to_at:
+        stmt = stmt.where(EmailCampaign.created_at <= to_at)
+    rows = db.scalars(stmt.order_by(EmailCampaign.created_at.desc()).limit(limit).offset(offset))
+    return [email_campaign_read(db, row) for row in rows]
+
+
+@router.get("/email-campaigns/{campaign_id}")
+def get_email_campaign(campaign_id: UUID, db=Depends(get_db, scope="function"), _=Depends(require("email.manage"))):
+    campaign = db.get(EmailCampaign, str(campaign_id))
+    if campaign is None:
+        raise HTTPException(404, "EMAIL_CAMPAIGN_NOT_FOUND")
+    return email_campaign_read(db, campaign)
+
+
+@router.post("/email-campaigns/{campaign_id}/retry-failed", status_code=202)
+def retry_failed_email_deliveries(campaign_id: UUID, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))):
+    campaign = db.get(EmailCampaign, str(campaign_id))
+    if campaign is None:
+        raise HTTPException(404, "EMAIL_CAMPAIGN_NOT_FOUND")
+    result = db.execute(update(EmailDelivery).where(EmailDelivery.campaign_id == campaign.id, EmailDelivery.status == "failed").values(status="queued", error=None, queued_at=utcnow()))
+    ed.audit(db, actor, "EMAIL_CAMPAIGN_RETRY", campaign.id, {"recipient_count": result.rowcount})
+    return {"queued": result.rowcount}
+
+
+@router.get("/users/{user_id}/email-deliveries")
+def user_email_deliveries(user_id: UUID, db=Depends(get_db, scope="function"), _=Depends(require("email.manage"))):
+    user = db.get(User, str(user_id))
+    if user is None:
+        raise HTTPException(404, "USER_NOT_FOUND")
+    rows = db.execute(select(EmailCampaign, EmailDelivery).join(EmailDelivery, EmailDelivery.campaign_id == EmailCampaign.id).where(EmailDelivery.recipient_id == user.id).order_by(EmailDelivery.queued_at.desc()).limit(30))
+    return [{"campaign_id": c.id, "subject": c.subject, "created_at": d.queued_at, "status": d.status} for c, d in rows]
+
+
+@router.post("/users/{user_id}/email-deliveries/{campaign_id}/resend", status_code=202)
+def resend_email_to_user(user_id: UUID, campaign_id: UUID, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))):
+    user = db.get(User, str(user_id))
+    campaign = db.get(EmailCampaign, str(campaign_id))
+    exists = db.scalar(select(EmailDelivery.id).where(EmailDelivery.campaign_id == str(campaign_id), EmailDelivery.recipient_id == str(user_id)))
+    if user is None or campaign is None or not exists:
+        raise HTTPException(404, "EMAIL_HISTORY_NOT_FOUND")
+    clone = EmailCampaign(subject=campaign.subject, html_body=campaign.html_body, created_by=actor.id)
+    db.add(clone)
+    db.flush()
+    db.add(EmailDelivery(campaign_id=clone.id, recipient_id=user.id, recipient_email=user.email))
+    ed.audit(db, actor, "EMAIL_RESENT_TO_USER", clone.id, {"recipient_id": user.id})
+    return {"id": clone.id, "recipient_count": 1, "status": "queued"}
 
 
 @router.get("/audit-events")
@@ -819,6 +1065,49 @@ def ai_health(db=Depends(get_db, scope="function"), _=Depends(require("read"))):
 def available_ai_models(db=Depends(get_db, scope="function"), _=Depends(require("model.manage"))):
     esi_service.ensure_selected(db)
     return {"models": model_catalog(), "active_key": esi_service.active_key, "enabled": settings.ai_enabled}
+
+
+@router.post("/ai/models/upload")
+def upload_ai_model(
+    file: UploadFile = File(...),
+    db=Depends(get_db, scope="function"),
+    user=Depends(require("model.manage")),
+):
+    allowed = {"esi_model_full.joblib": "full", "esi_model_optimized.joblib": "optimized"}
+    filename = Path(file.filename or "").name
+    model_key = allowed.get(filename)
+    if model_key is None:
+        raise HTTPException(400, "MODEL_FILE_NAME_INVALID")
+
+    model_path, report_path = model_paths(model_key)
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise HTTPException(503, "MODEL_REPORT_MISSING") from None
+
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=model_path.parent, prefix=f".{filename}.", suffix=".upload", delete=False) as temp:
+            temp_path = Path(temp.name)
+            shutil.copyfileobj(file.file, temp, length=1024 * 1024)
+
+        digest = hashlib.sha256(temp_path.read_bytes()).hexdigest()
+        if digest != report.get("artifact_sha256"):
+            raise HTTPException(400, "MODEL_HASH_MISMATCH")
+
+        temp_path.replace(model_path)
+        candidate = ESIModelService(model_path, report_path, model_key)
+        candidate.load()
+        if candidate.model is None:
+            raise HTTPException(400, f"MODEL_INVALID:{candidate.error}")
+
+        esi_service.activate(candidate)
+        ed.audit(db, user, "AI_MODEL_UPLOAD", user.id, {"model_key": model_key, "filename": filename, "sha256": digest})
+        return {"status": "ready", "model_key": model_key, "health": esi_service.health()}
+    finally:
+        if temp_path and temp_path.exists():
+            temp_path.unlink(missing_ok=True)
 
 
 @router.patch("/ai/models/active")

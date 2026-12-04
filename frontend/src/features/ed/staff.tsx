@@ -22,7 +22,9 @@ import {
   UserPlus,
   UserCheck,
   UserCog,
-  ArrowUpRight
+  ArrowUpRight,
+  Mail,
+  Send
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ResponsiveContainer, Tooltip, Treemap } from 'recharts'
@@ -262,7 +264,7 @@ function formatStartDate(value: string | null): string {
     : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
 }
 
-export function StaffPanel({ canWrite, staffRole }: { canWrite: boolean; staffRole?: Role }) {
+export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { canWrite: boolean; canManageEmail?: boolean; staffRole?: Role }) {
   const pathname = usePathname()
   const basePath = `/${pathname.split('/')[1]}/nguoi-dung`
   const group = staffGroups.find(item => item.role === staffRole)
@@ -279,6 +281,9 @@ export function StaffPanel({ canWrite, staffRole }: { canWrite: boolean; staffRo
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [resetTarget, setResetTarget] = useState<StaffRecord | null>(null)
+  const [emailTarget, setEmailTarget] = useState<StaffRecord | null>(null)
+  const [emailHistory, setEmailHistory] = useState<{ campaign_id: string; subject: string; created_at: string; status: string }[]>([])
+  const [emailPreview, setEmailPreview] = useState<{ id: string; subject: string; html_body: string } | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const limit = 20
@@ -401,6 +406,39 @@ export function StaffPanel({ canWrite, staffRole }: { canWrite: boolean; staffRo
     }
   }
 
+  async function openEmailHistory(person: StaffRecord) {
+    setEmailTarget(person)
+    setEmailPreview(null)
+    try {
+      setEmailHistory(await api(`/api/v1/users/${person.id}/email-deliveries`))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Không tải được lịch sử email')
+      setEmailTarget(null)
+    }
+  }
+
+  async function previewEmail(campaignId: string) {
+    try {
+      const campaign = await api<{ id: string; subject: string; html_body: string }>(`/api/v1/email-campaigns/${campaignId}`)
+      setEmailPreview(campaign)
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Không tải được nội dung email') }
+  }
+
+  async function resendEmail() {
+    if (!emailTarget || !emailPreview || busy) return
+    if (!window.confirm(`Gửi lại “${emailPreview.subject}” đến ${emailTarget.email}?`)) return
+    setBusy(true)
+    try {
+      const response = await fetch(`/api/backend/api/v1/users/${emailTarget.id}/email-deliveries/${emailPreview.id}/resend`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store'
+      })
+      if (!response.ok) throw new Error('Không gửi lại được email. Vui lòng thử lại.')
+      toast.success(`Đã xếp email gửi riêng đến ${emailTarget.email}`)
+      setEmailTarget(null)
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Không gửi lại được email') }
+    finally { setBusy(false) }
+  }
+
   const professionName = (person: StaffRecord) =>
     catalog?.professions.find(item => item.code === person.professional_role)?.label ?? 'Chưa bổ sung'
 
@@ -481,6 +519,7 @@ export function StaffPanel({ canWrite, staffRole }: { canWrite: boolean; staffRo
               {person.is_active ? 'Tạm khóa' : 'Kích hoạt'}
             </DropdownMenuItem>
             {canWrite && <DropdownMenuItem disabled={busy} onClick={() => setResetTarget(person)}><KeyRound /> Cấp lại mật khẩu</DropdownMenuItem>}
+            {canManageEmail && <DropdownMenuItem disabled={busy} onClick={() => void openEmailHistory(person)}><Mail /> Gửi lại email</DropdownMenuItem>}
             <DropdownMenuItem variant='destructive' disabled={!canWrite || busy} onClick={() => void remove(person)}>
               <Trash2 />
               Xóa
@@ -703,6 +742,12 @@ export function StaffPanel({ canWrite, staffRole }: { canWrite: boolean; staffRo
 
                 {/* Pill Badges (Tags phong cách Design, Brand, Product) */}
                 <div className='mt-4 flex flex-wrap items-center gap-1.5'>
+                  {(person.account_status === 'locked' || !person.is_active) && (
+                    <span className='inline-flex items-center gap-1 rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700 dark:bg-red-950/50 dark:text-red-300'>
+                      <LockKeyhole className='size-3.5' />
+                      Đã khóa
+                    </span>
+                  )}
                   <span className='inline-flex items-center rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'>
                     {professionName(person)}
                   </span>
@@ -818,6 +863,13 @@ export function StaffPanel({ canWrite, staffRole }: { canWrite: boolean; staffRo
             <Button type='button' variant='outline' disabled={busy} onClick={() => setResetTarget(null)}>Hủy</Button>
             <Button type='button' disabled={busy} onClick={() => void resetPassword()}>{busy ? 'Đang gửi…' : 'Xác nhận cấp lại'}</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(emailTarget)} onOpenChange={open => { if (!open && !busy) { setEmailTarget(null); setEmailPreview(null) } }}>
+        <DialogContent className='max-w-2xl'>
+          <DialogHeader><DialogTitle>Gửi lại email</DialogTitle><DialogDescription>Email sẽ được gửi riêng đến {emailTarget?.email}. Chọn email đã gửi để xem trước nội dung trước khi xác nhận.</DialogDescription></DialogHeader>
+          {!emailPreview ? <div className='max-h-72 space-y-2 overflow-auto'>{emailHistory.map(item => <button key={item.campaign_id} onClick={() => void previewEmail(item.campaign_id)} className='flex w-full items-center justify-between rounded-lg border p-3 text-left hover:bg-muted'><span><span className='block text-sm font-medium'>{item.subject}</span><span className='text-xs text-muted-foreground'>{new Date(item.created_at).toLocaleString('vi-VN')} · {item.status}</span></span><Mail className='size-4 text-primary'/></button>)}{!emailHistory.length && <p className='rounded-lg border p-4 text-sm text-muted-foreground'>Chưa có email chiến dịch nào được gửi đến người dùng này.</p>}</div> : <div><div className='mb-2 flex items-center justify-between rounded-lg border p-3'><span className='font-medium'>{emailPreview.subject}</span><Button variant='ghost' size='sm' onClick={() => setEmailPreview(null)}>Đổi email</Button></div><iframe title='Xem trước email sẽ gửi lại' sandbox='' srcDoc={emailPreview.html_body} className='h-64 w-full rounded-lg border bg-white'/></div>}
+          <DialogFooter><Button type='button' variant='outline' disabled={busy} onClick={() => { setEmailTarget(null); setEmailPreview(null) }}>Đóng</Button>{emailPreview && <Button type='button' disabled={busy} onClick={() => void resendEmail()}><Send className='mr-2 size-4'/>{busy ? 'Đang xếp hàng…' : 'Xác nhận gửi lại'}</Button>}</DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -2,16 +2,15 @@
 
 import { Fragment, useEffect, useState } from 'react'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Bell, Languages, RefreshCw, Wifi, WifiOff } from 'lucide-react'
+import { Wifi, WifiOff } from 'lucide-react'
 
 import { api } from '@/lib/api'
+import { ReloadIcon } from '@/components/layout/HeaderIcons'
 
-import ModeToggle from '@/components/layout/ModeToggle'
 import { workspaceContainer } from '@/configs/layoutConfig'
-import LanguageDropdown from '@/components/shared/LanguageDropdown'
 import ProfileDropdown from '@/components/shared/ProfileDropdown'
+import { NotificationsDrawer } from '@/components/layout/NotificationsDrawer'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -92,6 +91,7 @@ export default function Header({
   const pathname = usePathname()
   const segments = pathname.split('/').filter(Boolean)
   const role = ['admin', 'doctor', 'nurse', 'manager'].includes(segments[0]) ? segments[0] : user.role
+  const isOverview = pathname === `/${role}` || pathname === `/${role}/bang-dieu-khien`
 
   const [patientNames, setPatientNames] = useState<Record<string, string>>({})
   const [networkSpeed, setNetworkSpeed] = useState<number | null>(null)
@@ -157,28 +157,44 @@ export default function Header({
   }, [segments, patientNames])
 
   return (
-    <header className='bg-background/80 sticky top-0 z-50 h-[67px] w-full shrink-0 pt-[14px] backdrop-blur-md'>
-      <div className={workspaceContainer}>
+    <header
+      className='sticky top-0 z-50 h-[67px] w-full shrink-0 pt-[14px]'
+    >
+      <div
+        aria-hidden='true'
+        data-slot='header-backdrop'
+        className='pointer-events-none absolute inset-x-0 top-0 -bottom-8'
+        style={{
+          backgroundColor: 'var(--header-backdrop)',
+          backdropFilter: 'blur(24px)',
+          WebkitBackdropFilter: 'blur(24px)',
+          maskImage: 'linear-gradient(to bottom, black 0%, black 25%, rgba(0, 0, 0, 0.65) 50%, rgba(0, 0, 0, 0.2) 75%, rgba(0, 0, 0, 0.05) 90%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 25%, rgba(0, 0, 0, 0.65) 50%, rgba(0, 0, 0, 0.2) 75%, rgba(0, 0, 0, 0.05) 90%, transparent 100%)'
+        }}
+      />
+      <div className={`${workspaceContainer} relative`}>
         <div
           data-slot='floating-header'
-          className='bg-card border-border flex h-[53px] w-full min-w-0 items-center justify-between rounded-[14px] border px-3 py-2 font-sans shadow-none sm:px-6'
+          className='flex h-[53px] w-full min-w-0 items-center justify-between gap-3 py-2 font-sans'
         >
-          {/* Left section: Sidebar trigger, separator, breadcrumbs */}
+          {/* Left section: Mobile menu and breadcrumbs */}
           <div className='flex min-w-0 items-center gap-1 sm:gap-2'>
             <Tooltip>
-              <TooltipTrigger render={<span className='inline-flex' />}>
-                <SidebarTrigger className='text-foreground hover:bg-muted [&_svg]:text-foreground size-8 rounded-[8px] transition-colors [&_svg]:size-4!' />
+              <TooltipTrigger render={<span className='inline-flex md:hidden' />}>
+                <SidebarTrigger className='text-foreground bg-card hover:bg-muted [&_svg]:text-foreground size-10 rounded-full transition-colors [&_svg]:size-5!' />
               </TooltipTrigger>
               <TooltipContent side='bottom' sideOffset={10} collisionAvoidance={{ side: 'none' }}>
-                Thu gọn menu
+                Mở menu
               </TooltipContent>
             </Tooltip>
 
-            {/* Vertical Separator */}
-            <div className='bg-border/80 mx-1.5 h-4 w-px shrink-0 sm:mx-2' />
-
             {/* Breadcrumb Navigation */}
-            <Breadcrumb className='min-w-0'>
+            {isOverview ? (
+              <p className='hidden min-w-0 truncate text-[25px] text-foreground sm:block'>
+                Xin chào, <span className='font-semibold'>{user.full_name}</span>
+              </p>
+            ) : (
+            <Breadcrumb className='hidden min-w-0 sm:block'>
               <BreadcrumbList className='flex-nowrap text-sm'>
                 {segments.length === 0 ? (
                   <BreadcrumbItem>
@@ -231,47 +247,13 @@ export default function Header({
                 )}
               </BreadcrumbList>
             </Breadcrumb>
+            )}
           </div>
 
-          {/* Right section: Notifications, Mode toggle, Language, Avatar */}
-          <div className='flex shrink-0 items-center gap-1.5'>
+          {/* Right section: Notifications, refresh, avatar */}
+          <div className='flex shrink-0 items-center gap-3'>
             <RealtimeHeaderIndicator status={realtimeStatus} networkSpeed={networkSpeed} />
-            {/* Notification Bell with red badge */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Link
-                    href={`/${role}/canh-bao`}
-                    className='text-foreground hover:bg-muted relative flex size-8 items-center justify-center rounded-[8px] transition-colors'
-                    aria-label='Thông báo & Cảnh báo'
-                  />
-                }
-              >
-                <Bell className='text-foreground size-4' />
-                <span className='ring-card absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-500 ring-2' />
-              </TooltipTrigger>
-              <TooltipContent side='bottom' sideOffset={10} collisionAvoidance={{ side: 'none' }}>
-                Thông báo
-              </TooltipContent>
-            </Tooltip>
-
-            {/* Dark / Light mode toggle */}
-            <ModeToggle className='text-foreground hover:bg-muted size-8 rounded-[8px] transition-colors' />
-
-            {/* Language dropdown */}
-            <LanguageDropdown
-              align='end'
-              trigger={
-                <Button
-                  variant='ghost'
-                  size='icon'
-                  aria-label='Chọn ngôn ngữ'
-                  className='text-foreground hover:bg-muted size-8 rounded-[8px] transition-colors'
-                >
-                  <Languages className='text-foreground size-4' />
-                </Button>
-              }
-            />
+            <NotificationsDrawer role={role} />
 
             <Tooltip>
                 <TooltipTrigger
@@ -280,12 +262,12 @@ export default function Header({
                       variant='ghost'
                       size='icon'
                       aria-label='Làm mới dữ liệu'
-                      className='text-foreground hover:bg-muted size-8 rounded-[8px] transition-colors'
+                      className='text-foreground bg-card hover:bg-muted size-10 rounded-full transition-colors'
                       onClick={() => window.dispatchEvent(new CustomEvent('app:refresh'))}
                     />
                   }
                 >
-                  <RefreshCw className='text-foreground size-4' />
+                  <ReloadIcon className='text-foreground size-5' />
                 </TooltipTrigger>
                 <TooltipContent side='bottom' sideOffset={10} collisionAvoidance={{ side: 'none' }}>
                   Làm mới dữ liệu
@@ -321,7 +303,7 @@ function RealtimeHeaderIndicator({ status, networkSpeed }: { status: RealtimeSta
             role='status'
             aria-label={label}
             className={cn(
-              'inline-flex size-8 items-center justify-center rounded-[8px] transition-colors',
+              'inline-flex size-10 items-center justify-center rounded-full bg-card transition-colors',
               connected
                 ? 'text-muted-foreground hover:bg-muted'
                 : 'text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30'
