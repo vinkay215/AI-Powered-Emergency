@@ -10,7 +10,7 @@ export default async function NewStaffPage({ params, searchParams }: { params: P
   if (!['admin', 'manager'].includes(role)) notFound()
   const user = await roleUser(role as Role)
 
-  if (!user.permissions.includes('users.write')) redirect(`/${role}/nguoi-dung`)
+  if (role !== 'admin' || !user.permissions.includes('users.write')) redirect(`/${role}/nguoi-dung`)
   const { profession } = await searchParams
 
   return <StaffForm basePath={`/${role}/nguoi-dung`} initialProfession={profession} />

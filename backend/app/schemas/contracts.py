@@ -180,6 +180,7 @@ class BedAssign(Contract):
 
 class BedTransfer(Contract):
     visit_id: str
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class BedUpdate(Contract):

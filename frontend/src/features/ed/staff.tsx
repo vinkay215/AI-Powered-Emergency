@@ -493,16 +493,16 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
       >
         <Eye />
       </Button>
-      <Button
+      {canWrite && <Button
         variant='ghost'
         size='icon'
         aria-label={`Xóa ${person.full_name}`}
-        disabled={!canWrite || busy}
+        disabled={busy}
         onClick={() => void remove(person)}
       >
         <Trash2 />
-      </Button>
-      <DropdownMenu>
+      </Button>}
+      {(canWrite || canManageEmail) && <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant='ghost' size='icon' aria-label={`Thao tác ${person.email}`} disabled={busy} />}
         >
@@ -510,23 +510,23 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
         </DropdownMenuTrigger>
         <DropdownMenuContent align='end' className='w-52'>
           <DropdownMenuGroup>
-            <DropdownMenuItem disabled={!canWrite} render={<Link href={profileUrl(person)} />}>
+            {canWrite && <DropdownMenuItem render={<Link href={profileUrl(person)} />}>
               <Pencil />
               Chỉnh sửa
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!canWrite || busy} onClick={() => void toggle(person)}>
+            </DropdownMenuItem>}
+            {canWrite && <DropdownMenuItem disabled={busy} onClick={() => void toggle(person)}>
               {person.is_active ? <LockKeyhole /> : <LockKeyholeOpen />}
               {person.is_active ? 'Tạm khóa' : 'Kích hoạt'}
-            </DropdownMenuItem>
+            </DropdownMenuItem>}
             {canWrite && <DropdownMenuItem disabled={busy} onClick={() => setResetTarget(person)}><KeyRound /> Cấp lại mật khẩu</DropdownMenuItem>}
             {canManageEmail && <DropdownMenuItem disabled={busy} onClick={() => void openEmailHistory(person)}><Mail /> Gửi lại email</DropdownMenuItem>}
-            <DropdownMenuItem variant='destructive' disabled={!canWrite || busy} onClick={() => void remove(person)}>
+            {canWrite && <DropdownMenuItem variant='destructive' disabled={busy} onClick={() => void remove(person)}>
               <Trash2 />
               Xóa
-            </DropdownMenuItem>
+            </DropdownMenuItem>}
           </DropdownMenuGroup>
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu>}
     </div>
   )
 
@@ -698,7 +698,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
                       </p>
                     </div>
                   </div>
-                  <DropdownMenu>
+                  {canWrite ? <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
                         <Button
@@ -718,18 +718,18 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
                           <Eye className='size-4' />
                           Xem hồ sơ
                         </DropdownMenuItem>
-                        <DropdownMenuItem disabled={!canWrite} render={<Link href={profileUrl(person)} />}>
+                        <DropdownMenuItem render={<Link href={profileUrl(person)} />}>
                           <Pencil className='size-4' />
                           Chỉnh sửa
                         </DropdownMenuItem>
-                        <DropdownMenuItem disabled={!canWrite || busy} onClick={() => void toggle(person)}>
+                        <DropdownMenuItem disabled={busy} onClick={() => void toggle(person)}>
                           {person.is_active ? <LockKeyhole className='size-4' /> : <LockKeyholeOpen className='size-4' />}
                           {person.is_active ? 'Tạm khóa' : 'Kích hoạt'}
                         </DropdownMenuItem>
                         {canWrite && <DropdownMenuItem disabled={busy} onClick={() => setResetTarget(person)}><KeyRound className='size-4' /> Cấp lại mật khẩu</DropdownMenuItem>}
                         <DropdownMenuItem
                           variant='destructive'
-                          disabled={!canWrite || busy}
+                          disabled={busy}
                           onClick={() => void remove(person)}
                         >
                           <Trash2 className='size-4' />
@@ -737,7 +737,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
                         </DropdownMenuItem>
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu> : <Button variant='ghost' size='icon' nativeButton={false} render={<Link href={profileUrl(person)} />} aria-label={`Xem hồ sơ ${person.full_name}`}><Eye className='size-4' /></Button>}
                 </div>
 
                 {/* Pill Badges (Tags phong cách Design, Brand, Product) */}

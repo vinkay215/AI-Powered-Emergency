@@ -54,6 +54,11 @@ def test_critical_alert_is_deduplicated_updated_and_resolved(client, headers):
 def test_atomic_bed_transfer_and_conflict_protection(client, headers):
     nurse = headers("nurse")
     visit = reception(client, nurse, "Bệnh nhân chuyển giường")
+    assert client.post(
+        f"/api/v1/visits/{visit['id']}/clinical-review",
+        headers=headers("doctor"),
+        json={"final_esi": 2, "reason": "Cần theo dõi sát"},
+    ).status_code == 201
     beds = client.get("/api/v1/beds", headers=nurse).json()
     first, second, third = [resource for resource in beds if resource["resource_type"] == "bed"][:3]
     assert (
@@ -63,14 +68,32 @@ def test_atomic_bed_transfer_and_conflict_protection(client, headers):
         == 201
     )
 
-    moved = client.post(f"/api/v1/beds/{second['id']}/transfer", headers=nurse, json={"visit_id": visit["id"]})
+    occupied = {bed["id"]: bed for bed in client.get("/api/v1/beds", headers=nurse).json()}
+    assert occupied[first["id"]]["patient_name"] == "Bệnh nhân chuyển giường"
+    assert occupied[first["id"]]["patient_code"] == visit["patient_code"]
+    assert occupied[first["id"]]["visit_code"] == visit["visit_code"]
+    assert occupied[first["id"]]["esi"] == 2
+    assert occupied[second["id"]]["patient_name"] is None
+    transfer_url = f"/api/v1/beds/{second['id']}/transfer"
+    assert client.post(transfer_url, headers=nurse, json={"visit_id": visit["id"]}).status_code == 422
+    assert client.post(transfer_url, headers=nurse, json={"visit_id": visit["id"], "reason": "   "}).status_code == 422
+    for role in ("doctor", "manager", "admin"):
+        assert client.post(transfer_url, headers=headers(role), json={"visit_id": visit["id"], "reason": "Cần khu theo dõi"}).status_code == 403
+
+    moved = client.post(transfer_url, headers=nurse, json={"visit_id": visit["id"], "reason": "Cần khu theo dõi"})
     assert moved.status_code == 200, moved.text
     assert moved.json()["previous_bed_id"] == first["id"]
     current = {bed["id"]: bed for bed in client.get("/api/v1/beds", headers=nurse).json()}
     assert current[first["id"]]["status"] == "available"
     assert current[second["id"]]["visit_id"] == visit["id"]
+    assert current[second["id"]]["patient_name"] == "Bệnh nhân chuyển giường"
+    assert current[second["id"]]["esi"] == 2
+    audit = client.get("/api/v1/audit-events?action=TRANSFER_BED", headers=headers("admin")).json()
+    assert len(audit) == 1
+    assert audit[0]["payload"]["reason"] == "Cần khu theo dõi"
+    assert audit[0]["user_name"] == "Điều dưỡng"
     assert (
-        client.post(f"/api/v1/beds/{second['id']}/transfer", headers=nurse, json={"visit_id": visit["id"]}).status_code
+        client.post(transfer_url, headers=nurse, json={"visit_id": visit["id"], "reason": "Đổi giường"}).status_code
         == 409
     )
 
@@ -81,7 +104,7 @@ def test_atomic_bed_transfer_and_conflict_protection(client, headers):
         ).status_code
         == 201
     )
-    rejected = client.post(f"/api/v1/beds/{third['id']}/transfer", headers=nurse, json={"visit_id": visit["id"]})
+    rejected = client.post(f"/api/v1/beds/{third['id']}/transfer", headers=nurse, json={"visit_id": visit["id"], "reason": "Đổi giường"})
     assert rejected.status_code == 409
     after_rejection = {bed["id"]: bed for bed in client.get("/api/v1/beds", headers=nurse).json()}
     assert after_rejection[second["id"]]["visit_id"] == visit["id"]

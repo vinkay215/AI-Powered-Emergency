@@ -8,10 +8,11 @@ import { useRouter } from 'next/navigation'
 
 import { ContextMenu } from '@base-ui/react/context-menu'
 
-import { BedDouble, ArrowUpRight, CircleCheck, BrushCleaning, LockKeyhole, Users } from 'lucide-react'
+import { BedDouble, ArrowUpRight, CircleCheck, BrushCleaning, LockKeyhole, Search, Users } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -61,6 +62,10 @@ const states = {
   }
 } as const
 
+function searchText(value: string) {
+  return value.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('đ', 'd')
+}
+
 export function BedMap({
   beds,
   role,
@@ -82,6 +87,11 @@ export function BedMap({
   const [error, setError] = useState('')
   const [hover, setHover] = useState<{ visitId: string; x: number; y: number; patient?: Visit; failed?: boolean } | null>(null)
   const [patientCache, setPatientCache] = useState<Record<string, Visit>>({})
+  const [query, setQuery] = useState('')
+  const normalizedQuery = searchText(query.trim())
+  const matches = normalizedQuery
+    ? beds.filter(bed => bed.visit_id && [bed.patient_name, bed.patient_code, bed.visit_code, bed.bed_code].some(value => value && searchText(value).includes(normalizedQuery)))
+    : []
 
   async function showPatient(bed: Bed, x: number, y: number) {
     if (!bed.visit_id) return
@@ -107,6 +117,10 @@ export function BedMap({
 
   async function openBed(bed: Bed) {
     if (!bed.visit_id) return
+    if (bed.visit_code) {
+      router.push(`/${role}/luot-cap-cuu/${bed.visit_code}`)
+      return
+    }
     setOpening(bed.id)
     setError('')
 
@@ -138,19 +152,26 @@ export function BedMap({
     const Icon = resource.status === 'available' || resource.status === 'occupied' ? BedDouble : state.icon
     const patient = visits.find(visit => visit.id === resource.visit_id)
     const kind = resource.resource_type === 'room' ? 'Phòng' : 'Giường'
-    const label = `${kind} ${resource.bed_code} · ${state.label}${patient ? ` · ${patient.patient_name}${patient.patient_code ? ` (${patient.patient_code})` : ''}` : ''}`
+    const patientName = resource.patient_name ?? patient?.patient_name
+    const label = `${kind} ${resource.bed_code} · ${state.label}${patientName ? ` · ${patientName}${resource.patient_code ? ` (${resource.patient_code})` : ''}${resource.esi ? ` · ESI ${resource.esi}` : ''}` : ''}`
 
     const content = (
       <>
         <Icon className={cn('size-5', state.iconTone)} />
         <span className={cn('text-center text-[11px] font-medium tabular-nums', state.tone)}>{resource.bed_code}</span>
-        {resource.visit_id && <ArrowUpRight className='absolute right-2 bottom-2 size-3 text-sky-500' />}
+        {resource.visit_id && !selection && <>
+          <span className='line-clamp-2 w-full text-center text-[11px] font-semibold leading-tight text-sky-950 dark:text-sky-100'>{patientName ?? 'Đang tải bệnh nhân'}</span>
+          <EsiBadge value={resource.esi} className='max-w-full px-1.5 py-0.5 text-[10px]' />
+          <ArrowUpRight className='absolute right-1.5 top-1.5 size-3 text-sky-600' aria-hidden='true' />
+        </>}
       </>
     )
 
     const tile = cn(
       'relative flex h-[68px] w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-transparent p-2 text-left transition-colors hover:border-primary',
-      state.tile
+      state.tile,
+      resource.visit_id && !selection && 'min-h-28 flex-col gap-1.5 py-2.5',
+      normalizedQuery && matches.some(bed => bed.id === resource.id) && 'ring-2 ring-primary ring-offset-1 ring-offset-card'
     )
 
     if (selection) {
@@ -277,6 +298,20 @@ export function BedMap({
       <CardHeader className='gap-0 border-b px-3 py-2.5'>
         <CardTitle className='text-base tracking-tight'>Sơ đồ giường Khoa Cấp cứu</CardTitle>
       </CardHeader>
+      {!selection && <div className='space-y-2 border-b px-3 py-3'>
+        <label htmlFor='bed-patient-search' className='sr-only'>Tìm bệnh nhân trong giường</label>
+        <div className='relative'>
+          <Search className='pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' aria-hidden='true' />
+          <Input id='bed-patient-search' value={query} onChange={event => setQuery(event.target.value)} placeholder='Tìm tên, mã bệnh nhân, mã lượt hoặc số giường…' className='pl-9' />
+        </div>
+        {normalizedQuery && <div role='status' className='space-y-1.5'>
+          <p className='text-xs text-muted-foreground'>{matches.length ? `Tìm thấy ${matches.length} bệnh nhân` : 'Không tìm thấy bệnh nhân đang nằm giường phù hợp.'}</p>
+          {matches.map(bed => <button key={bed.id} type='button' onClick={() => void openBed(bed)} className='flex w-full items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2 text-left text-sm transition-colors hover:border-primary/40 hover:bg-primary/5'>
+            <span className='min-w-0'><span className='block truncate font-medium'>{bed.patient_name}</span><span className='block truncate text-xs text-muted-foreground'>{bed.patient_code} · {bed.resource_type === 'room' ? 'Phòng' : 'Giường'} {bed.bed_code}</span></span>
+            <EsiBadge value={bed.esi} className='shrink-0 text-[10px]' />
+          </button>)}
+        </div>}
+      </div>}
       <CardContent className='space-y-2 px-3 py-2.5'>
         {error && <Message text={error} error />}
         {zones.map((zone, index) => {

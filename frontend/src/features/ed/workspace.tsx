@@ -385,7 +385,7 @@ export function Workspace({
           )}
         </>
       )}
-      {view === 'intake' && <Intake patients={patients} role={role} />}
+      {view === 'intake' && user.permissions.includes('intake') && <Intake patients={patients} role={role} />}
       {view === 'patients' && (
         <Panel
           title='Các lượt cấp cứu'
@@ -621,7 +621,7 @@ export function Workspace({
         </Card>
       )}
       {view === 'ai' && <QueueTable queue={queue} role={role} />}
-      {view === 'users' && <StaffPanel canWrite={user.permissions.includes('users.write')} />}
+      {view === 'users' && <StaffPanel canWrite={role === 'admin' && user.permissions.includes('users.write')} />}
       {view === 'audit' && (
         <Panel
           title='Nhật ký thay đổi'
@@ -780,7 +780,7 @@ export function Workspace({
                       Xem bệnh nhân
                     </Button>
                   )}
-                  <Button
+                  {user.permissions.includes('notifications.acknowledge') && <Button
                     variant={n.is_read ? 'ghost' : 'outline'}
                     size='sm'
                     disabled={n.is_read || n.status === 'resolved'}
@@ -794,7 +794,7 @@ export function Workspace({
                     )}
                   >
                     {n.status === 'resolved' ? 'Đã xử lý' : n.is_read ? 'Đã đọc' : 'Đánh dấu đã đọc'}
-                  </Button>
+                  </Button>}
                 </div>
               </li>
             ))}

@@ -27,7 +27,7 @@ const statusTone: Record<string, string> = {
   completed: 'bg-muted text-muted-foreground'
 }
 
-export function IntakeWorklist({ role, stage }: { role: Role; stage?: IntakeStage }) {
+export function IntakeWorklist({ role, stage, canCreate = true }: { role: Role; stage?: IntakeStage; canCreate?: boolean }) {
   const [visits, setVisits] = useState<Visit[]>([])
   const [counts, setCounts] = useState<Record<string, number> | null>(null)
   const [page, setPage] = useState(0)
@@ -86,9 +86,9 @@ export function IntakeWorklist({ role, stage }: { role: Role; stage?: IntakeStag
             {stage?.description ?? 'Theo dõi mọi lượt cấp cứu theo từng giai đoạn, từ tiếp nhận đến khi rời khoa.'}
           </p>
         </div>
-        <Button nativeButton={false} render={<Link href={`${basePath}/moi`} />}>
+        {canCreate && <Button nativeButton={false} render={<Link href={`${basePath}/moi`} />}>
           <Plus className='size-4' /> Tiếp nhận mới
-        </Button>
+        </Button>}
       </div>
 
       {!stage && (
@@ -115,7 +115,7 @@ export function IntakeWorklist({ role, stage }: { role: Role; stage?: IntakeStag
         <div className='flex flex-wrap items-start justify-between gap-3 border-b bg-muted/10 px-4 py-3.5 sm:px-5'>
           <div>
             <CardTitle className='text-base tracking-tight'>{stage ? `Danh sách ${stage.label.toLowerCase()}` : 'Tất cả lượt cấp cứu'}</CardTitle>
-            <CardDescription className='mt-1'>Mở hồ sơ để xem chi tiết và tiếp tục xử lý.</CardDescription>
+            <CardDescription className='mt-1'>{canCreate ? 'Mở hồ sơ để xem chi tiết và tiếp tục xử lý.' : 'Mở hồ sơ để xem chi tiết.'}</CardDescription>
           </div>
           <span className='rounded-full border border-border/60 bg-background px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs'>
             {currentTotal === null || currentTotal === undefined ? 'Đang tải…' : `${currentTotal} lượt`}

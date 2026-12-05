@@ -16,5 +16,5 @@ export default async function StaffRolePage({ params }: { params: Promise<{ role
 
   if (!group) notFound()
 
-  return <StaffPanel key={staffRole} canWrite={user.permissions.includes('users.write')} staffRole={group.role} />
+  return <StaffPanel key={staffRole} canWrite={role === 'admin' && user.permissions.includes('users.write')} staffRole={group.role} />
 }

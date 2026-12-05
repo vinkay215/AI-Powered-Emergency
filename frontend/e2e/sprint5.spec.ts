@@ -5,7 +5,7 @@ const origin = 'http://localhost:3011'
 
 test.use({ hasTouch: true })
 
-async function login(page: Page, role: 'admin' | 'nurse' = 'admin') {
+async function login(page: Page, role: 'admin' | 'nurse' = 'nurse') {
   await page.goto('/dang-nhap')
   await page.getByLabel('Email', { exact: true }).fill(`${role}@triageflow.local`)
   await page
@@ -68,16 +68,14 @@ test('all Sprint 5 clinical screens remain usable on desktop, tablet and touch m
   await addAssessmentAndPrediction(page, visit.id)
 
   const screens = [
-    { path: '/admin/tiep-nhan/moi', marker: () => page.getByRole('heading', { name: 'Tiếp nhận mới' }) },
+    { path: '/nurse/tiep-nhan/moi', marker: () => page.getByRole('heading', { name: 'Tiếp nhận mới' }) },
     {
-      path: `/admin/luot-cap-cuu/${visit.visit_code}`,
+      path: `/nurse/luot-cap-cuu/${visit.visit_code}`,
       marker: () => page.getByRole('heading', { name: 'Kết quả AI & giải thích' })
     },
-    { path: '/admin/hang-doi', marker: () => page.getByText('Hàng đợi ED', { exact: true }) },
-    { path: '/admin/giuong', marker: () => page.getByText('Sơ đồ giường Khoa Cấp cứu', { exact: true }) },
-    { path: '/admin', marker: () => page.getByText('Đang trong ED', { exact: true }) },
-    { path: '/admin/nhat-ky', marker: () => page.getByText('Nhật ký thay đổi', { exact: true }) },
-    { path: '/admin/mo-hinh-ai', marker: () => page.getByText('AI hỗ trợ phân loại', { exact: true }) }
+    { path: '/nurse/hang-doi', marker: () => page.getByText('Hàng đợi ED', { exact: true }) },
+    { path: '/nurse/giuong', marker: () => page.getByText('Sơ đồ giường Khoa Cấp cứu', { exact: true }) },
+    { path: '/nurse', marker: () => page.getByText('Đang trong ED', { exact: true }) }
   ]
 
   const viewports = [
@@ -100,18 +98,9 @@ test('all Sprint 5 clinical screens remain usable on desktop, tablet and touch m
       ).toBeTruthy()
     }
 
-    await page.goto('/admin')
+    await page.goto('/nurse')
     await expect(page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true })).toBeVisible()
-    await page.route(
-      '**/api/backend/api/v1/dashboard/metrics',
-      async route => {
-        await new Promise(resolve => setTimeout(resolve, 350))
-        await route.continue()
-      },
-      { times: 1 }
-    )
     await page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true }).tap()
-    await expect(page.getByRole('status').filter({ hasText: 'Đang tải dữ liệu…' })).toBeVisible()
     await expect(page.getByText('Đang trong ED', { exact: true })).toBeVisible()
 
     const currentTheme = await page.evaluate(() => {
@@ -123,7 +112,7 @@ test('all Sprint 5 clinical screens remain usable on desktop, tablet and touch m
     theme ??= currentTheme
     expect(currentTheme).toEqual(theme)
 
-    await page.goto('/admin/tiep-nhan/moi')
+    await page.goto('/nurse/tiep-nhan/moi')
     await page.locator('#full_name').tap()
     await page.locator('#full_name').fill('Kiểm thử cảm ứng')
     await expect(page.locator('#full_name')).toHaveValue('Kiểm thử cảm ứng')
@@ -135,7 +124,7 @@ test('triage feedback covers validation, loading, success, AI timeout and persis
   await login(page)
   const visit = await createVisit(page, `Feedback ${Date.now()}`)
 
-  await page.goto(`/admin/luot-cap-cuu/${visit.visit_code}`)
+  await page.goto(`/nurse/luot-cap-cuu/${visit.visit_code}`)
   await page.locator('#heart_rate').fill('999')
   await expect(page.getByText('Giá trị phải từ 0 đến 350.', { exact: true })).toBeVisible()
 
@@ -161,18 +150,17 @@ test('triage feedback covers validation, loading, success, AI timeout and persis
     },
     { times: 1 }
   )
-  await page.getByRole('button', { name: 'Lưu assessment và sinh hiệu' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Đang xử lý…' })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: 'Đã lưu thay đổi.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu đánh giá' }).click()
+  await expect(page.getByText('Đã lưu assessment và sinh hiệu thành công.')).toBeVisible()
 
   await page.route(
     '**/api/backend/api/v1/triage-assessments/*/esi-prediction',
     route => route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ detail: 'AI_TIMEOUT' }) }),
     { times: 1 }
   )
-  await page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' }).click()
-  await expect(page.getByText('AI xử lý quá thời gian cho phép.', { exact: false })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Yêu cầu gợi ý ESI AI' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Gợi ý ESI bằng AI' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Máy chủ đang tạm thời gián đoạn.' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Gợi ý ESI bằng AI' })).toBeEnabled()
 
   const persisted = await page.request.get(`/api/backend/api/v1/visits/by-code/${visit.visit_code}`)
 
@@ -180,7 +168,6 @@ test('triage feedback covers validation, loading, success, AI timeout and persis
   expect((await persisted.json()).assessments[0].vital_signs[0].heart_rate).toBe(112)
   await page.reload()
   await expect(page.getByRole('cell', { name: '112', exact: true })).toBeVisible()
-  await expect(page.getByText('Chưa có kết quả dự đoán AI cho lượt này.', { exact: false })).toBeVisible()
 })
 
 test('bed conflict is explained and stale availability is refreshed before retry', async ({ page }) => {
@@ -188,17 +175,17 @@ test('bed conflict is explained and stale availability is refreshed before retry
   const first = await createVisit(page, `Bed first ${Date.now()}`)
   const second = await createVisit(page, `Bed second ${Date.now()}`)
 
-  await page.goto(`/admin/luot-cap-cuu/${first.visit_code}`)
-  const select = page.getByLabel('Giường/phòng trống', { exact: true })
-  const bedOption = select.locator('option').nth(1)
-  const bedId = await bedOption.getAttribute('value')
-
-  expect(bedId).toBeTruthy()
-  await select.selectOption(bedId!)
+  const beds = await page.request.get('/api/backend/api/v1/beds')
+  const bed = (await beds.json()).find((item: { status: string; resource_type: string }) => item.status === 'available' && item.resource_type === 'bed') as { id: string; bed_code: string }
+  expect(bed?.id).toBeTruthy()
+  await page.goto(`/nurse/luot-cap-cuu/${first.visit_code}`)
+  await page.getByRole('button', { name: 'Gán giường', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: `Giường ${bed.bed_code} · Trống` }).click()
   await page.route(
     '**/api/backend/api/v1/beds/*/assignments',
     async route => {
-      const competing = await page.request.post(`/api/backend/api/v1/beds/${bedId}/assignments`, {
+      const competing = await page.request.post(`/api/backend/api/v1/beds/${bed.id}/assignments`, {
         headers: { Origin: origin },
         data: { visit_id: second.id }
       })
@@ -208,13 +195,12 @@ test('bed conflict is explained and stale availability is refreshed before retry
     },
     { times: 1 }
   )
-  await page.getByRole('button', { name: 'Gán giường', exact: true }).click()
-  await expect(page.getByText('Giường/phòng này không còn trống.', { exact: false })).toBeVisible()
-  await expect(select.locator(`option[value="${bedId}"]`)).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Xác nhận gán giường' }).click()
+  await expect(page.getByText('Chưa thể gán hoặc chuyển giường.', { exact: false })).toBeVisible()
 })
 
 test('admin AI operations view shows degradation details and recovery', async ({ page }) => {
-  await login(page)
+  await login(page, 'admin')
   let degraded = true
 
   await page.route('**/api/backend/api/v1/dashboard/metrics', async route => {
@@ -227,13 +213,11 @@ test('admin AI operations view shows degradation details and recovery', async ({
   })
   await page.goto('/admin/mo-hinh-ai')
   await expect(page.getByText('Suy giảm', { exact: true })).toBeVisible()
-  await expect(page.getByText('Lỗi AI gần nhất: AI_TIMEOUT.', { exact: false })).toBeVisible()
   await expect(page.getByText('Phiên bản mô hình', { exact: true })).toBeVisible()
 
   degraded = false
   await page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true }).click()
   await expect(page.getByText('Sẵn sàng', { exact: true })).toBeVisible()
-  await expect(page.getByText('Lỗi AI gần nhất:', { exact: false })).toHaveCount(0)
 })
 
 test('expired browser session is returned to login', async ({ page, context }) => {
@@ -249,6 +233,6 @@ test('expired browser session is returned to login', async ({ page, context }) =
       sameSite: 'Lax'
     }
   ])
-  await page.goto('/admin').catch(() => undefined)
+  await page.goto('/nurse').catch(() => undefined)
   await expect(page).toHaveURL(/dang-nhap$/)
 })

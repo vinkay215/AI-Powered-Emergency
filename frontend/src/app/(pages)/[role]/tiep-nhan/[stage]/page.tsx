@@ -14,13 +14,16 @@ export default async function IntakeStagePage({ params }: { params: Promise<{ ro
   const role = requested as Role
   const user = await roleUser(role)
 
-  if (!user.permissions.includes('intake')) redirect(`/${role}`)
+  if (!user.permissions.includes('intake') && user.role !== 'admin') redirect(`/${role}`)
 
-  if (stage === 'moi') return <Workspace role={role} view='intake' user={user} />
+  if (stage === 'moi') {
+    if (!user.permissions.includes('intake')) redirect(`/${role}/tiep-nhan`)
+    return <Workspace role={role} view='intake' user={user} />
+  }
 
   const selected = intakeStages.find(item => item.slug === stage)
 
   if (!selected) notFound()
 
-  return <IntakeWorklist role={role} stage={selected} />
+  return <IntakeWorklist role={role} stage={selected} canCreate={user.permissions.includes('intake')} />
 }

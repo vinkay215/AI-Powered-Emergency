@@ -13,9 +13,9 @@ const colors = [
   'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300'
 ]
 
-export function EsiBadge({ value }: { value?: number | null }) {
+export function EsiBadge({ value, className }: { value?: number | null; className?: string }) {
   return (
-    <Badge variant='outline' className={cn('border-0 font-semibold', value ? colors[value - 1] : '')}>
+    <Badge variant='outline' className={cn('border-0 font-semibold', value ? colors[value - 1] : '', className)}>
       {value ? `ESI ${value}` : 'Chưa phân loại'}
     </Badge>
   )

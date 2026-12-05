@@ -556,6 +556,19 @@ def queue(limit: int = Query(200, ge=1, le=200), db=Depends(get_db, scope="funct
 
 @router.get("/beds", response_model=list[BedRead])
 def beds(db=Depends(get_db, scope="function"), _=Depends(require("read"))):
+    latest_esi = (
+        select(TriageDecision.final_esi)
+        .where(TriageDecision.visit_id == Bed.current_visit_id)
+        .order_by(TriageDecision.decided_at.desc(), TriageDecision.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    rows = db.execute(
+        select(Bed, EmergencyVisit.visit_code, Patient.full_name, Patient.patient_code, latest_esi)
+        .outerjoin(EmergencyVisit, EmergencyVisit.id == Bed.current_visit_id)
+        .outerjoin(Patient, Patient.id == EmergencyVisit.patient_id)
+        .order_by(Bed.bed_code)
+    )
     return [
         {
             "id": b.id,
@@ -564,8 +577,12 @@ def beds(db=Depends(get_db, scope="function"), _=Depends(require("read"))):
             "resource_type": b.resource_type,
             "status": b.status,
             "visit_id": b.current_visit_id,
+            "visit_code": visit_code,
+            "patient_name": patient_name,
+            "patient_code": patient_code,
+            "esi": esi,
         }
-        for b in db.scalars(select(Bed).order_by(Bed.bed_code))
+        for b, visit_code, patient_name, patient_code, esi in rows
     ]
 
 
@@ -600,7 +617,7 @@ def transfer(
     db=Depends(get_db, scope="function"),
     user=Depends(require("bed.assign")),
 ):
-    return ed.transfer_bed(db, user, str(bed_id), payload.visit_id)
+    return ed.transfer_bed(db, user, str(bed_id), payload.visit_id, payload.reason)
 
 
 @router.post("/visits/{visit_id}/complete")
@@ -1033,7 +1050,7 @@ def notifications(db=Depends(get_db, scope="function"), _=Depends(require("read"
 
 
 @router.patch("/notifications/{notification_id}/read")
-def notification_read(notification_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("read"))):
+def notification_read(notification_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("notifications.acknowledge"))):
     note = db.get(Notification, str(notification_id))
     if note is None:
         raise HTTPException(404, "NOTIFICATION_NOT_FOUND")

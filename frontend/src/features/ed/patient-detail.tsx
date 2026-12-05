@@ -213,7 +213,7 @@ export function PatientDetail({
       <div className='patient-case-sidebar min-w-0 self-start'>
         <div className='patient-case-sidebar-content space-y-3'>
         <PatientInfoCard detail={detail} />
-        <PatientBedCard key={detail.id} detail={detail} beds={beds} permissions={permissions} busy={busy} onAction={action} />
+        {can('bed.assign') && <PatientBedCard key={detail.id} detail={detail} beds={beds} permissions={permissions} busy={busy} onAction={action} />}
         </div>
       </div>
       <div className='min-w-0 space-y-6'>

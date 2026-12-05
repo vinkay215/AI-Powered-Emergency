@@ -18,7 +18,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'python -m app.serve_test',
+      command: process.platform === 'win32' ? '.venv\\Scripts\\python.exe -m app.serve_test' : 'python -m app.serve_test',
       cwd: '../backend',
       url: 'http://127.0.0.1:8011/health',
       timeout: 90000,
@@ -30,7 +30,7 @@ export default defineConfig({
       }
     },
     {
-      command: 'npm run build && node scripts/start-production.mjs',
+      command: process.env.PLAYWRIGHT_SKIP_BUILD === '1' ? 'node scripts/start-production.mjs' : 'npm run build && node scripts/start-production.mjs',
       url: 'http://localhost:3011',
       timeout: 180000,
       reuseExistingServer: false,
@@ -38,7 +38,7 @@ export default defineConfig({
         BACKEND_API_URL: 'http://127.0.0.1:8011',
         APP_ORIGIN: 'http://localhost:3011',
         PORT: '3011',
-        E2E_FRONTEND_MODE: 'verification',
+        E2E_FRONTEND_MODE: 'development',
         NEXT_PUBLIC_REALTIME_URL: 'ws://localhost:8011/api/v1/realtime'
       }
     }

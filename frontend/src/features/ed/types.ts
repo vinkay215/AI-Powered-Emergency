@@ -60,6 +60,10 @@ export type Bed = {
   resource_type: 'bed' | 'room'
   status: string
   visit_id: string | null
+  visit_code: string | null
+  patient_name: string | null
+  patient_code: string | null
+  esi: number | null
 }
 export const bedZoneLabels: Record<string, string> = {
   Resus: 'Hồi sức',

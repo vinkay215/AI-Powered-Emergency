@@ -397,7 +397,7 @@ def release_bed(db, actor, bed_id):
     return {"status": "available", "id": bed_id}
 
 
-def transfer_bed(db, actor, target_bed_id, visit_id):
+def transfer_bed(db, actor, target_bed_id, visit_id, reason):
     visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update())
     if visit is None or visit.status == "completed":
         raise HTTPException(409, "ACTIVE_VISIT_REQUIRED")
@@ -429,7 +429,7 @@ def transfer_bed(db, actor, target_bed_id, visit_id):
         actor,
         "TRANSFER_BED",
         assignment.id,
-        {"visit_id": visit_id, "from_bed_id": source.id, "to_bed_id": target_bed_id},
+        {"visit_id": visit_id, "from_bed_id": source.id, "to_bed_id": target_bed_id, "reason": reason},
     )
     queue_event(db, "beds.updated", "beds", target_bed_id)
     queue_event(db, "visit.updated", "visits", visit_id)

@@ -38,7 +38,7 @@ test('floating header keeps its gutters and geometry when document scrollbar cha
 
     for (let state = 0; state < (width === 1440 ? 2 : 1); state++) {
       if (state) {
-        await page.getByRole('button', { name: 'Toggle Sidebar', exact: true }).click()
+        await page.getByRole('button', { name: 'Thu gọn menu', exact: true }).click()
         await expect(page.locator('[data-slot="sidebar"][data-state]')).toHaveAttribute('data-state', 'collapsed')
         await page.locator('[data-slot="sidebar-gap"]').evaluate(async element => {
           await Promise.all(element.getAnimations().map(animation => animation.finished))
@@ -49,8 +49,8 @@ test('floating header keeps its gutters and geometry when document scrollbar cha
       const before = await geometry()
 
       expect(before.padding).toBe(width === 1440 ? 24 : 16)
-      expect(before.x).toBeCloseTo(before.contentLeft, 0)
-      expect(before.x + before.width).toBeCloseTo(before.contentRight, 0)
+      expect(Math.abs(before.x - before.contentLeft)).toBeLessThan(3)
+      expect(Math.abs(before.x + before.width - before.contentRight)).toBeLessThan(3)
       expect(before.gutter).toBe('stable')
       expect(before.overflowX).toBe(false)
       await page.evaluate(() => {

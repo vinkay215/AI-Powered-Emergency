@@ -13,18 +13,11 @@ hasher = PasswordHasher()
 bearer = HTTPBearer(auto_error=False)
 PERMISSIONS = {
     "staff": set(),
-    "nurse": {"read", "intake", "triage", "predict", "bed.assign", "visit.complete", "patient.documents.read"},
-    "doctor": {"read", "triage", "predict", "review", "bed.assign", "visit.complete", "patient.documents.read"},
-    "manager": {"read", "bed.assign", "bed.manage", "visit.complete", "audit", "users.read"},
+    "nurse": {"read", "intake", "triage", "predict", "bed.assign", "bed.manage", "visit.complete", "notifications.acknowledge", "patient.documents.read"},
+    "doctor": {"read", "triage", "predict", "review", "notifications.acknowledge", "patient.documents.read"},
+    "manager": {"read", "audit", "users.read", "notifications.acknowledge"},
     "admin": {
         "read",
-        "intake",
-        "triage",
-        "predict",
-        "review",
-        "bed.assign",
-        "bed.manage",
-        "visit.complete",
         "audit",
         "users.read",
         "users.write",
@@ -49,9 +42,6 @@ def verify_password(password, hashed):
 def permissions_for(user):
     role = user if isinstance(user, str) else user.role
     permissions = PERMISSIONS.get(role, set()).copy()
-    # Technical administrators must not act as clinicians in the production profile.
-    if settings.environment == "production" and role in {"admin", "manager"}:
-        permissions -= {"triage", "predict", "review", "visit.complete"}
     if not settings.ai_enabled:
         permissions.discard("predict")
     return permissions

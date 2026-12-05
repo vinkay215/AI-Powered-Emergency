@@ -12,5 +12,5 @@ export default async function StaffProfilePage({ params }: { params: Promise<{ r
 
   if (!user.permissions.includes('users.read')) redirect(`/${user.role}`)
 
-  return <StaffForm basePath={`/${role}/nguoi-dung`} userId={userId} canWrite={user.permissions.includes('users.write')} />
+  return <StaffForm basePath={`/${role}/nguoi-dung`} userId={userId} canWrite={role === 'admin' && user.permissions.includes('users.write')} />
 }

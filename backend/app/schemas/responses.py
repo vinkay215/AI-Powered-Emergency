@@ -152,3 +152,7 @@ class BedRead(ReadModel):
     resource_type: str
     status: str
     visit_id: str | None
+    visit_code: str | None = None
+    patient_name: str | None = None
+    patient_code: str | None = None
+    esi: int | None = None

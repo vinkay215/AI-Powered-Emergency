@@ -67,8 +67,8 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
   })
 
   const navigation = [
-    ...common,
-    ...(user.permissions.includes('intake') ? [['tiep-nhan', 'Tiếp nhận bệnh nhân', UserPlus] as const] : []),
+    ...common.filter(([url]) => url !== 'giuong' || user.role === 'admin' || user.permissions.includes('bed.assign')),
+    ...(user.permissions.includes('intake') || user.role === 'admin' ? [['tiep-nhan', 'Tiếp nhận bệnh nhân', UserPlus] as const] : []),
     ...(role === 'admin' ? [['mo-hinh-ai', 'Model AI', Brain] as const] : []),
     ...(role === 'admin' && user.permissions.includes('email.manage') ? [['quan-ly-email', 'Quản lý Email', Mail] as const] : []),
     ...(['admin', 'manager'].includes(role)
@@ -116,7 +116,7 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
                   url === 'nguoi-dung' ? (
                     <StaffNavigation key={url} role={role} pathname={pathname} />
                   ) : url === 'tiep-nhan' ? (
-                    <IntakeNavigation key={url} role={role} pathname={pathname} />
+                    <IntakeNavigation key={url} role={role} pathname={pathname} canCreate={user.permissions.includes('intake')} />
                   ) : (
                     <SidebarMenuItem key={url}>
                       <SidebarMenuButton
@@ -162,6 +162,11 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
       </Sidebar>
       <SidebarInset className='workspace-surface flex min-h-screen min-w-0 flex-1 flex-col'>
         <Header user={user} onLogout={logout} realtimeStatus={realtimeStatus} />
+        {user.role === 'admin' && role !== 'admin' && (
+          <div role='status' className='border-b border-primary/20 bg-primary/5 px-5 py-2 text-sm text-foreground'>
+            Chế độ chỉ xem trong workspace này. Các thao tác quản trị chỉ có tại workspace Admin.
+          </div>
+        )}
         <main
           data-slot='workspace-content'
           className={`${workspaceContainer} workspace-surface flex min-h-0 min-w-0 flex-1 flex-col pt-6 pb-4`}
@@ -230,7 +235,7 @@ function StaffNavigation({ role, pathname }: { role: string; pathname: string })
   )
 }
 
-function IntakeNavigation({ role, pathname }: { role: string; pathname: string }) {
+function IntakeNavigation({ role, pathname, canCreate }: { role: string; pathname: string; canCreate: boolean }) {
   const basePath = `/${role}/tiep-nhan`
   const active = pathname === basePath || pathname.startsWith(`${basePath}/`)
   const [expanded, setExpanded] = useState<{ path: string; open: boolean } | null>(null)
@@ -239,7 +244,7 @@ function IntakeNavigation({ role, pathname }: { role: string; pathname: string }
 
   const links = [
     { href: basePath, label: 'Tất cả lượt' },
-    { href: `${basePath}/moi`, label: 'Tiếp nhận mới' },
+    ...(canCreate ? [{ href: `${basePath}/moi`, label: 'Tiếp nhận mới' }] : []),
     ...intakeStages.map(stage => ({ href: `${basePath}/${stage.slug}`, label: stage.label }))
   ]
 

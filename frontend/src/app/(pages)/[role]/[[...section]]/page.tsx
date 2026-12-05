@@ -30,9 +30,9 @@ export default async function WorkspacePage({
   const user = await roleUser(role)
 
   if (section[0] === 'tiep-nhan' && section.length === 1) {
-    if (!user.permissions.includes('intake')) redirect(`/${role}?reason=forbidden`)
+    if (!user.permissions.includes('intake') && user.role !== 'admin') redirect(`/${role}?reason=forbidden`)
 
-    return <IntakeWorklist role={role} />
+    return <IntakeWorklist role={role} canCreate={user.permissions.includes('intake')} />
   }
 
   const detail = ['luot-cap-cuu', 'phan-loai'].includes(section[0])
@@ -45,12 +45,13 @@ export default async function WorkspacePage({
 
   if (!view || (detail && (section.length !== 2 || !section[1])) || (!detail && section.length > 1)) notFound()
   if (view === 'ai' && user.role !== 'admin') redirect(`/${role}?reason=forbidden`)
+  if (view === 'beds' && user.role !== 'admin' && !user.permissions.includes('bed.assign')) redirect(`/${role}?reason=forbidden`)
 
   if (['users', 'audit', 'roles'].includes(view) && !['admin', 'manager'].includes(user.role)) {
     redirect(`/${role}?reason=forbidden`)
   }
 
-  if (view === 'users') return <StaffPanel canWrite={user.permissions.includes('users.write')} />
+  if (view === 'users') return <StaffPanel canWrite={role === 'admin' && user.permissions.includes('users.write')} />
 
   return (
     <Workspace
