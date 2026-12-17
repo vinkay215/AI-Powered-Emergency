@@ -114,6 +114,7 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
   await expect(page).toHaveURL(new RegExp(`/doctor/luot-cap-cuu/${visitCode}$`))
   await expect(page.getByText('VISIT_NOT_FOUND')).toHaveCount(0)
   const finalEsi = page.getByLabel('ESI cuối cùng', { exact: true })
+
   await expect(finalEsi).toHaveText('Chọn ESI')
   await finalEsi.click()
   await page.getByRole('option', { name: 'ESI 2', exact: true }).click()
