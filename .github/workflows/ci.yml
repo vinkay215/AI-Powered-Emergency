@@ -33,6 +33,17 @@ jobs:
           python -m pytest tests/test_postgres.py -q
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.10
+        env:
+          POSTGRES_USER: triageflow_test
+          POSTGRES_PASSWORD: isolated_ci_test_only
+          POSTGRES_DB: triageflow_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U triageflow_test -d triageflow_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,6 +66,8 @@ jobs:
           corepack prepare pnpm@10.15.1 --activate
       - name: Frontend checks
         working-directory: frontend
+        env:
+          E2E_DATABASE_URL: postgresql+psycopg://triageflow_test:isolated_ci_test_only@localhost:5432/triageflow_test
         run: |
           pnpm install --frozen-lockfile
           pnpm lint
