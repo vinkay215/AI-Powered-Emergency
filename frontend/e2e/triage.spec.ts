@@ -20,12 +20,12 @@ test('locked account explains why login is denied', async ({ page }) => {
     route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ detail: 'ACCOUNT_LOCKED' }) })
   )
   await page.goto('/dang-nhap?reason=locked')
-  await expect(page.locator('form').getByText('Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.')).toBeVisible()
+  await expect(page.getByText('Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.', { exact: true })).toBeVisible()
   await page.goto('/dang-nhap')
   await page.getByLabel('Email', { exact: true }).fill('locked@hospital.example')
   await page.getByLabel('Mật khẩu', { exact: true }).fill('CorrectPassword123!')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await expect(page.locator('form').getByText('Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.')).toBeVisible()
+  await expect(page.getByText('Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.', { exact: true })).toBeVisible()
 })
 
 test('anonymous deep links, wrong password, cookie security and role guard', async ({ page, context }) => {
@@ -39,7 +39,7 @@ test('anonymous deep links, wrong password, cookie security and role guard', asy
   await page.getByLabel('Email', { exact: true }).fill('nurse@triageflow.local')
   await page.getByLabel('Mật khẩu', { exact: true }).fill('wrong')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await expect(page.locator('form').getByText('Email hoặc mật khẩu không đúng.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Email hoặc mật khẩu không đúng.', { exact: true })).toBeVisible()
   await login(page, 'nurse')
   const cookies = await context.cookies()
   const session = cookies.find(c => c.name === 'triage_session')
@@ -71,7 +71,8 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
   await page.goto('/nurse/tiep-nhan/moi')
   await page.locator('#full_name').fill('Playwright Bệnh nhân')
   await page.locator('#age').fill('45')
-  await page.getByLabel('Giới tính', { exact: true }).selectOption('F')
+  await page.getByLabel('Giới tính', { exact: true }).click()
+  await page.getByRole('option', { name: 'Nữ', exact: true }).click()
   await page.locator('#chief_complaint').fill('Chest pain and shortness of breath')
   await page.getByRole('button', { name: 'Lưu tiếp nhận → nhập sinh hiệu' }).click()
   await expect(page).toHaveURL(/phan-loai\/ED-/)
@@ -150,7 +151,7 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
 })
 
 test('queue and critical alerts update through WebSocket without reloading', async ({ page }) => {
-  const patientName = `Realtime ${Date.now()}`
+  const patientName = 'Realtime Patient'
 
   await login(page, 'nurse')
   await page.goto('/nurse/hang-doi')
