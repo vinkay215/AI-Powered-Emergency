@@ -5,7 +5,7 @@ async function login(page: Page, role: string) {
   await page.goto('/dang-nhap')
   await page.getByLabel('Email', { exact: true }).fill(`${role}@triageflow.local`)
   await page.getByLabel('Mật khẩu', { exact: true }).fill(`${role[0].toUpperCase()}${role.slice(1)}123!demo`)
-  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page).toHaveURL(new RegExp(`/${role}$`))
   await expect(page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true })).toBeVisible()
 }
@@ -24,7 +24,7 @@ test('locked account explains why login is denied', async ({ page }) => {
   await page.goto('/dang-nhap')
   await page.getByLabel('Email', { exact: true }).fill('locked@hospital.example')
   await page.getByLabel('Mật khẩu', { exact: true }).fill('CorrectPassword123!')
-  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.locator('form').getByText('Tài khoản của bạn đã bị quản trị viên khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.')).toBeVisible()
 })
 
@@ -38,7 +38,7 @@ test('anonymous deep links, wrong password, cookie security and role guard', asy
   await expect(page).toHaveURL(/dang-nhap/)
   await page.getByLabel('Email', { exact: true }).fill('nurse@triageflow.local')
   await page.getByLabel('Mật khẩu', { exact: true }).fill('wrong')
-  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.locator('form').getByText('Email hoặc mật khẩu không đúng.', { exact: true })).toBeVisible()
   await login(page, 'nurse')
   const cookies = await context.cookies()
