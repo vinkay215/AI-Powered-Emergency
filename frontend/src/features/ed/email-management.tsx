@@ -130,7 +130,8 @@ export function EmailManagement() {
   const [after, setAfter] = useState('')
   const [before, setBefore] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [count, setCount] = useState(0)
+  const [recipientCount, setRecipientCount] = useState(0)
+  const count = selectedIds.length ? selectedIds.length : recipientCount
   const [showPreview, setShowPreview] = useState(false)
   const [showSentBody, setShowSentBody] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -157,15 +158,15 @@ export function EmailManagement() {
   }, [query, historyStatus, historyAfter, historyBefore, en])
 
   useEffect(() => {
-    void refresh()
+    const timer = window.setTimeout(() => {
+      void refresh()
+    }, 0)
+
+    return () => window.clearTimeout(timer)
   }, [refresh])
 
   useEffect(() => {
-    if (selectedIds.length) {
-      setCount(selectedIds.length)
-
-      return
-    }
+    if (selectedIds.length) return
 
     const params = new URLSearchParams()
 
@@ -174,8 +175,8 @@ export function EmailManagement() {
     if (before) params.set('created_before', new Date(`${before}T23:59:59`).toISOString())
 
     void request<{ count: number }>(`/email-campaigns/recipient-count?${params}`)
-      .then(value => setCount(value.count))
-      .catch(() => setCount(0))
+      .then(value => setRecipientCount(value.count))
+      .catch(() => setRecipientCount(0))
   }, [selectedIds, status, after, before])
 
   const filteredPeople = useMemo(
