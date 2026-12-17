@@ -51,8 +51,10 @@ export function PatientBedCard({ detail, beds, permissions, busy, onAction }: {
   async function assign() {
     if (!selected || !available || busy) return
     const reason = transferReason.trim()
+
     if (detail.bed_code && reason.length < 3) {
       setError(en ? 'Please enter a transfer reason (at least 3 characters).' : 'Vui lòng ghi lý do chuyển giường (ít nhất 3 ký tự).')
+
       return
     }
 

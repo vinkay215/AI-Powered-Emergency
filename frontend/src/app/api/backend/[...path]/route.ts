@@ -22,6 +22,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     const url = new URL(request.url)
 
     const requestContentType = request.headers.get('content-type') ?? 'application/json'
+
     const response = await fetch(`${backendUrl}/${path.map(encodeURIComponent).join('/')}${url.search}`, {
       method: request.method,
       headers: { 'Content-Type': requestContentType, Authorization: `Bearer ${token}` },
@@ -31,9 +32,11 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     })
 
     const responseContentType = response.headers.get('Content-Type')?.split(';')[0] ?? 'application/json'
+
     const safeType = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'].includes(responseContentType)
       ? responseContentType
       : 'application/json'
+
     const contentDisposition = response.headers.get('Content-Disposition')
 
     return new NextResponse(await response.arrayBuffer(), {
@@ -51,12 +54,14 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
       err && typeof err === 'object' && 'cause' in err && err.cause && typeof err.cause === 'object'
         ? (err.cause as { code?: unknown; message?: unknown })
         : undefined
+
     const code =
       cause?.code != null
         ? String(cause.code)
         : err instanceof Error && err.name === 'TimeoutError'
           ? 'TIMEOUT'
           : 'CONNECTION_ERROR'
+
     const reason =
       (typeof cause?.message === 'string' && cause.message) ||
       (err instanceof Error ? err.message : 'Unable to reach backend')

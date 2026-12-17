@@ -6,6 +6,8 @@ import type { FormEvent, ReactNode } from 'react'
 import { Activity, ClipboardCheck, Clock3, History, PencilLine, Phone, UserRound, UsersRound } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
+import { toast } from 'sonner'
+
 import { AppSelect } from '@/components/ui/app-select'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,7 +16,6 @@ import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api'
 import { getStatusLabel, useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { toast } from 'sonner'
 import type { Detail } from './types'
 import { dateTime, relativeDateTime } from './types'
 import { Panel } from './ui'
@@ -43,6 +44,7 @@ function todayLocalIsoDate() {
   const y = now.getFullYear()
   const m = String(now.getMonth() + 1).padStart(2, '0')
   const d = String(now.getDate()).padStart(2, '0')
+
   return `${y}-${m}-${d}`
 }
 
@@ -97,11 +99,13 @@ export function PatientInfoCard({ detail, permissions, refresh }: { detail: Deta
   useEffect(() => {
     if (!canReadIdentity) return
     let active = true
+
     api<{ contacts: ContactIdentity[] }>(`/api/v1/patients/${encodeURIComponent(patientId)}/contact-identities`).then(data => {
       if (active) setContactIdentities(data.contacts)
     }).catch(() => {
       if (active) setContactIdentities([])
     })
+
     return () => { active = false }
   }, [patientId, revision, canReadIdentity])
 
@@ -132,24 +136,31 @@ export function PatientInfoCard({ detail, permissions, refresh }: { detail: Deta
     setEditError('')
 
     const normalizedName = editFullName.normalize('NFC').trim().replace(/\s+/g, ' ')
+
     if (!editIdentityUnknown) {
       if (normalizedName.length < 2 || !PERSON_NAME_REGEX.test(normalizedName)) {
         setEditError(en
           ? 'Full name must contain letters and spaces only (no numbers or special characters).'
           : 'Họ và tên chỉ được chứa chữ cái và khoảng trắng, không được chứa số hoặc ký tự đặc biệt.')
+
         return
       }
+
       if (!editDob) {
         setEditError(en ? 'Please enter date of birth.' : 'Vui lòng nhập ngày sinh bệnh nhân.')
+
         return
       }
+
       if (editDob > todayLocalIsoDate()) {
         setEditError(en ? 'Date of birth cannot be in the future.' : 'Ngày sinh không được vượt quá ngày hiện tại.')
+
         return
       }
     }
 
     setEditBusy(true)
+
     const payload = editIdentityUnknown
       ? { identity_unknown: true, age: Number(editAge) }
       : {
@@ -161,8 +172,10 @@ export function PatientInfoCard({ detail, permissions, refresh }: { detail: Deta
           phone: editPhone.trim() || null,
           address: editAddress.trim() || null
         }
+
     try {
       const updated = await api<PatientProfile>(`/api/v1/patients/${encodeURIComponent(patientId)}`, { method: 'PUT', body: JSON.stringify(payload) })
+
       setResult({ patientId, data: updated, error: false })
       setEditOpen(false)
       setRevision(value => value + 1)
@@ -178,12 +191,15 @@ export function PatientInfoCard({ detail, permissions, refresh }: { detail: Deta
 
   async function toggleHistory() {
     const next = !historyOpen
+
     setHistoryOpen(next)
     if (!next || history !== null) return
     setHistoryBusy(true)
     setHistoryError('')
+
     try {
       const entries = await api<EditHistory[]>(`/api/v1/patients/${encodeURIComponent(patientId)}/edit-history`)
+
       setHistory(entries)
     } catch (error) {
       setHistoryError(error instanceof Error ? error.message : (en ? 'Unable to load edit history.' : 'Không tải được lịch sử chỉnh sửa.'))
@@ -330,12 +346,14 @@ function fieldLabel(field: string, en: boolean) {
     address: ['Địa chỉ', 'Address'],
     identity_unknown: ['Trạng thái định danh', 'Identity status']
   }
+
   return labels[field]?.[en ? 1 : 0] ?? field
 }
 
 function displayChange(value: EditHistory['changes'][string]['before'], en: boolean) {
   if (value === null || value === '') return en ? 'Not set' : 'Chưa cập nhật'
   if (typeof value === 'boolean') return value ? (en ? 'Unknown identity' : 'Chưa xác định') : (en ? 'Identified' : 'Đã xác định')
+
   return String(value)
 }
 

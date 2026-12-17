@@ -69,43 +69,58 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
 
   const composedAddress = useMemo(() => {
     const parts = [addressStreet.trim(), addressWard.trim(), addressProvince.trim()].filter(Boolean)
+
     if (!parts.length) return ''
     if (addressCountry && addressCountry !== 'Khác') parts.push(addressCountry)
+
     return parts.join(', ')
   }, [addressCountry, addressProvince, addressStreet, addressWard])
 
   function applyRawAddress(raw: string) {
     const cleaned = raw.trim()
+
     if (!cleaned) return
     const segments = cleaned.split(',').map(s => s.trim()).filter(Boolean)
+
     const matchedProvince = VN_PROVINCES.find(p => {
       const pNorm = normalizeVn(p.name)
+
       return segments.some(seg => {
         const sNorm = normalizeVn(seg)
+
         return sNorm === pNorm || sNorm.endsWith(pNorm) || pNorm.endsWith(sNorm)
       })
     })
+
     if (!matchedProvince) {
       setAddressCountry('Việt Nam')
       setAddressProvince('')
       setAddressWard('')
       setAddressStreet(cleaned)
+
       return
     }
+
     setAddressCountry('Việt Nam')
     setAddressProvince(matchedProvince.name)
     const pNorm = normalizeVn(matchedProvince.name)
+
     const remaining = segments.filter(seg => {
       const sNorm = normalizeVn(seg)
+
       return !(sNorm === pNorm || sNorm === 'viet nam' || sNorm === 'vietnam')
     })
+
     const matchedWard = matchedProvince.wards.find(w => {
       const wNorm = normalizeVn(w)
+
       return remaining.some(seg => normalizeVn(seg) === wNorm)
     })
+
     if (matchedWard) {
       setAddressWard(matchedWard)
       const wNorm = normalizeVn(matchedWard)
+
       setAddressStreet(remaining.filter(seg => normalizeVn(seg) !== wNorm).join(', '))
     } else {
       setAddressWard('')
@@ -166,8 +181,10 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
     const contactName = String(form.get('contact_name') ?? '')
     const rawFullName = String(form.get('full_name') ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')
     const rawDob = String(form.get('date_of_birth') ?? '').trim()
+
     const todayIso = (() => {
       const now = new Date()
+
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
     })()
 
@@ -177,11 +194,14 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
           ? 'Full name must contain letters and spaces only (no numbers or special characters).'
           : 'Họ và tên chỉ được chứa chữ cái và khoảng trắng, không được chứa số hoặc ký tự đặc biệt.')
         setBusy(false)
+
         return
       }
+
       if (rawDob && rawDob > todayIso) {
         setError(en ? 'Date of birth cannot be in the future.' : 'Ngày sinh không được vượt quá ngày hiện tại.')
         setBusy(false)
+
         return
       }
     }

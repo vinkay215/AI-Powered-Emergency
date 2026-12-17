@@ -174,6 +174,7 @@ function FilterMenu({
 function StaffDistributionChart({ counts }: { counts: Record<string, number> }) {
   const locale = useLocale()
   const en = locale === 'en'
+
   const staffGroupsForChart = [
     { role: 'doctor', label: getRoleLabel('doctor', locale), color: '#087f79' },
     { role: 'nurse', label: getRoleLabel('nurse', locale), color: '#2b8d88' },
@@ -413,6 +414,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
   async function openEmailHistory(person: StaffRecord) {
     setEmailTarget(person)
     setEmailPreview(null)
+
     try {
       setEmailHistory(await api(`/api/v1/users/${person.id}/email-deliveries`))
     } catch (error) {
@@ -424,6 +426,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
   async function previewEmail(campaignId: string) {
     try {
       const campaign = await api<{ id: string; subject: string; html_body: string }>(`/api/v1/email-campaigns/${campaignId}`)
+
       setEmailPreview(campaign)
     } catch (error) { toast.error(error instanceof Error ? error.message : (en ? 'Unable to load email content' : 'Không tải được nội dung email')) }
   }
@@ -432,10 +435,12 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
     if (!emailTarget || !emailPreview || busy) return
     if (!window.confirm(en ? `Resend "${emailPreview.subject}" to ${emailTarget.email}?` : `Gửi lại “${emailPreview.subject}” đến ${emailTarget.email}?`)) return
     setBusy(true)
+
     try {
       const response = await fetch(`/api/backend/api/v1/users/${emailTarget.id}/email-deliveries/${emailPreview.id}/resend`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store'
       })
+
       if (!response.ok) throw new Error(en ? 'Unable to resend email. Please try again.' : 'Không gửi lại được email. Vui lòng thử lại.')
       toast.success(en ? `Queued individual resend to ${emailTarget.email}` : `Đã xếp email gửi riêng đến ${emailTarget.email}`)
       setEmailTarget(null)
@@ -445,7 +450,9 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
 
   const professionName = (person: StaffRecord) => {
     const raw = catalog?.professions.find(item => item.code === person.professional_role)?.label
+
     if (en && person.professional_role) return getRoleLabel(person.professional_role, locale)
+
     return raw ?? (en ? 'Not specified' : 'Chưa bổ sung')
   }
 

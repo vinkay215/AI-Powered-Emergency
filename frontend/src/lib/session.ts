@@ -69,6 +69,7 @@ export async function managerOnlyUser() {
 
 export function validOrigin(request: Request) {
   const origin = request.headers.get('origin')
+
   const expectedOrigins = (process.env.APP_ORIGIN ?? new URL(request.url).origin)
     .split(',')
     .map(value => value.trim())
@@ -83,6 +84,7 @@ export function validOrigin(request: Request) {
     const parsedOrigin = new URL(origin)
     const forwardedHost = request.headers.get('x-forwarded-host') ?? request.headers.get('host')
     const forwardedProtocol = request.headers.get('x-forwarded-proto')
+
     return Boolean(
       forwardedHost &&
       forwardedProtocol === 'https' &&

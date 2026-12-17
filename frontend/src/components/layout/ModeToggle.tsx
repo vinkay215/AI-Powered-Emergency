@@ -24,6 +24,7 @@ const ModeToggle = ({ className }: { className?: string }) => {
   const mounted = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot)
 
   const isDark = mounted && resolvedTheme === 'dark'
+
   const tooltipText = isDark
     ? (locale === 'en' ? 'Light mode' : 'Chế độ sáng')
     : (locale === 'en' ? 'Dark mode' : 'Chế độ tối')

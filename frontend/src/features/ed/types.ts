@@ -228,6 +228,7 @@ export function relativeDateTime(value: string, locale: Locale = getLocale()) {
   const seconds = Math.max(0, Math.floor(elapsedMs / 1000))
 
   if (seconds < 60) return locale === 'en' ? 'Just now' : 'Vừa xong'
+
   if (seconds < 3600) {
     const mins = Math.floor(seconds / 60)
 

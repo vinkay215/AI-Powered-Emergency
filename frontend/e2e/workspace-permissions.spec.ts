@@ -17,6 +17,7 @@ async function logout(page: Page) {
 
 test('admin views other workspaces while only nurses control beds', async ({ page }) => {
   await login(page, 'nurse')
+
   const response = await page.request.post('/api/backend/api/v1/emergency-receptions', {
     headers: { Origin: 'http://localhost:3011' },
     data: {
@@ -24,6 +25,7 @@ test('admin views other workspaces while only nurses control beds', async ({ pag
       chief_complaint: 'Đau ngực'
     }
   })
+
   expect(response.status()).toBe(201)
   const visit = (await response.json()).visit as { visit_code: string }
 
@@ -62,19 +64,23 @@ test('admin views other workspaces while only nurses control beds', async ({ pag
 
 test('nurse finds an occupied bed, sees ESI and transfers with a recorded reason', async ({ page }) => {
   await login(page, 'nurse')
+
   const reception = await page.request.post('/api/backend/api/v1/emergency-receptions', {
     headers: { Origin: 'http://localhost:3011' },
     data: { patient: { full_name: 'Nguyễn Thị Thử Giường', age: 42, gender: 'F' }, chief_complaint: 'Khó thở' }
   })
+
   expect(reception.status()).toBe(201)
   const visit = (await reception.json()).visit as { id: string; visit_code: string }
 
   await logout(page)
   await login(page, 'doctor')
+
   const review = await page.request.post(`/api/backend/api/v1/visits/${visit.id}/clinical-review`, {
     headers: { Origin: 'http://localhost:3011' },
     data: { final_esi: 2, reason: 'Cần theo dõi sát' }
   })
+
   expect(review.status()).toBe(201)
 
   await logout(page)
@@ -82,6 +88,7 @@ test('nurse finds an occupied bed, sees ESI and transfers with a recorded reason
   await page.goto(`/nurse/luot-cap-cuu/${visit.visit_code}`)
   await page.getByRole('button', { name: 'Gán giường', exact: true }).click()
   let dialog = page.getByRole('dialog')
+
   await dialog.getByRole('button', { name: /^Giường G\d+ · Trống$/ }).first().click()
   await dialog.getByRole('button', { name: 'Xác nhận gán giường' }).click()
   await expect(page.getByRole('button', { name: 'Chuyển giường', exact: true })).toBeVisible()
@@ -89,6 +96,7 @@ test('nurse finds an occupied bed, sees ESI and transfers with a recorded reason
   await page.goto('/nurse/giuong')
   await page.getByLabel('Tìm bệnh nhân trong giường').fill('nguyen thi thu')
   const results = page.getByRole('status').filter({ hasText: 'Tìm thấy 1 bệnh nhân' })
+
   await expect(results).toBeVisible()
   await expect(results.getByText('ESI 2')).toBeVisible()
   await expect(page.getByRole('button', { name: /Giường G\d+ · Có bệnh nhân · Nguyễn Thị Thử Giường.*ESI 2/ })).toBeVisible()
@@ -98,6 +106,7 @@ test('nurse finds an occupied bed, sees ESI and transfers with a recorded reason
   await page.getByRole('button', { name: 'Chuyển giường', exact: true }).click()
   dialog = page.getByRole('dialog')
   const confirm = dialog.getByRole('button', { name: 'Xác nhận chuyển giường' })
+
   await expect(confirm).toBeDisabled()
   await dialog.getByRole('button', { name: /^Giường G\d+ · Trống$/ }).first().click()
   await expect(confirm).toBeDisabled()

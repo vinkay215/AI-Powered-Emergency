@@ -72,27 +72,33 @@ export function AppSelect({
   const filtered = useMemo(() => {
     if (!searchable) return options
     const q = normalizeSearchText(query)
+
     if (!q) return options
+
     return options.filter(opt => normalizeSearchText(opt.label).includes(q))
   }, [options, query, searchable])
 
   useEffect(() => {
     if (!open) return
     const timer = searchable ? window.setTimeout(() => searchInputRef.current?.focus(), 0) : null
+
     const onPointerDown = (event: MouseEvent) => {
       if (!containerRef.current?.contains(event.target as Node)) {
         setOpen(false)
         setQuery('')
       }
     }
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setOpen(false)
         setQuery('')
       }
     }
+
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+
     return () => {
       if (timer !== null) window.clearTimeout(timer)
       document.removeEventListener('mousedown', onPointerDown)
@@ -132,6 +138,7 @@ export function AppSelect({
           if (disabled) return
           setOpen(prev => {
             if (prev) setQuery('')
+
             return !prev
           })
         }}
@@ -181,6 +188,7 @@ export function AppSelect({
             ) : (
               filtered.map(opt => {
                 const isSelected = opt.value === currentValue
+
                 return (
                   <button
                     key={opt.value}

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+
 import { getLocale } from '@/lib/i18n'
 
 export class ApiError extends Error {
@@ -18,27 +19,36 @@ const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 function validationMessage(detail: unknown) {
   if (!Array.isArray(detail)) return null
+
   const fieldNames: Record<string, string> = {
     full_name: 'Họ và tên', age: 'Tuổi', gender: 'Giới tính', date_of_birth: 'Ngày sinh',
     phone: 'Số điện thoại', address: 'Địa chỉ', identity_unknown: 'Trạng thái định danh'
   }
+
   const errors = detail.flatMap(item => {
     if (!item || typeof item !== 'object') return []
     const error = item as { loc?: unknown[]; type?: string; msg?: string }
+
     if (error.msg?.includes('PATIENT_NAME_INVALID')) return [getLocale() === 'en' ? 'Full name must contain letters and spaces only (no numbers or special characters).' : 'Họ và tên chỉ được chứa chữ cái và khoảng trắng, không được chứa số hoặc ký tự đặc biệt.']
     if (error.msg?.includes('PATIENT_DATE_OF_BIRTH_REQUIRED')) return ['Vui lòng nhập ngày sinh bệnh nhân.']
     if (error.msg?.includes('Ngày sinh không thể trong tương lai')) return ['Ngày sinh không được vượt quá ngày hiện tại.']
     const locations = error.loc?.filter(part => part !== 'body') ?? []
     const field = locations[locations.length - 1]
+
     if (typeof field !== 'string') {
       const message = error.msg?.replace(/^Value error,\s*/i, '')
+
       return message && message !== 'Value error' ? [message] : [getLocale() === 'en' ? 'The submitted patient details are invalid. Please review the required fields.' : 'Thông tin bệnh nhân chưa hợp lệ. Vui lòng kiểm tra lại các trường bắt buộc.']
     }
+
     const label = fieldNames[field] ?? field
+
     if (error.type === 'missing') return [`${label} đang bị thiếu.`]
     if (error.type?.includes('date')) return [`${label} không đúng định dạng.`]
+
     return [`${label} không hợp lệ.`]
   })
+
   return errors.length ? [...new Set(errors)].join(' ') : null
 }
 
@@ -60,6 +70,7 @@ function readErrorQueue(): ClientErrorEntry[] {
 
   try {
     const value = JSON.parse(window.localStorage.getItem(CLIENT_ERROR_QUEUE_KEY) ?? '[]')
+
     return Array.isArray(value) ? value : []
   } catch {
     return []
@@ -82,6 +93,7 @@ export function reportClientError(entry: Omit<ClientErrorEntry, 'occurred_at'> &
 
   const queue = readErrorQueue()
   const occurredAt = entry.occurred_at ?? new Date().toISOString()
+
   const normalized: ClientErrorEntry = {
     action: entry.action,
     error_code: entry.error_code.slice(0, 80) || 'BACKEND_UNAVAILABLE',
@@ -94,6 +106,7 @@ export function reportClientError(entry: Omit<ClientErrorEntry, 'occurred_at'> &
   }
 
   const last = queue[queue.length - 1]
+
   if (
     last &&
     last.action === normalized.action &&
@@ -105,6 +118,7 @@ export function reportClientError(entry: Omit<ClientErrorEntry, 'occurred_at'> &
     last.occurred_at = normalized.occurred_at
     last.message = normalized.message
     writeErrorQueue(queue)
+
     return
   }
 
@@ -118,6 +132,7 @@ export async function flushClientErrors() {
   if (flushingErrors || typeof window === 'undefined' || !navigator.onLine) return
 
   const queue = readErrorQueue()
+
   if (!queue.length) return
   flushingErrors = true
 
@@ -158,6 +173,7 @@ function readQueue(): QueuedRequest[] {
 
   try {
     const value = JSON.parse(window.localStorage.getItem(OFFLINE_QUEUE_KEY) ?? '[]')
+
     return Array.isArray(value) ? value : []
   } catch {
     return []
@@ -170,6 +186,7 @@ function writeQueue(queue: QueuedRequest[]) {
 
 function queueRequest(path: string, init: RequestInit) {
   const queue = readQueue()
+
   const request: QueuedRequest = {
     id: crypto.randomUUID(),
     path,
@@ -184,6 +201,7 @@ function queueRequest(path: string, init: RequestInit) {
   toast.info('Đã ghi nhận tạm thời', {
     description: 'Mất kết nối mạng. Dữ liệu sẽ tự động cập nhật lên hệ thống khi có mạng trở lại.'
   })
+
   return request
 }
 
@@ -193,6 +211,7 @@ async function syncQueue() {
   if (syncing || typeof window === 'undefined' || !navigator.onLine) return
 
   const queue = readQueue()
+
   if (!queue.length) return
   syncing = true
   const remaining: QueuedRequest[] = []
@@ -228,6 +247,7 @@ async function syncQueue() {
     if (remaining.length !== queue.length) {
       writeQueue(remaining)
       const synced = queue.length - remaining.length
+
       if (synced > 0) {
         toast.success('Đã cập nhật dữ liệu', { description: `Đã đồng bộ ${synced} thao tác lên hệ thống.` })
       }
@@ -235,6 +255,7 @@ async function syncQueue() {
   } finally {
     syncing = false
   }
+
   void flushClientErrors()
 }
 
@@ -282,6 +303,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = String(init.method ?? 'GET').toUpperCase()
   const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData
   const headers = new Headers(init.headers)
+
   if (!isMultipart && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const isOfflineSync = new Headers(init.headers).get('X-TriageFlow-Offline-Sync') === '1'
   let response: Response

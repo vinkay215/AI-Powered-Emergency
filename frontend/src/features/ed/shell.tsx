@@ -61,11 +61,13 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
   const en = locale === 'en'
   const sidebarAppearance = useSyncExternalStore(subscribeSidebarAppearance, getSidebarAppearance, getServerSidebarAppearance)
   const { state, isMobile, toggleSidebar } = useSidebar()
+
   const collapseLabel = isMobile
     ? (en ? 'Close menu' : 'Đóng menu')
     : state === 'expanded'
       ? (en ? 'Collapse menu' : 'Thu gọn menu')
       : (en ? 'Expand menu' : 'Mở rộng menu')
+
   const pathname = usePathname()
   const router = useRouter()
   const routeRole = pathname.split('/')[1]

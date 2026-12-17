@@ -177,10 +177,12 @@ test('bed conflict is explained and stale availability is refreshed before retry
 
   const beds = await page.request.get('/api/backend/api/v1/beds')
   const bed = (await beds.json()).find((item: { status: string; resource_type: string }) => item.status === 'available' && item.resource_type === 'bed') as { id: string; bed_code: string }
+
   expect(bed?.id).toBeTruthy()
   await page.goto(`/nurse/luot-cap-cuu/${first.visit_code}`)
   await page.getByRole('button', { name: 'Gán giường', exact: true }).click()
   const dialog = page.getByRole('dialog')
+
   await dialog.getByRole('button', { name: `Giường ${bed.bed_code} · Trống` }).click()
   await page.route(
     '**/api/backend/api/v1/beds/*/assignments',

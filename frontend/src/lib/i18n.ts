@@ -267,9 +267,11 @@ export function localizeNotificationTitle(rawTitle: string, esi: number | null, 
   }
 
   const aiMatch = cleaned.match(/^AI gợi ý ESI\s*([1-5])\s*[—-]\s*chờ bác sĩ đánh giá$/i)
+
   if (aiMatch) return `AI suggested ESI ${aiMatch[1]} — awaiting doctor review`
 
   const nurseMatch = cleaned.match(/^Bác sĩ\s+(.+?)\s+đã đánh giá ESI\s*([1-5])$/i)
+
   if (nurseMatch) return `Dr. ${nurseMatch[1]} evaluated ESI ${nurseMatch[2]}`
 
   if (/^cần ưu tiên xử lý$/i.test(cleaned)) return 'Requires immediate priority care'
@@ -281,6 +283,7 @@ export function localizeNotificationReason(reason: string | null, locale: Locale
   if (!reason || locale === 'vi') return reason
 
   const aiReason = reason.match(/^AI gợi ý ESI\s*([1-5]);\s*cần bác sĩ đánh giá lâm sàng\.?$/i)
+
   if (aiReason) return `AI suggested ESI ${aiReason[1]}; clinical review required.`
 
   return reason

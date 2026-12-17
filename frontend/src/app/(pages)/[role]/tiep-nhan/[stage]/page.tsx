@@ -18,6 +18,7 @@ export default async function IntakeStagePage({ params }: { params: Promise<{ ro
 
   if (stage === 'moi') {
     if (!user.permissions.includes('intake')) redirect(`/${role}/tiep-nhan`)
+
     return <Workspace role={role} view='intake' user={user} />
   }
 

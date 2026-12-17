@@ -86,6 +86,7 @@ export function BedMap({
   const [patientCache, setPatientCache] = useState<Record<string, Visit>>({})
   const [query, setQuery] = useState('')
   const normalizedQuery = searchText(query.trim())
+
   const matches = normalizedQuery
     ? beds.filter(bed => bed.visit_id && [bed.patient_name, bed.patient_code, bed.visit_code, bed.bed_code].some(value => value && searchText(value).includes(normalizedQuery)))
     : []
@@ -114,10 +115,13 @@ export function BedMap({
 
   async function openBed(bed: Bed) {
     if (!bed.visit_id) return
+
     if (bed.visit_code) {
       router.push(`/${role}/luot-cap-cuu/${bed.visit_code}`)
+
       return
     }
+
     setOpening(bed.id)
     setError('')
 
@@ -146,9 +150,11 @@ export function BedMap({
 
   function resourceTile(resource: Bed) {
     const state = states[resource.status as keyof typeof states] ?? states.reserved
+
     const stateLabel = resource.status === 'occupied'
       ? (en ? 'Occupied' : 'Có bệnh nhân')
       : getStatusLabel(resource.status, locale)
+
     const Icon = resource.status === 'available' || resource.status === 'occupied' ? BedDouble : state.icon
     const patient = visits.find(visit => visit.id === resource.visit_id)
     const kind = resource.resource_type === 'room' ? (en ? 'Room' : 'Phòng') : (en ? 'Bed' : 'Giường')

@@ -1094,6 +1094,7 @@ function formatAverageWaiting(totalMinutes: number, locale: Locale = 'vi'): { va
     const remainingDays = totalDays % 30
 
     if (en) return { value: months, unit: remainingDays ? `mo ${remainingDays}d` : 'mo' }
+
     return { value: months, unit: remainingDays ? `tháng ${remainingDays} ngày` : 'tháng' }
   }
 
@@ -1101,6 +1102,7 @@ function formatAverageWaiting(totalMinutes: number, locale: Locale = 'vi'): { va
   const remainingMonths = Math.floor((totalDays % 365) / 30)
 
   if (en) return { value: years, unit: remainingMonths ? `yr ${remainingMonths}mo` : 'yr' }
+
   return { value: years, unit: remainingMonths ? `năm ${remainingMonths} tháng` : 'năm' }
 }
 
@@ -1532,6 +1534,7 @@ function BedOverviewCard({ beds, role, dashboard = false }: { beds: Bed[]; role:
 
 function QueueOverviewCard({ queue, role, compact = false, showLink = true }: { queue: QueueItem[]; role: Role; compact?: boolean; showLink?: boolean }) {
   const en = useLocale() === 'en'
+
   const groups = [
     { key: 'esi35', label: 'ESI 3–5', count: queue.filter(q => q.esi != null && q.esi >= 3 && q.esi <= 5).length, color: '#0ea5e9' },
     { key: 'unassessed', label: en ? 'Unassessed' : 'Chưa phân loại', count: queue.filter(q => !q.esi).length, color: '#f59e0b' },

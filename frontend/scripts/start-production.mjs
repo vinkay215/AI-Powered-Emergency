@@ -11,6 +11,7 @@ if (existsSync(join(root, '.env.local'))) {
 const buildDirectory = process.env.E2E_FRONTEND_MODE === 'development'
   ? '.next-runtime-tests'
   : process.env.E2E_FRONTEND_MODE === 'verification' ? '.next-verification' : '.next'
+
 const standalone = join(root, buildDirectory, 'standalone')
 
 if (!existsSync(join(standalone, 'server.js'))) {

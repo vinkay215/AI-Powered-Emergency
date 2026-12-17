@@ -73,14 +73,17 @@ export function ModelManager({ onChanged }: { onChanged: () => void }) {
     setUploading(true)
     setError('')
     const form = new FormData()
+
     form.append('file', file)
 
     try {
       const response = await fetch('/api/backend/api/v1/ai/models/upload', { method: 'POST', body: form })
       const body = await response.json().catch(() => ({}))
+
       if (!response.ok) {
         if (!response.headers.get('X-Request-ID') || body.detail === 'BACKEND_UNAVAILABLE') {
           const code = typeof body.error_code === 'string' ? body.error_code : typeof body.detail === 'string' ? body.detail : `HTTP_${response.status}`
+
           reportClientError({
             action: code === 'TIMEOUT' ? 'CLIENT_TIMEOUT' : 'CONNECTION_ERROR',
             error_code: code,
@@ -91,6 +94,7 @@ export function ModelManager({ onChanged }: { onChanged: () => void }) {
             technical_detail: typeof body.error_reason === 'string' ? body.error_reason : `Proxy status ${response.status}`
           })
         }
+
         const messages: Record<string, string> = en
           ? {
               BACKEND_UNAVAILABLE: 'Unable to reach server. No changes were saved.',
@@ -104,8 +108,10 @@ export function ModelManager({ onChanged }: { onChanged: () => void }) {
               MODEL_HASH_MISMATCH: 'File model không khớp mã kiểm chứng an toàn của hệ thống.',
               MODEL_REPORT_MISSING: 'Chưa tìm thấy file báo cáo kiểm tra model tương ứng.'
             }
+
         throw new Error(messages[body.detail] ?? (en ? 'Unable to upload AI model.' : 'Không thể tải model AI lên hệ thống.'))
       }
+
       toast.success(en ? 'AI model uploaded' : 'Đã tải model AI thành công', {
         description: en ? 'Verified and placed in the standard directory.' : 'Model đã được kiểm tra và đưa vào thư mục chuẩn.'
       })

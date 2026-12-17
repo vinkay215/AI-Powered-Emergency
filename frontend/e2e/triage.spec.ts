@@ -123,6 +123,7 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
   await page.goto(`/nurse/luot-cap-cuu/${visitCode}`)
   await page.getByRole('button', { name: 'Gán giường', exact: true }).click()
   const assignDialog = page.getByRole('dialog')
+
   await assignDialog.getByRole('button', { name: /^Giường G\d+ · Trống$/ }).first().click()
   await assignDialog.getByRole('button', { name: 'Xác nhận gán giường' }).click()
   await expect(page.getByRole('button', { name: 'Giải phóng giường', exact: true })).toBeVisible()
@@ -139,6 +140,7 @@ test('intake to real model prediction, reload, doctor review, bed and dispositio
   await expect(page).toHaveURL(new RegExp(visitCode + '$'))
   await page.getByRole('button', { name: 'Hoàn tất & giải phóng giường' }).click()
   const completeDialog = page.getByRole('dialog')
+
   await completeDialog.locator('input[name="disposition"][value="discharged_home"]').check()
   await completeDialog.getByRole('button', { name: 'Xác nhận hoàn tất' }).click()
   await expect(page.getByText('Xuất viện (về nhà)', { exact: true })).toBeVisible()

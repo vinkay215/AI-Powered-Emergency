@@ -58,6 +58,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     if (!response.headers.get('X-Request-ID') || body.detail === 'BACKEND_UNAVAILABLE') {
       const code = typeof body.error_code === 'string' ? body.error_code : typeof body.detail === 'string' ? body.detail : `HTTP_${response.status}`
+
       reportClientError({
         action: code === 'TIMEOUT' ? 'CLIENT_TIMEOUT' : 'CONNECTION_ERROR',
         error_code: code,
@@ -68,6 +69,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         technical_detail: typeof body.error_reason === 'string' ? body.error_reason : `Proxy status ${response.status}`
       })
     }
+
     throw new Error(
       body.detail === 'BACKEND_UNAVAILABLE'
         ? 'Không thể kết nối máy chủ. Dữ liệu chưa được thay đổi.'
@@ -78,6 +80,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   void flushClientErrors()
+
   return body as T
 }
 
@@ -104,12 +107,15 @@ const accountStatusLabel: Record<string, string> = {
 export function EmailManagement() {
   const locale = useLocale()
   const en = locale === 'en'
+
   const statusText: Record<string, string> = en
     ? { queued: 'Queued', sending: 'Sending', sent: 'Sent', failed: 'Failed' }
     : statusLabel
+
   const accountText: Record<string, string> = en
     ? { active: 'Active', locked: 'Locked', pending: 'Pending' }
     : accountStatusLabel
+
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [people, setPeople] = useState<Person[]>([])
   const [selected, setSelected] = useState<Campaign | null>(null)
