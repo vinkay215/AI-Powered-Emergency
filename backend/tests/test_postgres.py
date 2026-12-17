@@ -39,5 +39,5 @@ def test_postgres_migration_full_flow():
         )
         assert client.get("/health/database").json()["dialect"] == "postgresql"
         with engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "005_ai_model_selection"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "013_staff_session_monitoring"
             assert connection.scalar(text("SELECT count(*) FROM triage_predictions")) >= 1
