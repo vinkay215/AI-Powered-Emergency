@@ -1,44 +1,64 @@
-name: CI
-
-on:
-  push:
-    branches: [main, Developer, Stagging]
-  pull_request:
-    branches: [main, Developer, Stagging]
-
+name: TriageFlow checks
+on: [push, pull_request]
 jobs:
-  backend:
+  postgres-integration:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16.10
+        env:
+          POSTGRES_USER: triageflow_test
+          POSTGRES_PASSWORD: isolated_ci_test_only
+          POSTGRES_DB: triageflow_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U triageflow_test -d triageflow_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://triageflow_test:isolated_ci_test_only@localhost:5432/triageflow_test
+      SEED_DEMO: "true"
+      AI_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Install dependencies
+          python-version: '3.13'
+      - run: python -m pip install -r backend/requirements.txt
+      - name: PostgreSQL migrations and live API workflow
+        working-directory: backend
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-      - name: Import check
-        run: python -c "from app.main import app; print(app.title)"
-
-  frontend:
+          python -m alembic upgrade head
+          python -m alembic check
+          python -m pytest tests/test_postgres.py -q
+  verify:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Install and Lint Frontend
+          node-version-file: .nvmrc
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Backend checks
+        working-directory: backend
         run: |
-          if [ -f package.json ]; then
-            npm ci || npm install
-            npm run lint --if-present
-          else
-            echo "frontend/package.json not found — skip"
-          fi
+          python -m ruff check app tests migrations
+          python -m ruff format --check app tests migrations
+          python -m pytest -q
+      - name: Install pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.15.1 --activate
+      - name: Frontend checks
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm check-types
+          pnpm build
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e

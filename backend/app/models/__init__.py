@@ -1,1 +1,1 @@
-"""Package."""
+"""SQLAlchemy persistence entities."""

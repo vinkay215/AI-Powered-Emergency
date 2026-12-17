@@ -1,0 +1,96 @@
+{
+  "dataset": "drive-download-20261011T162442Z-1-001.zip",
+  "rows_used": 207,
+  "rows_train": 165,
+  "rows_test": 42,
+  "label_distribution": {
+    "1": 18,
+    "2": 97,
+    "3": 90,
+    "4": 2
+  },
+  "labels_in_model": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "accuracy": 0.5952,
+  "macro_f1": 0.436,
+  "classification_report": {
+    "1": {
+      "precision": 0.5,
+      "recall": 0.5,
+      "f1-score": 0.5,
+      "support": 4.0
+    },
+    "2": {
+      "precision": 0.631578947368421,
+      "recall": 0.6,
+      "f1-score": 0.6153846153846154,
+      "support": 20.0
+    },
+    "3": {
+      "precision": 0.6470588235294118,
+      "recall": 0.6111111111111112,
+      "f1-score": 0.6285714285714286,
+      "support": 18.0
+    },
+    "4": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 0.0
+    },
+    "accuracy": 0.5952380952380952,
+    "macro avg": {
+      "precision": 0.44465944272445823,
+      "recall": 0.4277777777777778,
+      "f1-score": 0.435989010989011,
+      "support": 42.0
+    },
+    "weighted avg": {
+      "precision": 0.6256818516880437,
+      "recall": 0.5952380952380952,
+      "f1-score": 0.6100470957613815,
+      "support": 42.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      2,
+      2,
+      0,
+      0
+    ],
+    [
+      2,
+      12,
+      6,
+      0
+    ],
+    [
+      0,
+      5,
+      11,
+      2
+    ],
+    [
+      0,
+      0,
+      0,
+      0
+    ]
+  ],
+  "features": [
+    "temperature_c",
+    "heart_rate_bpm",
+    "respiratory_rate_bpm",
+    "spo2_percent",
+    "systolic_bp_mmhg",
+    "diastolic_bp_mmhg",
+    "chief_complaint"
+  ],
+  "random_state": 42,
+  "warning": "Small research/demo dataset; not clinically validated."
+}

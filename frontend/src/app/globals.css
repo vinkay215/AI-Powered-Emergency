@@ -1,15 +1,15 @@
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-display);
+  --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,123 +49,557 @@
 }
 
 :root {
-  /* Clinical emergency palette — cool teal, not purple */
-  --ink: #102a2e;
-  --muted-ink: #5b7378;
-  --teal: #0f6b6d;
-  --teal-deep: #0a4f52;
-  --mist: #e7f1f1;
-  --surface: #f7fbfb;
-  --line: #c9d9d9;
-  --urgent: #c62828;
-  --esi-1: #b71c1c;
-  --esi-2: #e65100;
-  --esi-3: #f9a825;
-  --esi-4: #2e7d32;
-  --esi-5: #1565c0;
-
-  --background: var(--surface);
-  --foreground: var(--ink);
-  --card: #ffffff;
-  --card-foreground: var(--ink);
-  --popover: #ffffff;
-  --popover-foreground: var(--ink);
-  --primary: var(--teal);
-  --primary-foreground: #f4fffe;
-  --secondary: var(--mist);
-  --secondary-foreground: var(--ink);
-  --muted: #eef4f4;
-  --muted-foreground: #5b7378;
-  --accent: #d9ecec;
-  --accent-foreground: var(--ink);
-  --destructive: var(--urgent);
-  --border: var(--line);
-  --input: #d7e4e4;
-  --ring: color-mix(in oklab, var(--teal) 55%, white);
-  --chart-1: var(--esi-1);
-  --chart-2: var(--esi-2);
-  --chart-3: var(--esi-3);
-  --chart-4: var(--esi-4);
-  --chart-5: var(--esi-5);
+  --page-background: linear-gradient(to bottom, #f7f7f7 0%, #f7f7f7 100%);
+  --header-backdrop: rgb(247 247 247 / 92%);
+  --floating-sidebar-active: #000;
+  --floating-sidebar-active-foreground: #fff;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.48 0.085 190);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
   --radius: 0.625rem;
-  --sidebar: #f2f8f8;
-  --sidebar-foreground: var(--ink);
-  --sidebar-primary: var(--teal);
-  --sidebar-primary-foreground: #f4fffe;
-  --sidebar-accent: var(--mist);
-  --sidebar-accent-foreground: var(--ink);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--ring);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --page-background: linear-gradient(to bottom, #101012 0%, #18181b 100%);
+  --header-backdrop: rgb(16 16 18 / 92%);
+  --floating-sidebar-active: #f4f4f5;
+  --floating-sidebar-active-foreground: #18181b;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+.input-default {
+  @apply h-9;
+}
+.input-lg {
+  @apply h-10;
+}
+.input-sm {
+  @apply h-8;
+}
+.input-size-lg {
+  @apply size-10;
+}
+
+.workspace-surface {
+  background: transparent;
+}
+
+[data-slot='card'] {
+  border-radius: 16px;
+}
+
+[data-slot='button'].h-10:not(.px-6),
+button[data-slot='button'].h-10:not(.px-6),
+[data-slot='dropdown-menu-trigger'].h-10:not(.px-6),
+[data-slot='dialog-trigger'].h-10:not(.px-6),
+[data-slot='dialog-close'].h-10:not(.px-6),
+[data-slot='popover-trigger'].h-10:not(.px-6),
+a[data-slot='button'].h-10:not(.px-6) {
+  @apply px-4;
+}
+
+[data-slot='button'].h-9:not(.px-6),
+button[data-slot='button'].h-9:not(.px-6),
+[data-slot='dropdown-menu-trigger'].h-9:not(.px-6),
+[data-slot='dialog-trigger'].h-9:not(.px-6),
+[data-slot='dialog-close'].h-9:not(.px-6),
+[data-slot='dropdown-menu-trigger'].h-9:not(.px-6),
+[data-slot='popover-trigger'].h-9:not(.px-6),
+a[data-slot='button'].h-9:not(.px-6) {
+  @apply px-3;
+}
+
+/* For native button elements and elements with role="button", e.g., button, checkbox, radio, switch etc. */
+button:not(:disabled),
+[role='checkbox']:not(:disabled),
+[role='radio']:not(:disabled),
+[role='switch']:not(:disabled),
+[role='button']:not(:disabled) {
+  cursor: pointer;
+}
+
+/* For labels associated with form controls */
+label[for],
+label:has([role='checkbox']):not(:disabled),
+label:has([role='radio']):not(:disabled),
+label:has([role='switch']):not(:disabled) {
+  cursor: pointer;
+}
+
+/* For slider component */
+[role='slider']:not([data-disabled]),
+[data-slot='slider-track']:not([data-disabled]),
+[data-slot='slider-thumb']:not([data-disabled]) {
+  cursor: pointer;
+}
+
+/* For components with menuitems, e.g., dropdown, context menu, etc. */
+[role='menuitem']:not(:disabled),
+[role='menuitemcheckbox']:not(:disabled),
+[role='menuitemradio']:not(:disabled) {
+  cursor: pointer !important;
+}
+
+/* For components with options, e.g., combobox, command, select etc. */
+[role='option']:not(:disabled),
+select[data-slot='native-select']:not(:disabled) {
+  cursor: pointer !important;
+}
+
+/* For number input spin buttons */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  cursor: pointer;
 }
 
 @layer base {
+  .ed-select {
+    @apply border-input bg-background focus-visible:ring-ring/50 h-11 w-full rounded-md border px-3 text-sm outline-none focus-visible:ring-3;
+  }
+  .ed-field:user-invalid {
+    border-color: color-mix(in srgb, var(--destructive) 65%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--destructive) 20%, transparent);
+  }
   * {
     @apply border-border outline-ring/50;
   }
+  body {
+    @apply text-foreground;
+    background: var(--page-background);
+    background-attachment: fixed;
+  }
   html {
     @apply font-sans;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
+    scrollbar-gutter: stable;
   }
+}
+
+@supports not (scrollbar-gutter: stable) {
+  html {
+    overflow-y: scroll;
+  }
+}
+
+/* macOS / Linear floating minimal scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(140, 140, 140, 0.35);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(140, 140, 140, 0.65);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.45);
+}
+
+/* Keep the theme change atomic; ModeToggle animates the new snapshot from the button. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+@theme inline {
+  --animate-heartbeat: heartbeat 2s infinite ease-in-out;
+
+  @keyframes heartbeat {
+    0% {
+      box-shadow: 0 0 0 0 var(--heartbeat-color, var(--primary));
+      transform: scale(1);
+    }
+    50% {
+      box-shadow: 0 0 0 6px transparent;
+      transform: scale(1.03);
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+      transform: scale(1);
+    }
+  }
+}
+
+/* The workspace stays open; only the navigation is a floating surface. */
+.triage-workspace {
+  --sidebar-width: 308px;
+  background: transparent;
+}
+
+[data-variant='floating'] [data-slot='sidebar-container'] {
+  height: 100vh;
+  height: 100dvh;
+  padding: 14px;
+}
+
+[data-variant='floating'] [data-slot='sidebar-inner'],
+[data-mobile='true'][data-variant='floating'] {
+  background: var(--card);
+  color: var(--sidebar-foreground);
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgb(15 23 42 / 7%);
+  outline: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-slot='sidebar-header'] {
+  flex-shrink: 0;
+  padding: 24px 20px 20px;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-slot='sidebar-content'] {
+  padding: 0 20px 20px;
+  gap: 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-slot='sidebar-group'] {
+  padding: 0;
+  flex-shrink: 0;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-slot='sidebar-group-label'] {
+  margin-bottom: 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-slot='sidebar-menu'] {
+  gap: 6px;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-sidebar='menu-button'] {
+  min-height: 44px;
+  border-radius: 999px;
+  gap: 12px;
+  padding-inline: 14px;
+  transition: background-color 150ms, color 150ms;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-sidebar='menu-sub-button'] {
+  min-height: 36px;
+  border-radius: 999px;
+  gap: 10px;
+  padding-inline: 14px;
+  transition: background-color 150ms, color 150ms;
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) :is([data-sidebar='menu-button'], [data-sidebar='menu-sub-button']):hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-sidebar='menu-button'][data-active]:not([data-active='false']) {
+  background: var(--floating-sidebar-active) !important;
+  color: var(--floating-sidebar-active-foreground) !important;
+  font-weight: 500;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 16%), inset 0 0 0 1px rgb(255 255 255 / 10%);
+}
+
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-sidebar='menu-sub-button'][data-active]:not([data-active='false']) {
+  background: oklch(0.935 0 0);
+  color: var(--sidebar-accent-foreground);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.dark :is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-sidebar='menu-sub-button'][data-active]:not([data-active='false']) {
+  background: oklch(0.3 0 0);
+  color: var(--sidebar-accent-foreground);
+}
+
+/* Offset the content's 24px padding so the visible gap matches card spacing (12px). */
+.triage-workspace [data-variant='floating'] [data-slot='sidebar-gap'] {
+  width: calc(var(--sidebar-width) - 26px);
+}
+
+[data-variant='floating'][data-collapsible='icon'] [data-slot='sidebar-container'] {
+  width: 92px;
+}
+
+.triage-workspace [data-variant='floating'][data-collapsible='icon'] [data-slot='sidebar-gap'] {
+  width: 66px;
+}
+
+[data-variant='floating'][data-collapsible='icon'] :is([data-slot='sidebar-header'], [data-slot='sidebar-content']) {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+[data-variant='floating'][data-collapsible='icon'] [data-sidebar='menu-button'] {
+  min-height: 32px;
+}
+
+[data-mobile='true'][data-variant='floating'] {
+  inset-block: 14px;
+  height: calc(100dvh - 28px);
+  width: min(280px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+}
+
+[data-mobile='true'][data-variant='floating'][data-side='left'] {
+  left: 14px;
+}
+
+[data-mobile='true'][data-variant='floating'][data-side='right'] {
+  right: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-variant='floating'] * {
+    transition-duration: 0ms !important;
+  }
+}
+
+/* Base UI marks selected menu items with an empty data-active attribute. */
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-active]:not([data-active='false']) svg {
+  color: inherit;
+}
+
+.dark :is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) {
+  box-shadow: 0 8px 32px rgb(0 0 0 / 24%), inset 0 0 0 1px rgb(255 255 255 / 6%);
+}
+
+/* Match the preferred 90% desktop density without changing browser zoom. */
+@media screen and (min-width: 1024px) {
+  html {
+    --desktop-ui-scale: 0.9;
+    zoom: var(--desktop-ui-scale);
+  }
+
+  /* Give portaled tooltips/popovers a scaled offset parent so their
+     anchor coordinates are converted correctly at 90% UI density. */
   body {
-    @apply bg-background text-foreground;
-    overflow-x: hidden;
+    position: relative;
   }
-  button,
-  a,
-  [role="button"],
-  input,
-  select,
-  textarea {
-    touch-action: manipulation;
+
+  /* Viewport units do not expand with CSS zoom. Keep fixed navigation full height. */
+  [data-variant='floating'] [data-slot='sidebar-container'] {
+    height: calc(100dvh / var(--desktop-ui-scale));
+  }
+
+  [data-slot='sidebar-wrapper'],
+  .triage-workspace,
+  .triage-workspace > [data-slot='sidebar-inset'] {
+    min-height: calc(100dvh / var(--desktop-ui-scale));
   }
 }
 
-@layer utilities {
-  .clinical-surface {
-    background:
-      radial-gradient(1200px 500px at 10% -10%, #d7ecec 0%, transparent 55%),
-      radial-gradient(900px 420px at 100% 0%, #ffe8e0 0%, transparent 45%),
-      linear-gradient(180deg, #f4fafa 0%, #eef5f5 100%);
-  }
+/* Local sidebar appearance preference; menu behavior stays identical. */
+.triage-workspace[data-sidebar-appearance='docked'] {
+  --sidebar-width: 280px;
+}
 
-  .hero-grid {
-    background-image:
-      linear-gradient(to right, color-mix(in oklab, var(--teal) 8%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, var(--teal) 8%, transparent) 1px, transparent 1px);
-    background-size: 48px 48px;
-    mask-image: radial-gradient(ellipse at center, black 35%, transparent 78%);
-  }
+.triage-workspace[data-sidebar-appearance='docked'] [data-slot='sidebar-container'] {
+  padding: 0;
+}
 
-  .animate-rise {
-    animation: rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
+.triage-workspace[data-sidebar-appearance='docked'] [data-slot='sidebar-inner'] {
+  border-radius: 0;
+  box-shadow: none;
+  border-right: 1px solid var(--sidebar-border);
+}
 
-  .animate-rise-delay {
-    animation: rise 640ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
-  }
+.triage-workspace[data-sidebar-appearance='docked'] [data-slot='sidebar-gap'] {
+  width: calc(var(--sidebar-width) - 12px);
+}
 
-  .animate-fade {
-    animation: fade 700ms ease both;
+.triage-workspace[data-sidebar-appearance='docked'] [data-collapsible='icon'] :is([data-slot='sidebar-container'], [data-slot='sidebar-gap']) {
+  width: 64px;
+}
+
+[data-mobile='true'][data-sidebar-appearance='docked'] {
+  inset-block: 0;
+  height: 100dvh;
+  width: min(280px, 100vw);
+  max-width: 100vw;
+  border-radius: 0;
+}
+
+[data-mobile='true'][data-sidebar-appearance='docked'][data-side='left'] {
+  left: 0;
+}
+
+[data-mobile='true'][data-sidebar-appearance='docked'][data-side='right'] {
+  right: 0;
+}
+
+.triage-workspace[data-sidebar-appearance='docked'] [data-collapsible='icon'] [data-slot='sidebar-gap'] {
+  width: 52px;
+}
+
+/* Compact the brand spacing while preserving the logo and text size. */
+:is([data-variant='floating'] [data-slot='sidebar-inner'], [data-mobile='true'][data-variant='floating']) [data-slot='sidebar-header'].triage-brand-header {
+  padding: 16px 20px 12px;
+}
+
+[data-variant='floating'][data-collapsible='icon'] [data-slot='sidebar-header'].triage-brand-header {
+  padding-inline: 16px;
+}
+
+[data-slot='sidebar-header'].triage-brand-header [data-slot='sidebar-menu-button'] {
+  height: 44px;
+}
+
+[data-slot='sidebar-header'].triage-brand-header [data-slot='sidebar-menu-button'] > div:first-child {
+  width: 44px;
+  height: 44px;
+}
+
+[data-slot='sidebar-header'].triage-brand-header [data-slot='sidebar-menu-button'] > div:last-child {
+  line-height: 1;
+}
+
+/* The content inset starts 12px behind navigation to maintain the card gap.
+   Keep the header's blurred backdrop outside the sidebar surface. */
+@media (min-width: 768px) {
+  .triage-workspace [data-slot='header-backdrop'] {
+    left: 12px;
   }
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* Native scrollbars are hidden; Base UI renders the draggable left thumb. */
+[data-slot='sidebar-content'].sidebar-menu-viewport {
+  direction: ltr;
+  scrollbar-width: none;
 }
 
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
+[data-slot='sidebar-content'].sidebar-menu-viewport::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* A single pill slides beneath the active top-level navigation item. */
+.sidebar-active-indicator {
+  background: var(--floating-sidebar-active);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 16%), inset 0 0 0 1px rgb(255 255 255 / 10%);
+  z-index: 0;
+}
+
+.sliding-sidebar-menu > [data-slot='sidebar-menu-item'],
+.sliding-sidebar-menu > .group\/collapsible {
+  position: relative;
+  z-index: 1;
+}
+
+.triage-workspace .sliding-sidebar-menu [data-sidebar='menu-button'][data-active]:not([data-active='false']),
+[data-mobile='true'] .sliding-sidebar-menu [data-sidebar='menu-button'][data-active]:not([data-active='false']) {
+  background: transparent !important;
+  box-shadow: none;
+}
+
+/* Notification panel floats at the right edge and remains usable at 90% density. */
+[data-slot='sheet-content'].notifications-drawer {
+  top: 14px;
+  bottom: 14px;
+  right: 14px;
+  height: calc(100dvh / var(--desktop-ui-scale, 1) - 28px);
+  width: min(420px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  border-radius: 20px;
+}
+
+
+/* Keep patient identity and bed actions stationary while the case scrolls. */
+@media (min-width: 1024px) {
+  .patient-case-sidebar-content {
+    position: fixed;
+    top: 91px;
+    width: 300px;
+    z-index: 20;
   }
 }

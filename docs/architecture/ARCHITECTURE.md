@@ -1,125 +1,30 @@
-# System Architecture – Folder Structure
+# Kiến trúc hệ thống hiện tại
 
-Cấu trúc monorepo của dự án **AI-Powered Emergency Triage**.
+TriageFlow là monorepo gồm Next.js, FastAPI và PostgreSQL. Mã runtime là nguồn chuẩn.
 
-```text
-AI-Powered-Emergency/
-│
-├── README.md
-├── .gitignore
-├── .env.example
-├── docker-compose.yml
-├── architechtural.md          # Bản gốc cấu trúc (root)
-├── sprint0.md                 # Sprint 0 (root copy)
-│
-├── docs/
-│   ├── proposal/
-│   │   └── PROPOSAL.md
-│   ├── planning/
-│   │   ├── PROJECT_PLAN.md
-│   │   ├── WORKING_AGREEMENT.md
-│   │   └── PRODUCT_BACKLOG.md
-│   ├── requirements/
-│   │   ├── REQUIREMENTS.md
-│   │   ├── USE_CASE.md
-│   │   └── USER_STORIES.md
-│   ├── architecture/
-│   │   ├── SYSTEM_CONTEXT.md
-│   │   ├── ARCHITECTURE.md
-│   │   ├── COMPONENT_DIAGRAM.md
-│   │   ├── SEQUENCE_DIAGRAM.md
-│   │   └── DEPLOYMENT_DIAGRAM.md
-│   ├── database/
-│   │   ├── ERD.md
-│   │   ├── DATABASE_DESIGN.md
-│   │   └── DATABASE_SCHEMA.md
-│   ├── api/
-│   │   └── API_DOCUMENTATION.md
-│   ├── ui/
-│   │   └── UI_DESIGN.md
-│   ├── testing/
-│   │   ├── TEST_PLAN.md
-│   │   ├── TEST_CASES.md
-│   │   └── TEST_REPORT.md
-│   ├── deployment/
-│   │   └── DEPLOYMENT.md
-│   ├── research/
-│   └── sprints/
-│       ├── SPRINT_0.md … SPRINT_6.md
-│
-├── frontend/                  # Next.js + TS + Tailwind + shadcn/ui
-│   ├── public/
-│   ├── src/
-│   │   ├── app/
-│   │   ├── components/
-│   │   ├── features/
-│   │   ├── layouts/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   ├── types/
-│   │   └── assets/
-│   ├── tests/
-│   ├── Dockerfile
-│   └── README.md
-│
-├── backend/                   # FastAPI
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── repositories/
-│   │   ├── middleware/
-│   │   ├── validators/
-│   │   ├── utils/
-│   │   ├── config/
-│   │   └── main.py
-│   ├── tests/
-│   ├── requirements.txt
-│   ├── Dockerfile
-│   └── README.md
-│
-├── ai/                        # Machine Learning
-│   ├── data/
-│   ├── notebooks/
-│   ├── preprocessing/
-│   ├── training/
-│   ├── evaluation/
-│   ├── models/
-│   └── README.md
-│
-├── database/
-│   ├── migrations/
-│   ├── seed/
-│   ├── scripts/
-│   └── README.md
-│
-├── tests/
-│   ├── integration/
-│   ├── e2e/
-│   └── test-data/
-│
-├── scripts/
-│   ├── setup.sh
-│   ├── dev.sh
-│   └── build.sh
-│
-├── docker/
-│
-└── .github/
-    └── workflows/
-        ├── ci.yml
-        └── cd.yml
-```
+## Frontend
 
-## Tech mapping
+- Next.js 16 App Router, React 19, TypeScript và Tailwind CSS 4.
+- Route theo vai trò nằm trong `frontend/src/app/{admin,nurse,doctor,manager}`.
+- `AppShell` cung cấp sidebar, header cố định, ngôn ngữ và menu tài khoản; `theme-color-provider.tsx` đồng bộ chính sách theme hệ thống và tùy chọn người dùng.
+- `proxy.ts`, `auth-provider.tsx` và các route `/api/auth/*` thực hiện bảo vệ phiên đăng nhập.
+- `services/api.ts` gọi backend qua proxy `/api/backend/*`; đường dẫn API tập trung tại `lib/api-routes.ts`.
 
-| Layer      | Stack                                              |
-|------------|----------------------------------------------------|
-| Frontend   | Next.js, React, TypeScript, Tailwind, shadcn/ui    |
-| Backend    | FastAPI, SQLAlchemy, Pydantic, Uvicorn             |
-| Database   | PostgreSQL                                         |
-| AI         | scikit-learn / XGBoost / LightGBM / CatBoost + SHAP|
-| Ops        | Docker Compose, GitHub Actions                     |
+## Backend
+
+- Entrypoint: `backend/app/main.py`.
+- `app/api/routes.py` là router nghiệp vụ duy nhất dưới prefix `/api/v1`.
+- `app/api/dependencies.py` xử lý xác thực và RBAC.
+- `app/repositories/emergency.py` chứa truy cập dữ liệu và transaction nghiệp vụ.
+- `app/schemas/` chứa hợp đồng Pydantic; `app/models/entities.py` ánh xạ 20 bảng.
+- `app/services/ai_service.py` dùng bộ luật tất định; `nlp_service.py` ánh xạ từ khóa bằng biểu thức chính quy.
+
+## Dữ liệu
+
+- PostgreSQL database `ai_emergency`, schema `ai_emergency_research`.
+- Backend chỉ ánh xạ schema hiện có và không gọi `create_all()` khi khởi động.
+- Migration đang dùng nằm trong `database/migrations/`; SQL prototype nằm riêng tại `database/archive/`.
+
+## Luồng yêu cầu
+
+Trình duyệt gọi Next.js. Các yêu cầu nghiệp vụ đi qua `/api/backend/*`, được proxy tới FastAPI. FastAPI kiểm tra JWT/RBAC, thực thi repository transaction và truy cập PostgreSQL. Bộ luật ESI chạy trong tiến trình backend; hiện không có microservice AI, Redis hoặc WebSocket gateway riêng.

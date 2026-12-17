@@ -1,0 +1,7 @@
+node_modules
+.next
+.next-runtime-tests
+.next-verification
+.env*
+playwright-report
+test-results

@@ -1,61 +1,23 @@
-# Environment
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
-
-# Dependencies
-node_modules/
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-*$py.class
-.Python
-*.egg-info/
-.eggs/
+!.env.production.example
+.app-db-secret.tmp
+.tools/
+frontend/.env.local
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/
+**/.ruff_cache/
+**/node_modules/
+**/.next/
+**/.next-runtime-tests/
+**/.next-verification/
+**/test-results/
+**/playwright-report/
+data/
 dist/
-build/
 
-# IDE / OS
-.idea/
-.vscode/
-*.swp
-.DS_Store
-Thumbs.db
+backend/tessdata/*.traineddata
 
-# Next.js
-.next/
-out/
-frontend/.next/
-frontend/out/
-frontend/coverage/
-
-# Python / ML
-*.joblib
-*.pkl
-*.h5
-.ipynb_checkpoints/
-ai/models/*.joblib
-ai/models/*.pkl
-!ai/models/.gitkeep
-
-# Logs & caches
-*.log
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-.npm/
-.cache/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-coverage/
-htmlcov/
-
-# Docker
-docker-data/
-
-# Secrets
-*.pem
-secrets/
+backend/tessdata_best/*.traineddata
