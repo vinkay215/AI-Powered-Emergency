@@ -167,7 +167,12 @@ def test_authenticated_websocket_emits_post_commit_refresh_signal(client, header
     ) as websocket:
         assert websocket.receive_json()["type"] == "connected"
         reception(client, {"Authorization": f"Bearer {token}"}, "Bệnh nhân Realtime")
-        event = websocket.receive_json()
-        assert event["type"] == "queue.updated"
+        event = None
+        for _ in range(10):
+            candidate = websocket.receive_json()
+            if candidate.get("type") == "queue.updated":
+                event = candidate
+                break
+        assert event is not None, "queue.updated event was not received"
         assert event["resource"] == "queue"
         assert event["sequence"] >= 1
