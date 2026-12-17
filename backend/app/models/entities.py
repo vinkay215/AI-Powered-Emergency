@@ -45,6 +45,7 @@ class AiModelSelection(Base):
 
 class User(Entity, Base):
     __tablename__ = "users"
+    __table_args__ = (Index("uq_users_email_lower", text("lower(email)"), unique=True),)
     email: Mapped[str] = mapped_column(String(255), unique=True)
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(ForeignKey("roles.code"), index=True)
