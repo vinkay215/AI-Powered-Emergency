@@ -24,7 +24,7 @@ export default defineConfig({
       timeout: 90000,
       reuseExistingServer: false,
       env: {
-        DATABASE_URL: `sqlite:///${db}`,
+        DATABASE_URL: process.env.E2E_DATABASE_URL || `sqlite:///${db}`,
         ENVIRONMENT: 'test',
         SEED_DEMO: 'true',
         CORS_ORIGINS: 'http://localhost:3011'
