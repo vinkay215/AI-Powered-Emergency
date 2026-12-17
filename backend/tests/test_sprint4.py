@@ -1,4 +1,4 @@
-def reception(client, auth, name="Bệnh nhân Sprint 4"):
+def reception(client, auth, name="Bệnh nhân Sprint"):
     response = client.post(
         "/api/v1/emergency-receptions",
         headers=auth,
@@ -30,7 +30,7 @@ def test_critical_alert_is_deduplicated_updated_and_resolved(client, headers):
     assert matching[0]["reason"] == "Đánh giá lại mức ưu tiên"
     assert matching[0]["status"] == "active"
     assert matching[0]["visit_code"] == visit["visit_code"]
-    assert matching[0]["patient_name"] == "Bệnh nhân Sprint 4"
+    assert matching[0]["patient_name"] == "Bệnh nhân Sprint"
     assert matching[0]["patient_code"] == visit["patient_code"]
 
     response = client.post(
@@ -166,7 +166,7 @@ def test_authenticated_websocket_emits_post_commit_refresh_signal(client, header
         headers={"origin": "http://localhost:3000"},
     ) as websocket:
         assert websocket.receive_json()["type"] == "connected"
-        reception(client, headers("nurse"), "Bệnh nhân Realtime")
+        reception(client, {"Authorization": f"Bearer {token}"}, "Bệnh nhân Realtime")
         event = websocket.receive_json()
         assert event["type"] == "queue.updated"
         assert event["resource"] == "queue"
