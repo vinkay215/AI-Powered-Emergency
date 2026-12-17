@@ -42,7 +42,7 @@ def test_upgrade_preserves_existing_records_and_matches_metadata(tmp_path):
         assert (
             connection.scalar(text("SELECT full_name FROM patients WHERE id='existing-patient'")) == "Existing patient"
         )
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "011_patient_identity_ocr"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "013_staff_session_monitoring"
         assert (
             connection.scalar(text("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='email_campaigns'"))
             == 1
