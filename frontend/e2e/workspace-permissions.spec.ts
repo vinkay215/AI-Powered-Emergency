@@ -5,7 +5,7 @@ async function login(page: Page, role: 'admin' | 'nurse' | 'doctor') {
   await page.goto('/dang-nhap')
   await page.getByLabel('Email', { exact: true }).fill(`${role}@triageflow.local`)
   await page.getByLabel('Mật khẩu', { exact: true }).fill(`${role[0].toUpperCase()}${role.slice(1)}123!demo`)
-  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page).toHaveURL(new RegExp(`/${role}$`))
 }
 
