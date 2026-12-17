@@ -184,9 +184,10 @@ test('queue and critical alerts update through WebSocket without reloading', asy
   })
 
   expect(review.status()).toBe(201)
-  await expect(page.getByText('ESI 1 cần ưu tiên xử lý', { exact: true }).first()).toBeVisible({
+  await expect(page.getByText('Cần ưu tiên xử lý', { exact: true }).first()).toBeVisible({
     timeout: 5000
   })
+  await expect(page.getByText('ESI 1', { exact: true }).first()).toBeVisible()
   await expect(page.getByText(patientName, { exact: true })).toBeVisible()
 })
 
