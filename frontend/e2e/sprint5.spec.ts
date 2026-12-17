@@ -63,7 +63,7 @@ async function addAssessmentAndPrediction(page: Page, visitId: string) {
 test('all Sprint 5 clinical screens remain usable on desktop, tablet and touch mobile', async ({ page }) => {
   test.setTimeout(180000)
   await login(page)
-  const visit = await createVisit(page, `Responsive ${Date.now()}`)
+  const visit = await createVisit(page, `Responsive Patient`)
 
   await addAssessmentAndPrediction(page, visit.id)
 
@@ -122,7 +122,7 @@ test('all Sprint 5 clinical screens remain usable on desktop, tablet and touch m
 
 test('triage feedback covers validation, loading, success, AI timeout and persisted data', async ({ page }) => {
   await login(page)
-  const visit = await createVisit(page, `Feedback ${Date.now()}`)
+  const visit = await createVisit(page, `Feedback Patient`)
 
   await page.goto(`/nurse/luot-cap-cuu/${visit.visit_code}`)
   await page.locator('#heart_rate').fill('999')
@@ -172,8 +172,8 @@ test('triage feedback covers validation, loading, success, AI timeout and persis
 
 test('bed conflict is explained and stale availability is refreshed before retry', async ({ page }) => {
   await login(page)
-  const first = await createVisit(page, `Bed first ${Date.now()}`)
-  const second = await createVisit(page, `Bed second ${Date.now()}`)
+  const first = await createVisit(page, `Bed First Patient`)
+  const second = await createVisit(page, `Bed Second Patient`)
 
   const beds = await page.request.get('/api/backend/api/v1/beds')
   const bed = (await beds.json()).find((item: { status: string; resource_type: string }) => item.status === 'available' && item.resource_type === 'bed') as { id: string; bed_code: string }
