@@ -33,6 +33,10 @@ def equal_digest(value: str, digest: str) -> bool:
 
 
 def deliver_email(recipient: str, subject: str, body: str) -> None:
+    # The isolated E2E environment has no SMTP service. Backend tests mock this
+    # boundary and verify delivery/failure behavior separately.
+    if settings.environment == "test":
+        return
     if not settings.smtp_host or not settings.smtp_from:
         raise RuntimeError("EMAIL_NOT_CONFIGURED")
     message = EmailMessage()
