@@ -25,7 +25,7 @@ export function SlidingSidebarMenu({ children }: { children: ReactNode }) {
 
     media.add({ all: '(min-width: 0px)', reduced: '(prefers-reduced-motion: reduce)' }, context => {
       const move = context.add('move', () => {
-        const active = root.querySelector<HTMLElement>('[data-slot="sidebar-menu-button"][data-active]:not([data-active="false"])')
+        const active = root.querySelector<HTMLElement>('[data-sidebar="menu-button"][data-active]:not([data-active="false"])')
 
         if (!active) {
           gsap.set(pill, { opacity: 0 })

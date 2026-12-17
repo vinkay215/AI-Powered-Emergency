@@ -15,21 +15,19 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { api } from '@/lib/api'
+import { getBedZoneLabel, getStatusLabel, useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { Bed, Detail, Role, Visit } from './types'
-import { bedZoneLabels } from './types'
-import { Message } from './ui'
-import { EsiBadge } from './ui'
+import { Message, EsiBadge } from './ui'
 
-const zones = [
-  { code: 'Resus', name: bedZoneLabels.Resus, description: 'G01–G04', accent: 'bg-rose-500' },
-  { code: 'Acute', name: bedZoneLabels.Acute, description: 'G05–G14', accent: 'bg-sky-500' },
-  { code: 'Observation', name: bedZoneLabels.Observation, description: 'G15–G20', accent: 'bg-violet-500' }
+const zoneConfig = [
+  { code: 'Resus', description: 'G01–G04', accent: 'bg-rose-500' },
+  { code: 'Acute', description: 'G05–G14', accent: 'bg-sky-500' },
+  { code: 'Observation', description: 'G15–G20', accent: 'bg-violet-500' }
 ] as const
 
 const states = {
   available: {
-    label: 'Trống',
     icon: CircleCheck,
     dot: 'bg-[#dcfce7]',
     tone: 'text-emerald-700 dark:text-emerald-400',
@@ -37,7 +35,6 @@ const states = {
     iconTone: 'text-green-700 dark:text-emerald-400'
   },
   occupied: {
-    label: 'Có bệnh nhân',
     icon: Users,
     dot: 'bg-sky-200',
     tone: 'text-sky-800 dark:text-sky-300',
@@ -45,7 +42,6 @@ const states = {
     iconTone: 'text-sky-700 dark:text-sky-300'
   },
   cleaning: {
-    label: 'Vệ sinh',
     icon: BrushCleaning,
     dot: 'bg-amber-100',
     tone: 'text-amber-700 dark:text-amber-400',
@@ -53,7 +49,6 @@ const states = {
     iconTone: 'text-amber-600'
   },
   reserved: {
-    label: 'Dự phòng',
     icon: LockKeyhole,
     dot: 'bg-slate-400',
     tone: 'text-slate-700 dark:text-slate-300',
@@ -81,6 +76,8 @@ export function BedMap({
   onStatusChange?: (bed: Bed, status: 'available' | 'cleaning') => Promise<void>
   selection?: { selectedId: string | null; onSelect: (bed: Bed) => void; disabled?: boolean }
 }) {
+  const locale = useLocale()
+  const en = locale === 'en'
   const router = useRouter()
   const [opening, setOpening] = useState<string | null>(null)
   const [updating, setUpdating] = useState<string | null>(null)
@@ -130,7 +127,7 @@ export function BedMap({
 
       router.push('/' + role + '/luot-cap-cuu/' + visit.visit_code)
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Không mở được hồ sơ ca')
+      setError(error instanceof Error ? error.message : (en ? 'Unable to open case record' : 'Không mở được hồ sơ ca'))
     } finally {
       setOpening(null)
     }
@@ -149,18 +146,21 @@ export function BedMap({
 
   function resourceTile(resource: Bed) {
     const state = states[resource.status as keyof typeof states] ?? states.reserved
+    const stateLabel = resource.status === 'occupied'
+      ? (en ? 'Occupied' : 'Có bệnh nhân')
+      : getStatusLabel(resource.status, locale)
     const Icon = resource.status === 'available' || resource.status === 'occupied' ? BedDouble : state.icon
     const patient = visits.find(visit => visit.id === resource.visit_id)
-    const kind = resource.resource_type === 'room' ? 'Phòng' : 'Giường'
+    const kind = resource.resource_type === 'room' ? (en ? 'Room' : 'Phòng') : (en ? 'Bed' : 'Giường')
     const patientName = resource.patient_name ?? patient?.patient_name
-    const label = `${kind} ${resource.bed_code} · ${state.label}${patientName ? ` · ${patientName}${resource.patient_code ? ` (${resource.patient_code})` : ''}${resource.esi ? ` · ESI ${resource.esi}` : ''}` : ''}`
+    const label = `${kind} ${resource.bed_code} · ${stateLabel}${patientName ? ` · ${patientName}${resource.patient_code ? ` (${resource.patient_code})` : ''}${resource.esi ? ` · ESI ${resource.esi}` : ''}` : ''}`
 
     const content = (
       <>
         <Icon className={cn('size-5', state.iconTone)} />
         <span className={cn('text-center text-[11px] font-medium tabular-nums', state.tone)}>{resource.bed_code}</span>
         {resource.visit_id && !selection && <>
-          <span className='line-clamp-2 w-full text-center text-[11px] font-semibold leading-tight text-sky-950 dark:text-sky-100'>{patientName ?? 'Đang tải bệnh nhân'}</span>
+          <span className='line-clamp-2 w-full text-center text-[11px] font-semibold leading-tight text-sky-950 dark:text-sky-100'>{patientName ?? (en ? 'Loading patient' : 'Đang tải bệnh nhân')}</span>
           <EsiBadge value={resource.esi} className='max-w-full px-1.5 py-0.5 text-[10px]' />
           <ArrowUpRight className='absolute right-1.5 top-1.5 size-3 text-sky-600' aria-hidden='true' />
         </>}
@@ -168,9 +168,9 @@ export function BedMap({
     )
 
     const tile = cn(
-      'relative flex h-[68px] w-full min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-transparent p-2 text-left transition-colors hover:border-primary',
+      'relative flex h-28 w-full min-w-0 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-transparent p-2 text-left transition-colors hover:border-primary',
       state.tile,
-      resource.visit_id && !selection && 'min-h-28 flex-col gap-1.5 py-2.5',
+      resource.visit_id && !selection && 'gap-1 py-2',
       normalizedQuery && matches.some(bed => bed.id === resource.id) && 'ring-2 ring-primary ring-offset-1 ring-offset-card'
     )
 
@@ -178,7 +178,7 @@ export function BedMap({
       const selectable = resource.status === 'available' && !resource.visit_id
 
       return (
-        <Button key={resource.id} type='button' variant='ghost' aria-label={`${kind} ${resource.bed_code} · ${state.label}`} aria-pressed={selection.selectedId === resource.id} disabled={!selectable || selection.disabled} onClick={() => selection.onSelect(resource)} className={cn(tile, 'h-[68px] disabled:opacity-50', selection.selectedId === resource.id && 'ring-2 ring-primary ring-offset-2 ring-offset-card')}>
+        <Button key={resource.id} type='button' variant='ghost' aria-label={`${kind} ${resource.bed_code} · ${stateLabel}`} aria-pressed={selection.selectedId === resource.id} disabled={!selectable || selection.disabled} onClick={() => selection.onSelect(resource)} className={cn(tile, 'h-[68px] disabled:opacity-50', selection.selectedId === resource.id && 'ring-2 ring-primary ring-offset-2 ring-offset-card')}>
           {content}
           {selection.selectedId === resource.id && <CircleCheck className='absolute top-1.5 right-1.5 size-3.5 text-primary' />}
         </Button>
@@ -190,7 +190,7 @@ export function BedMap({
         <Button
           key={resource.id}
           variant='ghost'
-          aria-label={`${label} · mở hồ sơ`}
+          aria-label={`${label} · ${en ? 'open record' : 'mở hồ sơ'}`}
           onMouseEnter={event => void showPatient(resource, event.clientX, event.clientY)}
           onMouseMove={event => {
             const { clientX: x, clientY: y } = event
@@ -206,7 +206,7 @@ export function BedMap({
           onBlur={() => setHover(null)}
           disabled={opening !== null}
           onClick={() => void openBed(resource)}
-          className={cn(tile, 'h-auto whitespace-normal')}
+          className={cn(tile, 'whitespace-normal')}
         >
           {content}
         </Button>
@@ -219,7 +219,7 @@ export function BedMap({
           <ContextMenu.Trigger
             role='group'
             tabIndex={0}
-            aria-label={`${label} · nhấn chuột phải hoặc Shift+F10 để đổi trạng thái`}
+            aria-label={`${label} · ${en ? 'right-click or press Shift+F10 to change status' : 'nhấn chuột phải hoặc Shift+F10 để đổi trạng thái'}`}
             className={cn(tile, 'outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30')}
             onKeyDown={event => {
               if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
@@ -257,7 +257,7 @@ export function BedMap({
                         className='focus:bg-accent focus:text-accent-foreground flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-disabled:opacity-50'
                       >
                         <StatusIcon className='size-4' />
-                        {status === 'available' ? 'Đánh dấu trống' : 'Chuyển sang vệ sinh'}
+                        {status === 'available' ? (en ? 'Mark available' : 'Đánh dấu trống') : (en ? 'Mark cleaning' : 'Chuyển sang vệ sinh')}
                       </ContextMenu.Item>
                     )
                   })}
@@ -284,50 +284,51 @@ export function BedMap({
             <div className='flex items-start justify-between gap-3 px-3.5 py-3'>
               <div className='min-w-0'>
                 <p className='text-sm font-semibold leading-snug'>{hover.patient.patient_name}</p>
-                <p className='mt-1 text-[11px] font-medium tabular-nums text-muted-foreground'>{hover.patient.patient_code || 'Chưa có mã bệnh nhân'}</p>
+                <p className='mt-1 text-[11px] font-medium tabular-nums text-muted-foreground'>{hover.patient.patient_code || (en ? 'No patient ID' : 'Chưa có mã bệnh nhân')}</p>
               </div>
               <div className='shrink-0'><EsiBadge value={hover.patient.final_esi} /></div>
             </div>
             <div className='border-t border-border/40 bg-muted/20 px-3.5 py-3'>
-              <p className='text-[10px] font-medium uppercase tracking-wide text-muted-foreground'>Lý do nhập viện</p>
-              <p className='mt-1 text-xs leading-relaxed break-words'>{hover.patient.chief_complaint || 'Chưa ghi nhận'}</p>
+              <p className='text-[10px] font-medium uppercase tracking-wide text-muted-foreground'>{en ? 'Chief Complaint' : 'Lý do nhập viện'}</p>
+              <p className='mt-1 text-xs leading-relaxed break-words'>{hover.patient.chief_complaint || (en ? 'Not recorded' : 'Chưa ghi nhận')}</p>
             </div>
-          </> : <p className='p-3.5 text-xs text-muted-foreground'>{hover.failed ? 'Không tải được thông tin bệnh nhân.' : 'Đang tải thông tin bệnh nhân…'}</p>}
+          </> : <p className='p-3.5 text-xs text-muted-foreground'>{hover.failed ? (en ? 'Unable to load patient info.' : 'Không tải được thông tin bệnh nhân.') : (en ? 'Loading patient info…' : 'Đang tải thông tin bệnh nhân…')}</p>}
         </div>, document.body
       )}
       <CardHeader className='gap-0 border-b px-3 py-2.5'>
-        <CardTitle className='text-base tracking-tight'>Sơ đồ giường Khoa Cấp cứu</CardTitle>
+        <CardTitle className='text-base tracking-tight'>{en ? 'Emergency Department Bed Map' : 'Sơ đồ giường Khoa Cấp cứu'}</CardTitle>
       </CardHeader>
       {!selection && <div className='space-y-2 border-b px-3 py-3'>
-        <label htmlFor='bed-patient-search' className='sr-only'>Tìm bệnh nhân trong giường</label>
+        <label htmlFor='bed-patient-search' className='sr-only'>{en ? 'Find patient in beds' : 'Tìm bệnh nhân trong giường'}</label>
         <div className='relative'>
           <Search className='pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' aria-hidden='true' />
-          <Input id='bed-patient-search' value={query} onChange={event => setQuery(event.target.value)} placeholder='Tìm tên, mã bệnh nhân, mã lượt hoặc số giường…' className='pl-9' />
+          <Input id='bed-patient-search' value={query} onChange={event => setQuery(event.target.value)} placeholder={en ? 'Search patient name, ID, visit code, or bed…' : 'Tìm tên, mã bệnh nhân, mã lượt hoặc số giường…'} className='pl-9' />
         </div>
         {normalizedQuery && <div role='status' className='space-y-1.5'>
-          <p className='text-xs text-muted-foreground'>{matches.length ? `Tìm thấy ${matches.length} bệnh nhân` : 'Không tìm thấy bệnh nhân đang nằm giường phù hợp.'}</p>
+          <p className='text-xs text-muted-foreground'>{matches.length ? (en ? `Found ${matches.length} patients` : `Tìm thấy ${matches.length} bệnh nhân`) : (en ? 'No matching patients in beds.' : 'Không tìm thấy bệnh nhân đang nằm giường phù hợp.')}</p>
           {matches.map(bed => <button key={bed.id} type='button' onClick={() => void openBed(bed)} className='flex w-full items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2 text-left text-sm transition-colors hover:border-primary/40 hover:bg-primary/5'>
-            <span className='min-w-0'><span className='block truncate font-medium'>{bed.patient_name}</span><span className='block truncate text-xs text-muted-foreground'>{bed.patient_code} · {bed.resource_type === 'room' ? 'Phòng' : 'Giường'} {bed.bed_code}</span></span>
+            <span className='min-w-0'><span className='block truncate font-medium'>{bed.patient_name}</span><span className='block truncate text-xs text-muted-foreground'>{bed.patient_code} · {bed.resource_type === 'room' ? (en ? 'Room' : 'Phòng') : (en ? 'Bed' : 'Giường')} {bed.bed_code}</span></span>
             <EsiBadge value={bed.esi} className='shrink-0 text-[10px]' />
           </button>)}
         </div>}
       </div>}
       <CardContent className='space-y-2 px-3 py-2.5'>
         {error && <Message text={error} error />}
-        {zones.map((zone, index) => {
+        {zoneConfig.map((zone, index) => {
+          const zoneName = getBedZoneLabel(zone.code, locale)
           const zoneBeds = bedResources.filter(b => b.zone === zone.code)
           const free = zoneBeds.filter(b => b.status === 'available').length
 
           return (
             <div key={zone.code}>
               <section
-                aria-label={'Khu ' + zone.name}
+                aria-label={`${en ? 'Zone' : 'Khu'} ${zoneName}`}
                 className='rounded-xl border-0 bg-transparent py-2'
               >
               <div className='mb-4 flex flex-wrap items-center justify-between gap-2'>
                 <div className='flex items-center gap-2.5'>
                   <span className={cn('size-2 rounded-full', zone.accent)} />
-                  <h3 className='text-sm font-semibold'>{zone.name}</h3>
+                  <h3 className='text-sm font-semibold'>{zoneName}</h3>
                   <span className='text-muted-foreground text-xs'>{zone.description}</span>
                 </div>
                 <Badge
@@ -341,30 +342,30 @@ export function BedMap({
                         : 'border-muted-foreground/20 bg-muted/40 text-muted-foreground'
                   )}
                 >
-                  {free}/{zoneBeds.length} trống
+                  {free}/{zoneBeds.length} {en ? 'free' : 'trống'}
                 </Badge>
               </div>
               <div className='grid grid-cols-2 gap-2 min-[400px]:grid-cols-4 lg:grid-cols-5'>
                 {zoneBeds.map(resourceTile)}
               </div>
               </section>
-              {index < zones.length - 1 && <div className='h-px bg-border/60' aria-hidden='true' />}
+              {index < zoneConfig.length - 1 && <div className='h-px bg-border/60' aria-hidden='true' />}
             </div>
           )
         })}
         {roomResources.length > 0 && (
           <section
-            aria-label='Phòng điều trị'
+            aria-label={en ? 'Treatment Rooms' : 'Phòng điều trị'}
             className='rounded-xl border-0 bg-transparent py-2'
           >
             <div className='mb-4 flex flex-wrap items-center justify-between gap-2'>
               <div className='flex items-center gap-2.5'>
                 <span className='size-2 rounded-full bg-teal-500' />
-                <h3 className='text-sm font-semibold'>Phòng điều trị</h3>
+                <h3 className='text-sm font-semibold'>{en ? 'Treatment Rooms' : 'Phòng điều trị'}</h3>
                 <span className='text-muted-foreground text-xs'>P01–P{String(roomResources.length).padStart(2, '0')}</span>
               </div>
               <Badge variant='outline' className='font-semibold'>
-                {roomResources.filter(room => room.status === 'available').length}/{roomResources.length} trống
+                {roomResources.filter(room => room.status === 'available').length}/{roomResources.length} {en ? 'free' : 'trống'}
               </Badge>
             </div>
             <div className='grid grid-cols-2 gap-2 min-[400px]:grid-cols-4 lg:grid-cols-5'>
@@ -373,8 +374,10 @@ export function BedMap({
           </section>
         )}
       </CardContent>
-      <CardDescription className='flex min-h-8 items-center justify-center px-4 py-2 text-center text-[10px]'>
-        {bedResources.length} giường · 3 phân khu · {available} giường sẵn sàng
+      <CardDescription className='flex min-h-8 items-center justify-center px-4 py-2 text-center text-xs'>
+        {en
+          ? `${bedResources.length} beds · 3 zones · ${available} beds available`
+          : `${bedResources.length} giường · 3 phân khu · ${available} giường sẵn sàng`}
       </CardDescription>
     </Card>
   )

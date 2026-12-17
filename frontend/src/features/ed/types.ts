@@ -1,4 +1,5 @@
 import type { Role } from '@/lib/session'
+import { getLocale, type Locale } from '@/lib/i18n'
 
 export type { Role }
 export type View =
@@ -87,6 +88,7 @@ export type Patient = {
   full_name: string
   age: number
   gender: string
+  identity_unknown: boolean
   phone: string | null
 }
 export type Vital = {
@@ -177,6 +179,13 @@ export const statusLabels: Record<string, string> = {
   cleaning: 'Vệ sinh',
   reserved: 'Dự phòng'
 }
+export const visitStatusTone: Record<string, string> = {
+  intake: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300',
+  awaiting_review: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+  in_treatment: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+  completed: 'bg-muted text-muted-foreground'
+}
+export const bedBadgeTone = 'border-0 bg-indigo-50 text-indigo-700 tabular-nums dark:bg-indigo-950/40 dark:text-indigo-300'
 export const dispositions: Record<string, string> = {
   discharged_home: 'Xuất viện (về nhà)',
   admitted: 'Nhập viện',
@@ -184,4 +193,48 @@ export const dispositions: Record<string, string> = {
   left_ama: 'Tự ý bỏ về',
   deceased: 'Tử vong'
 }
-export const dateTime = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+export const dateTime = (value: string, locale: Locale = getLocale()) =>
+  new Date(value).toLocaleString(locale === 'en' ? 'en-GB' : 'vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric'
+  })
+
+const ONE_DAY_MS = 86_400_000
+
+export function isWithinOneDay(value: string) {
+  const timestamp = Date.parse(value)
+
+  if (Number.isNaN(timestamp)) return false
+
+  const elapsedMs = Date.now() - timestamp
+
+  return elapsedMs >= -5_000 && elapsedMs < ONE_DAY_MS
+}
+
+/** Format recent timestamps (< 1 day) relatively; older ones fall back to full date/time. */
+export function relativeDateTime(value: string, locale: Locale = getLocale()) {
+  const timestamp = Date.parse(value)
+
+  if (Number.isNaN(timestamp)) return locale === 'en' ? 'No timestamp' : 'Chưa có thời gian'
+
+  const elapsedMs = Date.now() - timestamp
+
+  if (elapsedMs < -5_000 || elapsedMs >= ONE_DAY_MS) return dateTime(value, locale)
+
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1000))
+
+  if (seconds < 60) return locale === 'en' ? 'Just now' : 'Vừa xong'
+  if (seconds < 3600) {
+    const mins = Math.floor(seconds / 60)
+
+    return locale === 'en' ? `${mins} min ago` : `${mins} phút trước`
+  }
+
+  const hrs = Math.floor(seconds / 3600)
+
+  return locale === 'en' ? `${hrs} hr ago` : `${hrs} giờ trước`
+}

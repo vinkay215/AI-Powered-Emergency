@@ -5,7 +5,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.models.entities import TriageAssessment, TriagePrediction
 from app.schemas.contracts import VitalInput
-from app.repositories.emergency import get_visit, audit, prediction_read, sync_critical_alert
+from app.repositories.emergency import get_visit, audit, prediction_read, sync_critical_alert, sync_ai_review_alert
 from app.services.realtime import queue_event
 from app.services.ai_service import esi_service
 
@@ -78,6 +78,7 @@ def predict_assessment(db, actor, assessment_id, model=None):
         prediction.id,
         {"assessment_id": assessment.id, "predicted_esi": prediction.predicted_esi},
     )
+    sync_ai_review_alert(db, visit, prediction.predicted_esi)
     sync_critical_alert(
         db,
         actor,

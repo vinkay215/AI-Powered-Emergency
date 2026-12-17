@@ -17,7 +17,23 @@ export function useEdRealtime(onRefresh: () => Promise<void>) {
     let socket: WebSocket | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null
     let retryDelay = 1000
+    let hadInteraction = false
+
+    const markInteraction = () => {
+      hadInteraction = true
+    }
+
+    window.addEventListener('pointerdown', markInteraction, { passive: true })
+    window.addEventListener('keydown', markInteraction, { passive: true })
+    window.addEventListener('scroll', markInteraction, { passive: true })
+
+    const sendHeartbeat = (activeFlag: boolean) => {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'heartbeat', active: activeFlag }))
+      }
+    }
 
     const scheduleRefresh = () => {
       if (refreshTimer) clearTimeout(refreshTimer)
@@ -43,6 +59,8 @@ export function useEdRealtime(onRefresh: () => Promise<void>) {
       socket.onopen = () => {
         retryDelay = 1000
         setStatus('connected')
+        sendHeartbeat(true)
+        hadInteraction = false
         scheduleRefresh()
       }
 
@@ -68,6 +86,13 @@ export function useEdRealtime(onRefresh: () => Promise<void>) {
 
     connect()
 
+    heartbeatTimer = setInterval(() => {
+      if (socket?.readyState === WebSocket.OPEN) {
+        sendHeartbeat(hadInteraction)
+        hadInteraction = false
+      }
+    }, 30000)
+
     const fallbackPoll = setInterval(() => {
       if (socket?.readyState !== WebSocket.OPEN) {
         setStatus('offline')
@@ -77,6 +102,10 @@ export function useEdRealtime(onRefresh: () => Promise<void>) {
 
     return () => {
       disposed = true
+      window.removeEventListener('pointerdown', markInteraction)
+      window.removeEventListener('keydown', markInteraction)
+      window.removeEventListener('scroll', markInteraction)
+      if (heartbeatTimer) clearInterval(heartbeatTimer)
       clearInterval(fallbackPoll)
       if (retryTimer) clearTimeout(retryTimer)
       if (refreshTimer) clearTimeout(refreshTimer)

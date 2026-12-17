@@ -83,6 +83,7 @@ class Patient(Entity, Base):
     date_of_birth: Mapped[date | None] = mapped_column(Date)
     phone: Mapped[str | None] = mapped_column(String(30))
     address: Mapped[str | None] = mapped_column(String(500))
+    identity_unknown: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     identity_data_enc: Mapped[str | None] = mapped_column(Text)
     national_id_hash: Mapped[str | None] = mapped_column(String(64))
     insurance_id_hash: Mapped[str | None] = mapped_column(String(64))
@@ -96,6 +97,10 @@ class AuthSession(Entity, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disconnected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    device_label: Mapped[str | None] = mapped_column(String(160))
 
 
 class PasswordResetChallenge(Entity, Base):
@@ -155,6 +160,7 @@ class EmergencyContact(Entity, Base):
     name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(30))
     relationship_type: Mapped[str] = mapped_column(String(60))
+    identity_data_enc: Mapped[str | None] = mapped_column(Text)
 
 
 class EmergencyVisit(Entity, Base):

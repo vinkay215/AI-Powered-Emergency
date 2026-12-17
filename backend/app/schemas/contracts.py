@@ -1,5 +1,6 @@
 from datetime import date
 import re
+import unicodedata
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator, field_validator
 from app.services.account_security import strong_password
@@ -8,6 +9,15 @@ Password = Annotated[str, StringConstraints(strip_whitespace=False)]
 EMAIL_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9._%+\-]*[A-Za-z0-9])?@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$"
 )
+
+
+def normalize_person_name(value: str) -> str:
+    normalized = " ".join(unicodedata.normalize("NFC", value).split())
+    if len(normalized) < 2 or len(normalized) > 120:
+        raise ValueError("PATIENT_NAME_INVALID")
+    if not all(ch.isalpha() or ch == " " for ch in normalized):
+        raise ValueError("PATIENT_NAME_INVALID")
+    return normalized
 
 
 def normalize_email(value: str) -> str:
@@ -81,6 +91,7 @@ class ContactInput(Contract):
     name: str = Field(min_length=2, max_length=120)
     phone: str = Field(min_length=3, max_length=30)
     relationship_type: str = Field(max_length=60)
+    national_id: str | None = Field(default=None, min_length=9, max_length=12, pattern=r"^[0-9]{9,12}$")
 
 
 class IdentityDocumentsInput(Contract):
@@ -104,6 +115,7 @@ class PatientCreate(Contract):
     date_of_birth: date | None = None
     phone: str | None = Field(default=None, max_length=30)
     address: str | None = Field(default=None, max_length=500)
+    identity_unknown: bool = False
     contacts: list[ContactInput] = Field(default_factory=list, max_length=5)
     identity_documents: IdentityDocumentsInput | None = None
 
@@ -111,6 +123,55 @@ class PatientCreate(Contract):
     def birth_date(self):
         if self.date_of_birth and self.date_of_birth > date.today():
             raise ValueError("Ngày sinh không thể trong tương lai")
+        if self.identity_unknown:
+            self.full_name = "Chưa xác định danh tính"
+            self.gender = "unknown"
+            self.date_of_birth = None
+            self.phone = None
+            self.address = None
+            self.identity_documents = None
+            if len(self.contacts) != 1:
+                raise ValueError("UNKNOWN_PATIENT_GUARDIAN_REQUIRED")
+            guardian = self.contacts[0]
+            guardian.relationship_type = "Người giám hộ"
+            if (
+                not guardian.name.strip()
+                or not re.fullmatch(r"0[0-9]{9,10}", guardian.phone.strip())
+                or not guardian.national_id
+            ):
+                raise ValueError("UNKNOWN_PATIENT_GUARDIAN_REQUIRED")
+        else:
+            self.full_name = normalize_person_name(self.full_name)
+        return self
+
+
+class PatientUpdate(Contract):
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    age: int | None = Field(default=None, ge=0, le=130)
+    gender: Literal["M", "F", "other", "unknown"] | None = None
+    date_of_birth: date | None = None
+    phone: str | None = Field(default=None, max_length=30)
+    address: str | None = Field(default=None, max_length=500)
+    identity_unknown: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_patient_update(self):
+        if not self.model_fields_set:
+            raise ValueError("PATIENT_UPDATE_EMPTY")
+        if self.date_of_birth and self.date_of_birth > date.today():
+            raise ValueError("Ngày sinh không thể trong tương lai")
+        if self.identity_unknown:
+            self.full_name = "Chưa xác định danh tính"
+            self.gender = "unknown"
+            self.date_of_birth = None
+            self.phone = None
+            self.address = None
+            self.model_fields_set.update({"full_name", "gender", "date_of_birth", "phone", "address"})
+        else:
+            if self.full_name is not None:
+                self.full_name = normalize_person_name(self.full_name)
+            if self.identity_unknown is False and self.date_of_birth is None:
+                raise ValueError("PATIENT_DATE_OF_BIRTH_REQUIRED")
         return self
 
 

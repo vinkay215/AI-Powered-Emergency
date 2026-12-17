@@ -45,7 +45,10 @@ export default async function WorkspacePage({
 
   if (!view || (detail && (section.length !== 2 || !section[1])) || (!detail && section.length > 1)) notFound()
   if (view === 'ai' && user.role !== 'admin') redirect(`/${role}?reason=forbidden`)
-  if (view === 'beds' && user.role !== 'admin' && !user.permissions.includes('bed.assign')) redirect(`/${role}?reason=forbidden`)
+
+  if (view === 'beds' && user.role !== 'admin' && user.role !== 'doctor' && !user.permissions.includes('bed.assign')) {
+    redirect(`/${role}?reason=forbidden`)
+  }
 
   if (['users', 'audit', 'roles'].includes(view) && !['admin', 'manager'].includes(user.role)) {
     redirect(`/${role}?reason=forbidden`)

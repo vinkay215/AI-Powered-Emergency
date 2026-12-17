@@ -38,7 +38,8 @@ test('admin views other workspaces while only nurses control beds', async ({ pag
   await page.goto(`/doctor/luot-cap-cuu/${visit.visit_code}`)
   await expect(page.getByText('Giường & điều phối')).toHaveCount(0)
   await page.goto('/doctor/giuong')
-  await expect(page).toHaveURL(/\/doctor\?reason=forbidden$/)
+  await expect(page.getByText('Sơ đồ giường Khoa Cấp cứu')).toBeVisible()
+  await expect(page.getByText('Chỉnh trạng thái nhanh')).toHaveCount(0)
 
   await logout(page)
   await login(page, 'admin')

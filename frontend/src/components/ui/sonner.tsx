@@ -64,7 +64,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }
       toastOptions={{
         classNames: {
-          toast: 'cn-toast cursor-pointer'
+          toast: 'cn-toast cursor-pointer pr-9!',
+          closeButton:
+            'left-auto! right-2.5! top-2.5! translate-x-0! translate-y-0! transform-none! size-6! rounded-md! border-0! bg-transparent! shadow-none! opacity-65 transition-opacity hover:opacity-100 hover:bg-black/5! dark:hover:bg-white/10!'
         }
       }}
       {...props}

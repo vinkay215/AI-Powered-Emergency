@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { setLocale, useLocale, type Locale } from '@/lib/i18n'
 
 type Props = {
   trigger: ReactElement
@@ -19,7 +20,7 @@ type Props = {
 }
 
 const LanguageDropdown = ({ defaultOpen, align, trigger }: Props) => {
-  const [language, setLanguage] = useState('vietnamese')
+  const locale = useLocale()
   const [open, setOpen] = useState(defaultOpen ?? false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
 
@@ -36,13 +37,13 @@ const LanguageDropdown = ({ defaultOpen, align, trigger }: Props) => {
           <DropdownMenuTrigger render={trigger} />
         </TooltipTrigger>
         <TooltipContent side='bottom' sideOffset={10} collisionAvoidance={{ side: 'none' }}>
-          Ngôn ngữ
+          {locale === 'en' ? 'Language' : 'Ngôn ngữ'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent className='w-32' align={align || 'end'}>
-        <DropdownMenuRadioGroup value={language} onValueChange={setLanguage}>
-          <DropdownMenuRadioItem value='vietnamese'>Tiếng Việt</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value='english'>English</DropdownMenuRadioItem>
+        <DropdownMenuRadioGroup value={locale} onValueChange={value => setLocale(value as Locale)}>
+          <DropdownMenuRadioItem value='vi'>Tiếng Việt</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value='en'>English</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

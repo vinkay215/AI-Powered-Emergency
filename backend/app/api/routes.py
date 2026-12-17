@@ -27,6 +27,8 @@ from app.core.security import (
     create_token,
     permissions_for,
 )
+from app.core.audit_errors import build_error_payload, extract_entity_id
+from app.core.request_context import current_request_id
 from app.models.entities import (
     Patient,
     EmergencyVisit,
@@ -49,6 +51,7 @@ from app.models.entities import (
 from app.schemas.contracts import (
     LoginRequest,
     PatientCreate,
+    PatientUpdate,
     VisitCreate,
     ReceptionCreate,
     TriageCreate,
@@ -78,8 +81,9 @@ from app.services.email_templates import (
     password_reset_email,
 )
 from app.services.realtime import queue_event
+from app.services.staff_monitoring import summarize_user_agent
 from app.services.email_management import sanitize_email_html
-from app.services.patient_documents import identity_hash, decrypt_identity_data
+from app.services.patient_documents import identity_hash, decrypt_contact_identity_data, decrypt_identity_data
 from app.services.patient_ocr import MAX_IMAGE_BYTES, recognize_document, compare_identity_documents
 
 from app.schemas.responses import (
@@ -123,6 +127,7 @@ def patient_read(patient):
         "date_of_birth": patient.date_of_birth,
         "phone": patient.phone,
         "address": patient.address,
+        "identity_unknown": patient.identity_unknown,
         "contacts": [
             {"name": c.name, "phone": c.phone, "relationship_type": c.relationship_type} for c in patient.contacts
         ],
@@ -130,7 +135,7 @@ def patient_read(patient):
 
 
 @router.post("/auth/login", response_model=LoginResponse)
-def login(payload: LoginRequest, db=Depends(get_db, scope="function")):
+def login(request: Request, payload: LoginRequest, db=Depends(get_db, scope="function")):
     email = payload.username.strip().lower()
     consume_login_attempt(db, email)
     user = db.scalar(select(User).where(User.email == email))
@@ -142,12 +147,18 @@ def login(payload: LoginRequest, db=Depends(get_db, scope="function")):
         raise HTTPException(403, "ACCOUNT_LOCKED")
     if not user.is_active:
         raise HTTPException(401, "INVALID_CREDENTIALS")
+    now = utcnow()
     ed.audit(db, user, "LOGIN", user.id)
     session = AuthSession(
-        user_id=user.id, expires_at=utcnow() + timedelta(minutes=settings.access_token_expire_minutes)
+        user_id=user.id,
+        expires_at=now + timedelta(minutes=settings.access_token_expire_minutes),
+        last_heartbeat_at=now,
+        last_activity_at=now,
+        device_label=summarize_user_agent(request.headers.get("user-agent")),
     )
     db.add(session)
     db.flush()
+    queue_event(db, "staff.online", "staff_monitoring", user.id)
     return {
         "access_token": create_token(user, session),
         "token_type": "bearer",
@@ -163,9 +174,12 @@ def me(user=Depends(current_user)):
 
 @router.post("/auth/logout")
 def logout(request: Request, db=Depends(get_db, scope="function"), user=Depends(current_user)):
+    now = utcnow()
     session = db.get(AuthSession, request.state.auth_session_id)
-    session.revoked_at = utcnow()
+    session.revoked_at = now
+    session.disconnected_at = now
     ed.audit(db, user, "LOGOUT", session.id)
+    queue_event(db, "staff.offline", "staff_monitoring", user.id)
     return {"status": "logged_out"}
 
 
@@ -365,6 +379,68 @@ def patient(patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends
     return patient_read(patient)
 
 
+@router.put("/patients/{patient_id}", response_model=PatientRead)
+def update_patient(patient_id: UUID, payload: PatientUpdate, db=Depends(get_db, scope="function"), user=Depends(require("intake"))):
+    patient = db.get(Patient, str(patient_id))
+    if patient is None:
+        raise HTTPException(404, "PATIENT_NOT_FOUND")
+    values = payload.model_dump(exclude_unset=True)
+    if payload.identity_unknown is False and patient.identity_unknown:
+        proposed_name = values.get("full_name")
+        if not proposed_name or proposed_name == "Chưa xác định danh tính":
+            raise HTTPException(422, "PATIENT_NAME_REQUIRED_TO_IDENTIFY")
+    if payload.identity_unknown is True:
+        values.update({"full_name": "Chưa xác định danh tính", "gender": "unknown", "date_of_birth": None, "phone": None, "address": None})
+
+    changes = {}
+    for field, value in values.items():
+        if field == "identity_unknown" and value is None:
+            continue
+        if field in {"full_name", "age", "gender"} and value is None:
+            raise HTTPException(422, "PATIENT_REQUIRED_FIELD")
+        before_value = getattr(patient, field)
+        if field == "date_of_birth":
+            before_serialized = before_value.isoformat() if before_value else None
+            after_serialized = value.isoformat() if value else None
+        else:
+            before_serialized = before_value
+            after_serialized = value
+        if before_serialized != after_serialized:
+            changes[field] = {
+                "before": before_serialized,
+                "after": after_serialized,
+            }
+            setattr(patient, field, value)
+    if changes:
+        ed.audit(db, user, "UPDATE_PATIENT", patient.id, {"changes": changes})
+    db.flush()
+    db.refresh(patient)
+    return patient_read(patient)
+
+
+@router.get("/patients/{patient_id}/edit-history")
+def patient_edit_history(patient_id: UUID, limit: int = Query(50, ge=1, le=100), db=Depends(get_db, scope="function"), user=Depends(require("read"))):
+    patient = db.get(Patient, str(patient_id))
+    if patient is None:
+        raise HTTPException(404, "PATIENT_NOT_FOUND")
+    events = list(db.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity_id == patient.id, AuditLog.action == "UPDATE_PATIENT")
+        .order_by(AuditLog.created_at.desc(), AuditLog.id)
+        .limit(limit)
+    ))
+    actors = {actor.id: actor for actor in db.scalars(select(User).where(User.id.in_({event.user_id for event in events})))}
+    ed.audit(db, user, "READ_PATIENT_EDIT_HISTORY", patient.id, {"result_count": len(events)})
+    return [{
+        "id": event.id,
+        "user_id": event.user_id,
+        "user_name": actors[event.user_id].full_name if event.user_id in actors else "Không xác định",
+        "user_role": actors[event.user_id].role if event.user_id in actors else None,
+        "changes": event.payload.get("changes", {}),
+        "created_at": aware(event.created_at).isoformat(),
+    } for event in events]
+
+
 def consume_patient_document_request(db, user):
     cutoff = utcnow() - timedelta(hours=1)
     db.execute(delete(OcrRequestEvent).where(OcrRequestEvent.created_at < cutoff))
@@ -444,6 +520,22 @@ def patient_identity_documents(patient_id: UUID, db=Depends(get_db, scope="funct
         raise HTTPException(404, "PATIENT_NOT_FOUND")
     ed.audit(db, user, "READ_PATIENT_IDENTITY_DOCUMENTS", patient.id)
     return {"identity_documents": decrypt_identity_data(patient.identity_data_enc) if patient.identity_data_enc else {}}
+
+
+@router.get("/patients/{patient_id}/contact-identities")
+def patient_contact_identities(patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("patient.documents.read"))):
+    patient = db.get(Patient, str(patient_id))
+    if patient is None:
+        raise HTTPException(404, "PATIENT_NOT_FOUND")
+    ed.audit(db, user, "READ_PATIENT_CONTACT_IDENTITIES", patient.id)
+    return {"contacts": [
+        {
+            "name": contact.name,
+            "relationship_type": contact.relationship_type,
+            "national_id": decrypt_contact_identity_data(contact.identity_data_enc).get("national_id"),
+        }
+        for contact in patient.contacts if contact.identity_data_enc
+    ]}
 
 
 @router.post("/emergency-receptions", status_code=201, response_model=ReceptionRead)
@@ -1015,9 +1107,78 @@ def audit_events(
     ]
 
 
+class ClientErrorReport(BaseModel):
+    action: Literal["CONNECTION_ERROR", "CLIENT_TIMEOUT", "API_ERROR"] = "API_ERROR"
+    error_code: str = Field(default="BACKEND_UNAVAILABLE", min_length=1, max_length=80)
+    status_code: int = Field(default=0, ge=0, le=599)
+    method: str = Field(default="GET", min_length=1, max_length=16)
+    path: str = Field(default="/", min_length=1, max_length=240)
+    message: str = Field(default="", max_length=400)
+    technical_detail: str | None = Field(default=None, max_length=400)
+    occurred_at: str | None = Field(default=None, max_length=40)
+
+
+class ClientErrorReportBatch(BaseModel):
+    items: list[ClientErrorReport] = Field(min_length=1, max_length=50)
+
+
+@router.post("/audit-events/client-errors", status_code=201)
+def record_client_errors(
+    body: ClientErrorReportBatch,
+    db=Depends(get_db, scope="function"),
+    user=Depends(current_user),
+):
+    correlation_id = current_request_id()
+    for item in body.items:
+        payload = build_error_payload(
+            method=item.method,
+            path=item.path,
+            status_code=item.status_code,
+            error_code=item.error_code,
+            description=item.message or None,
+            technical_detail=item.technical_detail,
+            source="client",
+            occurred_at=item.occurred_at,
+        )
+        db.add(
+            AuditLog(
+                user_id=user.id,
+                action=item.action,
+                entity_id=extract_entity_id(item.path, user.id),
+                payload=payload,
+                correlation_id=correlation_id,
+            )
+        )
+    return {"recorded": len(body.items)}
+
+
 @router.get("/notifications")
-def notifications(db=Depends(get_db, scope="function"), _=Depends(require("read"))):
+def notifications(db=Depends(get_db, scope="function"), user=Depends(require("read"))):
     rows = list(db.scalars(select(Notification).order_by(Notification.created_at.desc()).limit(100)))
+    if user.role == "doctor":
+        ai_active_visits = {
+            row.visit_id
+            for row in rows
+            if row.event_key.startswith("ai-review:") and row.status != "resolved"
+        }
+        rows = [
+            row
+            for row in rows
+            if not row.event_key.startswith("nurse-review:")
+            and not (row.event_key.startswith("critical:") and row.visit_id in ai_active_visits)
+        ]
+    elif user.role == "nurse":
+        nurse_review_visits = {
+            row.visit_id
+            for row in rows
+            if row.event_key.startswith("nurse-review:")
+        }
+        rows = [
+            row
+            for row in rows
+            if not row.event_key.startswith("ai-review:")
+            and not (row.event_key.startswith("critical:") and row.visit_id in nurse_review_visits)
+        ]
     visit_ids = {row.visit_id for row in rows}
     visit_details = {
         visit.id: {

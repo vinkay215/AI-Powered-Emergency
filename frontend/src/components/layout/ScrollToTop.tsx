@@ -37,7 +37,7 @@ const ScrollToTop = () => {
   return (
     <Button
       size='icon'
-      className={cn('fixed right-4 bottom-8 z-50 size-12 cursor-pointer rounded-full transition-all duration-200', {
+      className={cn('fixed right-4 bottom-8 z-50 size-12 cursor-pointer rounded-full bg-black text-white hover:bg-zinc-800 transition-all duration-200', {
         'scale-0': !showScrollButton
       })}
       onClick={scrollToTop}

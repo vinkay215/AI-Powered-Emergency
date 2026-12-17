@@ -60,6 +60,7 @@ class PatientRead(ReadModel):
     date_of_birth: date | None
     phone: str | None
     address: str | None
+    identity_unknown: bool
     contacts: list[ContactInput]
 
 

@@ -43,6 +43,11 @@ try {
         if (-not (Test-Path (Join-Path $frontendRoot "$buildDir\standalone\server.js"))) {
             throw 'Missing frontend production build. Run pnpm build in frontend first.'
         }
+        # The scheduled task has no interactive shell variables; bind the
+        # public origin to the port configured in Cloudflare Tunnel.
+        $env:PORT = '3001'
+        $env:HOSTNAME = '127.0.0.1'
+        $env:E2E_FRONTEND_MODE = if ($buildDir -eq '.next-verification') { 'verification' } else { '' }
         Start-Process -FilePath $node -ArgumentList @($entry) `
             -WorkingDirectory $frontendRoot -WindowStyle Hidden `
             -RedirectStandardOutput (Join-Path $runtimeDir 'frontend.out.log') `

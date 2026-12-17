@@ -57,6 +57,16 @@ export async function roleUser(role: Role) {
   return user
 }
 
+export async function managerOnlyUser() {
+  const user = await sessionUser()
+
+  if (user.must_change_password) redirect('/doi-mat-khau')
+
+  if (user.role !== 'manager') redirect(`/${user.role}?reason=forbidden`)
+
+  return user
+}
+
 export function validOrigin(request: Request) {
   const origin = request.headers.get('origin')
   const expectedOrigins = (process.env.APP_ORIGIN ?? new URL(request.url).origin)

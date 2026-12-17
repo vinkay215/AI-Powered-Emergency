@@ -15,7 +15,7 @@ PERMISSIONS = {
     "staff": set(),
     "nurse": {"read", "intake", "triage", "predict", "bed.assign", "bed.manage", "visit.complete", "notifications.acknowledge", "patient.documents.read"},
     "doctor": {"read", "triage", "predict", "review", "notifications.acknowledge", "patient.documents.read"},
-    "manager": {"read", "audit", "users.read", "notifications.acknowledge"},
+    "manager": {"read", "audit", "users.read", "notifications.acknowledge", "medical_record.export", "staff.monitor"},
     "admin": {
         "read",
         "audit",
@@ -93,6 +93,7 @@ def resolve_token(raw_token: str | None, db):
 def current_user(request: Request, credentials=Depends(bearer), db=Depends(get_db, scope="function")):
     user, session = resolve_token(credentials.credentials if credentials else None, db)
     request.state.auth_session_id = session.id
+    request.state.audit_user_id = user.id
     return user
 
 
@@ -101,6 +102,17 @@ def require(permission):
         if user.must_change_password:
             raise HTTPException(403, "PASSWORD_CHANGE_REQUIRED")
         if permission not in permissions_for(user):
+            raise HTTPException(403, "PERMISSION_DENIED")
+        return user
+
+    return dependency
+
+
+def require_manager():
+    def dependency(user=Depends(current_user)):
+        if user.must_change_password:
+            raise HTTPException(403, "PASSWORD_CHANGE_REQUIRED")
+        if user.role != "manager" or "medical_record.export" not in permissions_for(user):
             raise HTTPException(403, "PERMISSION_DENIED")
         return user
 

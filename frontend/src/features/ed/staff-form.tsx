@@ -24,6 +24,7 @@ import {
   ComboboxEmpty
 } from '@/components/ui/combobox'
 import { api, ApiError } from '@/lib/api'
+import { getAccountLabel, getEmploymentLabel, getRoleLabel, useLocale } from '@/lib/i18n'
 import type { StaffRecord, StaffCatalog } from './staff-models'
 import { initials, accountLabels, employmentLabels } from './staff-models'
 import { getStaffAvatarUrl } from '@/lib/avatar'
@@ -55,17 +56,29 @@ const validDate = (value: string) => {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
 }
 
-const rules = z.object({
-  full_name: z.string().trim().min(2, 'Nhập họ tên ít nhất 2 ký tự.').max(120).regex(/^[\p{L}\p{M}]+(?:[ -][\p{L}\p{M}]+)*$/u, 'Họ tên chỉ gồm chữ cái, khoảng trắng và dấu nối.'),
-  email: z.string().trim().email('Email không hợp lệ.'),
-  phone: z.string().refine(value => !value || /^[0-9]{7,15}$/.test(value), 'Số điện thoại chỉ gồm 7–15 chữ số.'),
-  department: z.string().min(1, 'Chọn khoa/phòng ban.'),
-  professional_role: z.string().min(1, 'Chọn nghề nghiệp.'),
-  specialty: z.string().min(1, 'Chọn chuyên môn.'),
-  job_title: z.string().trim().min(1, 'Nhập chức danh.'),
-  date_of_birth: z.string().min(1, 'Chọn ngày sinh.'),
-  start_date: z.string().min(1, 'Chọn ngày công tác.')
-})
+function createRules(en: boolean) {
+  return z.object({
+    full_name: z
+      .string()
+      .trim()
+      .min(2, en ? 'Enter at least 2 characters for full name.' : 'Nhập họ tên ít nhất 2 ký tự.')
+      .max(120)
+      .regex(
+        /^[\p{L}\p{M}]+(?:[ -][\p{L}\p{M}]+)*$/u,
+        en ? 'Full name may only contain letters, spaces, and hyphens.' : 'Họ tên chỉ gồm chữ cái, khoảng trắng và dấu nối.'
+      ),
+    email: z.string().trim().email(en ? 'Invalid email address.' : 'Email không hợp lệ.'),
+    phone: z
+      .string()
+      .refine(value => !value || /^[0-9]{7,15}$/.test(value), en ? 'Phone number must be 7–15 digits.' : 'Số điện thoại chỉ gồm 7–15 chữ số.'),
+    department: z.string().min(1, en ? 'Select a department.' : 'Chọn khoa/phòng ban.'),
+    professional_role: z.string().min(1, en ? 'Select a profession.' : 'Chọn nghề nghiệp.'),
+    specialty: z.string().min(1, en ? 'Select a specialty.' : 'Chọn chuyên môn.'),
+    job_title: z.string().trim().min(1, en ? 'Enter job title.' : 'Nhập chức danh.'),
+    date_of_birth: z.string().min(1, en ? 'Select date of birth.' : 'Chọn ngày sinh.'),
+    start_date: z.string().min(1, en ? 'Select start date.' : 'Chọn ngày công tác.')
+  })
+}
 
 function Field({
   id,
@@ -113,6 +126,8 @@ function Choice({
   onChange: (value: string) => void
   disabled?: boolean
 }) {
+  const en = useLocale() === 'en'
+
   return (
     <Select
       value={value || null}
@@ -121,7 +136,7 @@ function Choice({
       items={options.map(option => ({ value: option.code, label: option.label }))}
     >
       <SelectTrigger id={id} className='h-11 w-full'>
-        <SelectValue placeholder='Chọn…' />
+        <SelectValue placeholder={en ? 'Select…' : 'Chọn…'} />
       </SelectTrigger>
       <SelectContent>
         {options.map(option => (
@@ -147,11 +162,13 @@ function SearchChoice({
   onChange: (value: string) => void
   disabled?: boolean
 }) {
+  const en = useLocale() === 'en'
+
   return (
     <Combobox items={options} value={value || null} onValueChange={value => onChange(value ?? '')} disabled={disabled}>
-      <ComboboxInput id={id} placeholder='Tìm và chọn…' className='h-11 w-full' />
+      <ComboboxInput id={id} placeholder={en ? 'Search and select…' : 'Tìm và chọn…'} className='h-11 w-full' />
       <ComboboxContent>
-        <ComboboxEmpty>Không có lựa chọn phù hợp.</ComboboxEmpty>
+        <ComboboxEmpty>{en ? 'No matching options.' : 'Không có lựa chọn phù hợp.'}</ComboboxEmpty>
         <ComboboxList>
           {item => (
             <ComboboxItem key={item} value={item}>
@@ -175,6 +192,8 @@ export function StaffForm({
   initialProfession?: string
   canWrite?: boolean
 }) {
+  const locale = useLocale()
+  const en = locale === 'en'
   const router = useRouter()
   const [values, setValues] = useState<FormValues>({ ...defaults, professional_role: initialProfession || '' })
   const [catalog, setCatalog] = useState<StaffCatalog | null>(null)
@@ -233,29 +252,29 @@ export function StaffForm({
   }
 
   function validate(current: FormValues) {
-    const result = rules.safeParse(current)
+    const result = createRules(en).safeParse(current)
     const validation: Record<string, string> = {}
 
     if (!result.success) for (const issue of result.error.issues) validation[String(issue.path[0])] = issue.message
 
     if (catalog) {
-      if (!catalog.countries.includes(current.country)) validation.country = 'Chọn quốc gia hợp lệ.'
-      if (!catalog.departments.includes(current.department)) validation.department = 'Chọn khoa/phòng ban hợp lệ.'
-      if (!catalog.system_roles.some(item => item.code === current.role)) validation.role = 'Chọn phân quyền hợp lệ.'
+      if (!catalog.countries.includes(current.country)) validation.country = en ? 'Select a valid country.' : 'Chọn quốc gia hợp lệ.'
+      if (!catalog.departments.includes(current.department)) validation.department = en ? 'Select a valid department.' : 'Chọn khoa/phòng ban hợp lệ.'
+      if (!catalog.system_roles.some(item => item.code === current.role)) validation.role = en ? 'Select a valid system role.' : 'Chọn phân quyền hợp lệ.'
       const profession = catalog.professions.find(item => item.code === current.professional_role)
 
-      if (!profession) validation.professional_role = 'Chọn nghề nghiệp hợp lệ.'
-      if (!profession?.specialties.includes(current.specialty)) validation.specialty = 'Chọn chuyên môn phù hợp.'
+      if (!profession) validation.professional_role = en ? 'Select a valid profession.' : 'Chọn nghề nghiệp hợp lệ.'
+      if (!profession?.specialties.includes(current.specialty)) validation.specialty = en ? 'Select a valid specialty.' : 'Chọn chuyên môn phù hợp.'
     }
 
     const today = new Date().toLocaleDateString('en-CA')
 
     if (current.date_of_birth && (!validDate(current.date_of_birth) || current.date_of_birth > today))
-      validation.date_of_birth = 'Ngày sinh không hợp lệ hoặc trong tương lai.'
+      validation.date_of_birth = en ? 'Invalid or future date of birth.' : 'Ngày sinh không hợp lệ hoặc trong tương lai.'
     if (current.start_date && (!validDate(current.start_date) || current.start_date > today || current.start_date < current.date_of_birth))
-      validation.start_date = 'Ngày công tác không hợp lệ.'
+      validation.start_date = en ? 'Invalid start date.' : 'Ngày công tác không hợp lệ.'
     if (current.phone && current.country === 'Việt Nam' && ![9, 10, 11].includes(current.phone.length))
-      validation.phone = 'Số điện thoại Việt Nam cần 9–11 chữ số.'
+      validation.phone = en ? 'Vietnamese phone number must be 9–11 digits.' : 'Số điện thoại Việt Nam cần 9–11 chữ số.'
 
     return validation
   }
@@ -268,7 +287,7 @@ export function StaffForm({
     setErrors(validation)
 
     if (Object.keys(validation).length) {
-      setError('Vui lòng kiểm tra các trường được đánh dấu.')
+      setError(en ? 'Please check the highlighted fields.' : 'Vui lòng kiểm tra các trường được đánh dấu.')
       document.getElementById(Object.keys(validation)[0])?.focus()
 
       return
@@ -289,22 +308,26 @@ export function StaffForm({
         method: userId ? 'PATCH' : 'POST',
         body: JSON.stringify(payload)
       })
-      toast.success(userId ? 'Đã cập nhật nhân sự' : 'Đã tạo nhân sự và gửi tài khoản qua email')
+      toast.success(
+        userId
+          ? (en ? 'Staff profile updated' : 'Đã cập nhật nhân sự')
+          : (en ? 'Staff created and account sent via email' : 'Đã tạo nhân sự và gửi tài khoản qua email')
+      )
       router.push(basePath)
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) setErrors(current => ({ ...current, email: 'Email đã được sử dụng cho tài khoản khác.' }))
+      if (error instanceof ApiError && error.status === 409) setErrors(current => ({ ...current, email: en ? 'Email is already used by another account.' : 'Email đã được sử dụng cho tài khoản khác.' }))
 
       const message =
         error instanceof ApiError && error.status === 409
-          ? 'Email đã tồn tại hoặc thao tác ảnh hưởng quyền quản trị hiện tại.'
+          ? (en ? 'Email already exists or action affects active admin privileges.' : 'Email đã tồn tại hoặc thao tác ảnh hưởng quyền quản trị hiện tại.')
           : error instanceof ApiError && error.status === 503
-            ? 'Không gửi được email cấp tài khoản. Hồ sơ chưa được tạo, vui lòng kiểm tra cấu hình email và thử lại.'
+            ? (en ? 'Unable to send account email. Profile was not created; please verify email settings and try again.' : 'Không gửi được email cấp tài khoản. Hồ sơ chưa được tạo, vui lòng kiểm tra cấu hình email và thử lại.')
           : error instanceof Error
             ? error.message
-            : 'Không lưu được hồ sơ.'
+            : (en ? 'Unable to save profile.' : 'Không lưu được hồ sơ.')
 
       setError(message)
-      toast.error('Không thể lưu nhân sự', { description: message })
+      toast.error(en ? 'Unable to save staff' : 'Không thể lưu nhân sự', { description: message })
     } finally {
       setSaving(false)
     }
@@ -314,7 +337,7 @@ export function StaffForm({
     if (!file) return
 
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 256 * 1024) {
-      setError('Chọn ảnh PNG, JPEG hoặc WebP, tối đa 256 KB.')
+      setError(en ? 'Select a PNG, JPEG, or WebP image up to 256 KB.' : 'Chọn ảnh PNG, JPEG hoặc WebP, tối đa 256 KB.')
 
       return
     }
@@ -326,7 +349,7 @@ export function StaffForm({
       setHasCustomAvatar(true)
     }
 
-    reader.onerror = () => setError('Không đọc được ảnh. Vui lòng thử ảnh khác.')
+    reader.onerror = () => setError(en ? 'Unable to read image. Please try another image.' : 'Không đọc được ảnh. Vui lòng thử ảnh khác.')
     reader.readAsDataURL(file)
   }
 
@@ -371,7 +394,7 @@ export function StaffForm({
   if (loading)
     return (
       <p role='status' className='text-muted-foreground p-8'>
-        Đang tải hồ sơ nhân sự…
+        {en ? 'Loading staff profile…' : 'Đang tải hồ sơ nhân sự…'}
       </p>
     )
 
@@ -381,17 +404,19 @@ export function StaffForm({
         <div className='space-y-3'>
           <Link href={basePath} className='text-muted-foreground inline-flex items-center gap-2 text-sm'>
             <ArrowLeft className='size-4' />
-            Danh sách nhân sự
+            {en ? 'Staff Directory' : 'Danh sách nhân sự'}
           </Link>
           <h1 className='text-3xl font-semibold'>
-            {!canWrite ? 'Hồ sơ nhân sự' : userId ? 'Chỉnh sửa nhân sự' : 'Thêm nhân sự'}
+            {!canWrite ? (en ? 'Staff Profile' : 'Hồ sơ nhân sự') : userId ? (en ? 'Edit Staff' : 'Chỉnh sửa nhân sự') : (en ? 'Add Staff' : 'Thêm nhân sự')}
           </h1>
           <p className='text-muted-foreground text-sm'>
-            Thông tin nhân sự, chuyên môn và tài khoản được quản lý riêng biệt.
+            {en
+              ? 'Staff details, specialty, and system account privileges are managed separately.'
+              : 'Thông tin nhân sự, chuyên môn và tài khoản được quản lý riêng biệt.'}
           </p>
         </div>
         <span className='bg-muted rounded-lg px-3 py-2 text-sm'>
-          {record?.employee_code ?? 'Mã nhân viên được tạo khi lưu'}
+          {record?.employee_code ?? (en ? 'Employee code generated upon saving' : 'Mã nhân viên được tạo khi lưu')}
         </span>
       </header>
       {error && (
@@ -405,7 +430,7 @@ export function StaffForm({
             <section className='bg-card space-y-6 rounded-xl p-5 shadow-xs sm:p-8'>
               <h2 className='flex items-center gap-2 text-lg font-semibold'>
                 <UserRound className='text-primary size-5' />
-                Thông tin cá nhân
+                {en ? 'Personal Information' : 'Thông tin cá nhân'}
               </h2>
               <div className='flex flex-wrap items-center gap-5'>
                 <Avatar className='size-20'>
@@ -417,7 +442,7 @@ export function StaffForm({
                 <div className='space-y-2'>
                   <Label htmlFor='avatar' className='inline-flex cursor-pointer items-center gap-2'>
                     <Upload className='size-4' />
-                    Ảnh đại diện
+                    {en ? 'Avatar' : 'Ảnh đại diện'}
                   </Label>
                   <Input
                     id='avatar'
@@ -425,33 +450,33 @@ export function StaffForm({
                     accept='image/png,image/jpeg,image/webp'
                     onChange={e => void avatar(e.target.files?.[0])}
                   />
-                  <p className='text-muted-foreground text-xs'>PNG, JPEG hoặc WebP · Tối đa 256 KB</p>
+                  <p className='text-muted-foreground text-xs'>{en ? 'PNG, JPEG, or WebP · Max 256 KB' : 'PNG, JPEG hoặc WebP · Tối đa 256 KB'}</p>
                   {hasCustomAvatar && (
                     <Button type='button' variant='ghost' size='sm' onClick={removeAvatar}>
-                      Gỡ ảnh
+                      {en ? 'Remove image' : 'Gỡ ảnh'}
                     </Button>
                   )}
                 </div>
               </div>
               <div className='grid gap-5 sm:grid-cols-2 lg:grid-cols-3'>
-                {input('full_name', 'Họ và tên', 'text', true)}
-                {input('date_of_birth', 'Ngày sinh', 'date', true)}
-                <Field id='gender' label='Giới tính'>
+                {input('full_name', en ? 'Full Name' : 'Họ và tên', 'text', true)}
+                {input('date_of_birth', en ? 'Date of Birth' : 'Ngày sinh', 'date', true)}
+                <Field id='gender' label={en ? 'Gender' : 'Giới tính'}>
                   <Choice
                     id='gender'
                     value={values.gender}
                     options={[
-                      { code: 'M', label: 'Nam' },
-                      { code: 'F', label: 'Nữ' },
-                      { code: 'other', label: 'Khác' },
-                      { code: 'unknown', label: 'Chưa cung cấp' }
+                      { code: 'M', label: en ? 'Male' : 'Nam' },
+                      { code: 'F', label: en ? 'Female' : 'Nữ' },
+                      { code: 'other', label: en ? 'Other' : 'Khác' },
+                      { code: 'unknown', label: en ? 'Prefer not to say' : 'Chưa cung cấp' }
                     ]}
                     onChange={value => change('gender', value)}
                   />
                 </Field>
-                {input('email', 'Email đăng nhập', 'email', true)}
-                {input('phone', 'Số điện thoại', 'tel')}
-                <Field id='country' label='Quốc gia' error={errors.country}>
+                {input('email', en ? 'Login Email' : 'Email đăng nhập', 'email', true)}
+                {input('phone', en ? 'Phone Number' : 'Số điện thoại', 'tel')}
+                <Field id='country' label={en ? 'Country' : 'Quốc gia'} error={errors.country}>
                   <SearchChoice
                     id='country'
                     value={values.country}
@@ -459,24 +484,27 @@ export function StaffForm({
                     onChange={value => change('country', value)}
                   />
                 </Field>
-                <div className='sm:col-span-2 lg:col-span-3'>{input('address', 'Địa chỉ')}</div>
+                <div className='sm:col-span-2 lg:col-span-3'>{input('address', en ? 'Address' : 'Địa chỉ')}</div>
               </div>
             </section>
             <section className='bg-card space-y-6 rounded-xl p-5 shadow-xs sm:p-8'>
               <h2 className='flex items-center gap-2 text-lg font-semibold'>
                 <BriefcaseBusiness className='text-primary size-5' />
-                Công tác & chuyên môn
+                {en ? 'Work & Specialty' : 'Công tác & chuyên môn'}
               </h2>
               <div className='grid gap-5 sm:grid-cols-2 lg:grid-cols-3'>
-                <Field id='professional_role' label='Vai trò nghề nghiệp' required error={errors.professional_role}>
+                <Field id='professional_role' label={en ? 'Profession' : 'Vai trò nghề nghiệp'} required error={errors.professional_role}>
                   <Choice
                     id='professional_role'
                     value={values.professional_role}
-                    options={catalog.professions}
+                    options={catalog.professions.map(item => ({
+                      code: item.code,
+                      label: en ? getRoleLabel(item.code, locale) : item.label
+                    }))}
                     onChange={value => change('professional_role', value)}
                   />
                 </Field>
-                <Field id='specialty' label='Chuyên môn' required error={errors.specialty}>
+                <Field id='specialty' label={en ? 'Specialty' : 'Chuyên môn'} required error={errors.specialty}>
                   <SearchChoice
                     id='specialty'
                     value={values.specialty}
@@ -484,7 +512,7 @@ export function StaffForm({
                     onChange={value => change('specialty', value)}
                   />
                 </Field>
-                <Field id='department' label='Khoa/phòng ban' required error={errors.department}>
+                <Field id='department' label={en ? 'Department' : 'Khoa/phòng ban'} required error={errors.department}>
                   <SearchChoice
                     id='department'
                     value={values.department}
@@ -492,13 +520,13 @@ export function StaffForm({
                     onChange={value => change('department', value)}
                   />
                 </Field>
-                {input('job_title', 'Chức danh', 'text', true)}
-                {input('start_date', 'Ngày bắt đầu công tác', 'date', true)}
-                <Field id='employment_status' label='Trạng thái làm việc'>
+                {input('job_title', en ? 'Job Title' : 'Chức danh', 'text', true)}
+                {input('start_date', en ? 'Start Date' : 'Ngày bắt đầu công tác', 'date', true)}
+                <Field id='employment_status' label={en ? 'Employment Status' : 'Trạng thái làm việc'}>
                   <Choice
                     id='employment_status'
                     value={values.employment_status}
-                    options={Object.entries(employmentLabels).map(([code, label]) => ({ code, label }))}
+                    options={Object.keys(employmentLabels).map(code => ({ code, label: getEmploymentLabel(code, locale) }))}
                     onChange={value => change('employment_status', value)}
                   />
                 </Field>
@@ -508,41 +536,50 @@ export function StaffForm({
               <div>
                 <h2 className='flex items-center gap-2 text-lg font-semibold'>
                   <ShieldCheck className='text-primary size-5' />
-                  Tài khoản hệ thống
+                  {en ? 'System Account' : 'Tài khoản hệ thống'}
                 </h2>
                 <p className='text-muted-foreground mt-2 text-sm'>
-                  Nghề nghiệp không tự cấp quyền truy cập. Nhóm Nhân viên không có quyền thao tác hồ sơ lâm sàng.
+                  {en
+                    ? 'Clinical profession does not automatically grant access. Staff accounts do not have permission to edit clinical records.'
+                    : 'Nghề nghiệp không tự cấp quyền truy cập. Nhóm Nhân viên không có quyền thao tác hồ sơ lâm sàng.'}
                 </p>
               </div>
               <div className='grid gap-5 sm:grid-cols-2 lg:grid-cols-3'>
-                <Field id='role' label='Phân quyền hệ thống' required error={errors.role}>
+                <Field id='role' label={en ? 'System Role' : 'Phân quyền hệ thống'} required error={errors.role}>
                   <Choice
                     id='role'
                     value={values.role}
-                    options={catalog.system_roles}
+                    options={catalog.system_roles.map(item => ({
+                      code: item.code,
+                      label: en ? getRoleLabel(item.code, locale) : item.label
+                    }))}
                     onChange={value => change('role', value)}
                   />
                 </Field>
-                <Field id='account_status' label='Trạng thái tài khoản'>
+                <Field id='account_status' label={en ? 'Account Status' : 'Trạng thái tài khoản'}>
                   <Choice
                     id='account_status'
                     value={values.account_status}
-                    options={Object.entries(accountLabels).map(([code, label]) => ({ code, label }))}
+                    options={Object.keys(accountLabels).map(code => ({ code, label: getAccountLabel(code, locale) }))}
                     onChange={value => change('account_status', value)}
                   />
                 </Field>
-                {!userId && <p className='text-muted-foreground self-center text-sm'>Mật khẩu tạm thời được tạo tự động và gửi đến email nhân sự.</p>}
+                {!userId && (
+                  <p className='text-muted-foreground self-center text-sm'>
+                    {en ? 'A temporary password is generated automatically and emailed to the staff member.' : 'Mật khẩu tạm thời được tạo tự động và gửi đến email nhân sự.'}
+                  </p>
+                )}
               </div>
             </section>
           </fieldset>
           <div className='flex flex-wrap items-center justify-end gap-3 border-t pt-5'>
             <Button type='button' variant='outline' disabled={saving} onClick={() => router.push(basePath)}>
-              {canWrite ? 'Hủy' : 'Quay lại'}
+              {canWrite ? (en ? 'Cancel' : 'Hủy') : (en ? 'Back' : 'Quay lại')}
             </Button>
             {canWrite && (
               <Button type='submit' disabled={saving || !catalog || Boolean(userId && !record)} className='min-w-40'>
                 {saving ? <Loader2 className='animate-spin' /> : <Save />}
-                {saving ? 'Đang lưu…' : userId ? 'Lưu nhân sự' : 'Tạo nhân sự'}
+                {saving ? (en ? 'Saving…' : 'Đang lưu…') : userId ? (en ? 'Save Staff' : 'Lưu nhân sự') : (en ? 'Create Staff' : 'Tạo nhân sự')}
               </Button>
             )}
           </div>

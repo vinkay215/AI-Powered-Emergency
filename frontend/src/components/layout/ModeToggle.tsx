@@ -11,6 +11,7 @@ import { MoonStarIcon, SunIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
+import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const subscribeHydration = () => () => {}
@@ -18,11 +19,14 @@ const clientSnapshot = () => true
 const serverSnapshot = () => false
 
 const ModeToggle = ({ className }: { className?: string }) => {
+  const locale = useLocale()
   const { setTheme, resolvedTheme } = useTheme()
   const mounted = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot)
 
   const isDark = mounted && resolvedTheme === 'dark'
-  const tooltipText = isDark ? 'Chế độ sáng' : 'Chế độ tối'
+  const tooltipText = isDark
+    ? (locale === 'en' ? 'Light mode' : 'Chế độ sáng')
+    : (locale === 'en' ? 'Dark mode' : 'Chế độ tối')
 
   const handleModeChange = (event: MouseEvent<HTMLButtonElement>) => {
     const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark'
@@ -73,7 +77,7 @@ const ModeToggle = ({ className }: { className?: string }) => {
             size='icon'
             className={cn('relative', className)}
             onClick={handleModeChange}
-            aria-label='Chuyển giao diện sáng/tối'
+            aria-label={locale === 'en' ? 'Toggle light/dark theme' : 'Chuyển giao diện sáng/tối'}
           />
         }
       >

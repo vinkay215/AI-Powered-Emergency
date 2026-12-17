@@ -32,6 +32,7 @@ import { ResponsiveContainer, Tooltip, Treemap } from 'recharts'
 import { cn } from '@/lib/utils'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -47,6 +48,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, ApiError } from '@/lib/api'
+import { getAccountLabel, getRoleLabel, useLocale, type Locale } from '@/lib/i18n'
 import type { Role } from './types'
 import type { StaffCatalog, StaffDirectory, StaffRecord } from './staff-models'
 import { accountLabels, initials } from './staff-models'
@@ -97,34 +99,30 @@ const staffStatsCards = [
   {
     role: 'doctor' as const,
     slug: 'bac-si',
-    label: 'Bác sĩ',
     icon: Stethoscope,
     badgeBg: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
-    subtitle: 'Total Users'
+    subtitle: { vi: 'Tài khoản bác sĩ', en: 'ED Physicians' }
   },
   {
     role: 'nurse' as const,
     slug: 'dieu-duong',
-    label: 'Điều dưỡng',
     icon: UserPlus,
-     badgeBg: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
-    subtitle: 'Last week analytics'
+    badgeBg: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+    subtitle: { vi: 'Đội ngũ điều dưỡng', en: 'Nursing Team' }
   },
   {
     role: 'manager' as const,
     slug: 'quan-ly',
-    label: 'Quản lý khoa',
     icon: UserCheck,
-     badgeBg: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
-    subtitle: 'Last week analytics'
+    badgeBg: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+    subtitle: { vi: 'Quản lý hoạt động khoa', en: 'Department Managers' }
   },
   {
     role: 'admin' as const,
     slug: 'quan-tri',
-    label: 'Quản trị viên',
     icon: UserCog,
-     badgeBg: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
-    subtitle: 'Last week analytics'
+    badgeBg: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+    subtitle: { vi: 'Quản trị hệ thống', en: 'System Admins' }
   }
 ]
 
@@ -141,6 +139,8 @@ function FilterMenu({
   onChange: (value: string) => void
   width?: string
 }) {
+  const en = useLocale() === 'en'
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -148,7 +148,7 @@ function FilterMenu({
           <Button
             variant='outline'
             className={`relative h-11 shrink-0 justify-between ${width}`}
-            aria-label={`${label}: ${choices.find(item => item.code === value)?.label ?? 'Tất cả'}`}
+            aria-label={`${label}: ${choices.find(item => item.code === value)?.label ?? (en ? 'All' : 'Tất cả')}`}
           />
         }
       >
@@ -172,11 +172,13 @@ function FilterMenu({
 }
 
 function StaffDistributionChart({ counts }: { counts: Record<string, number> }) {
+  const locale = useLocale()
+  const en = locale === 'en'
   const staffGroupsForChart = [
-    { role: 'doctor', label: 'Bác sĩ', color: '#087f79' },
-    { role: 'nurse', label: 'Điều dưỡng', color: '#2b8d88' },
-    { role: 'manager', label: 'Quản lý khoa', color: '#4d9d99' },
-    { role: 'admin', label: 'Quản trị viên', color: '#70adaa' }
+    { role: 'doctor', label: getRoleLabel('doctor', locale), color: '#087f79' },
+    { role: 'nurse', label: getRoleLabel('nurse', locale), color: '#2b8d88' },
+    { role: 'manager', label: getRoleLabel('manager', locale), color: '#4d9d99' },
+    { role: 'admin', label: getRoleLabel('admin', locale), color: '#70adaa' }
   ]
 
   const data = staffGroupsForChart.map(group => ({
@@ -233,7 +235,7 @@ function StaffDistributionChart({ counts }: { counts: Record<string, number> }) 
   }
 
   return (
-    <div className='h-24 w-full overflow-hidden'>
+    <div className='h-28 w-full overflow-hidden rounded-2xl xl:h-full'>
       <ResponsiveContainer width='100%' height='100%' initialDimension={{ width: 600, height: 96 }}>
         <Treemap
           data={data}
@@ -245,7 +247,7 @@ function StaffDistributionChart({ counts }: { counts: Record<string, number> }) 
           content={renderTreemapCell}
         >
           <Tooltip
-            formatter={(value, _name, item) => [`${value} nhân sự`, item?.payload?.name ?? 'Nhóm']}
+            formatter={(value, _name, item) => [`${value} ${en ? 'staff' : 'nhân sự'}`, item?.payload?.name ?? (en ? 'Group' : 'Nhóm')]}
             contentStyle={{ borderRadius: 8, border: '1px solid var(--border)' }}
           />
         </Treemap>
@@ -254,17 +256,19 @@ function StaffDistributionChart({ counts }: { counts: Record<string, number> }) 
   )
 }
 
-function formatStartDate(value: string | null): string {
+function formatStartDate(value: string | null, locale: Locale = 'vi'): string {
   if (!value) return '—'
 
   const date = new Date(value)
 
   return Number.isNaN(date.getTime())
     ? '—'
-    : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
+    : new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
 }
 
 export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { canWrite: boolean; canManageEmail?: boolean; staffRole?: Role }) {
+  const locale = useLocale()
+  const en = locale === 'en'
   const pathname = usePathname()
   const basePath = `/${pathname.split('/')[1]}/nguoi-dung`
   const group = staffGroups.find(item => item.role === staffRole)
@@ -359,27 +363,27 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
         method: 'PATCH',
         body: JSON.stringify({ account_status: person.is_active ? 'locked' : 'active' })
       })
-      toast.success(person.is_active ? 'Đã tạm khóa tài khoản' : 'Đã kích hoạt tài khoản')
+      toast.success(person.is_active ? (en ? 'Account locked' : 'Đã tạm khóa tài khoản') : (en ? 'Account activated' : 'Đã kích hoạt tài khoản'))
       setLoading(true)
       setRevision(value => value + 1)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Không cập nhật được tài khoản')
+      toast.error(error instanceof Error ? error.message : (en ? 'Unable to update account' : 'Không cập nhật được tài khoản'))
     } finally {
       setBusy(false)
     }
   }
 
   async function remove(person: StaffRecord) {
-    if (!window.confirm(`Xóa nhân sự ${person.full_name}?`)) return
+    if (!window.confirm(en ? `Delete staff member ${person.full_name}?` : `Xóa nhân sự ${person.full_name}?`)) return
 
     setBusy(true)
 
     try {
       await api(`/api/v1/users/${person.id}`, { method: 'DELETE' })
-      toast.success('Đã xóa nhân sự')
+      toast.success(en ? 'Staff member deleted' : 'Đã xóa nhân sự')
       setRevision(value => value + 1)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Không thể xóa nhân sự')
+      toast.error(error instanceof Error ? error.message : (en ? 'Unable to delete staff member' : 'Không thể xóa nhân sự'))
     } finally {
       setBusy(false)
     }
@@ -391,15 +395,15 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
 
     try {
       await api(`/api/v1/users/${resetTarget.id}/reset-password`, { method: 'POST' })
-      toast.success('Đã gửi mật khẩu tạm thời đến email nhân sự')
+      toast.success(en ? 'Temporary password sent to staff email' : 'Đã gửi mật khẩu tạm thời đến email nhân sự')
       setResetTarget(null)
     } catch (error) {
       toast.error(
         error instanceof ApiError && error.status === 503
-          ? 'Không gửi được email. Mật khẩu hiện tại vẫn được giữ nguyên.'
+          ? (en ? 'Unable to send email. Current password remains unchanged.' : 'Không gửi được email. Mật khẩu hiện tại vẫn được giữ nguyên.')
           : error instanceof Error
             ? error.message
-            : 'Không thể cấp lại mật khẩu'
+            : (en ? 'Unable to reset password' : 'Không thể cấp lại mật khẩu')
       )
     } finally {
       setBusy(false)
@@ -412,7 +416,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
     try {
       setEmailHistory(await api(`/api/v1/users/${person.id}/email-deliveries`))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Không tải được lịch sử email')
+      toast.error(error instanceof Error ? error.message : (en ? 'Unable to load email history' : 'Không tải được lịch sử email'))
       setEmailTarget(null)
     }
   }
@@ -421,29 +425,34 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
     try {
       const campaign = await api<{ id: string; subject: string; html_body: string }>(`/api/v1/email-campaigns/${campaignId}`)
       setEmailPreview(campaign)
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Không tải được nội dung email') }
+    } catch (error) { toast.error(error instanceof Error ? error.message : (en ? 'Unable to load email content' : 'Không tải được nội dung email')) }
   }
 
   async function resendEmail() {
     if (!emailTarget || !emailPreview || busy) return
-    if (!window.confirm(`Gửi lại “${emailPreview.subject}” đến ${emailTarget.email}?`)) return
+    if (!window.confirm(en ? `Resend "${emailPreview.subject}" to ${emailTarget.email}?` : `Gửi lại “${emailPreview.subject}” đến ${emailTarget.email}?`)) return
     setBusy(true)
     try {
       const response = await fetch(`/api/backend/api/v1/users/${emailTarget.id}/email-deliveries/${emailPreview.id}/resend`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store'
       })
-      if (!response.ok) throw new Error('Không gửi lại được email. Vui lòng thử lại.')
-      toast.success(`Đã xếp email gửi riêng đến ${emailTarget.email}`)
+      if (!response.ok) throw new Error(en ? 'Unable to resend email. Please try again.' : 'Không gửi lại được email. Vui lòng thử lại.')
+      toast.success(en ? `Queued individual resend to ${emailTarget.email}` : `Đã xếp email gửi riêng đến ${emailTarget.email}`)
       setEmailTarget(null)
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Không gửi lại được email') }
+    } catch (error) { toast.error(error instanceof Error ? error.message : (en ? 'Unable to resend email' : 'Không gửi lại được email')) }
     finally { setBusy(false) }
   }
 
-  const professionName = (person: StaffRecord) =>
-    catalog?.professions.find(item => item.code === person.professional_role)?.label ?? 'Chưa bổ sung'
+  const professionName = (person: StaffRecord) => {
+    const raw = catalog?.professions.find(item => item.code === person.professional_role)?.label
+    if (en && person.professional_role) return getRoleLabel(person.professional_role, locale)
+    return raw ?? (en ? 'Not specified' : 'Chưa bổ sung')
+  }
 
   const roleName = (person: StaffRecord) =>
-    catalog?.system_roles.find(item => item.code === person.role)?.label ?? person.role
+    en
+      ? getRoleLabel(person.role, locale)
+      : (catalog?.system_roles.find(item => item.code === person.role)?.label ?? getRoleLabel(person.role, locale))
 
   const profileUrl = (person: StaffRecord) => `${basePath}/ho-so/${person.id}`
   const newUrl = `${basePath}/them-moi${staffRole === 'doctor' || staffRole === 'nurse' ? `?profession=${staffRole}` : ''}`
@@ -462,24 +471,28 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
     )
   }
 
-  const accountBadge = (person: StaffRecord) => (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium',
-        person.is_active
-          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-          : 'bg-muted text-muted-foreground'
-      )}
-    >
+  const accountBadge = (person: StaffRecord) => {
+    const isActive = person.is_active && person.account_status === 'active'
+
+    return (
       <span
         className={cn(
-          'size-1.5 rounded-full',
-          person.is_active ? 'bg-emerald-500' : 'bg-muted-foreground/50'
+          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium',
+          isActive
+            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+            : 'bg-muted text-muted-foreground'
         )}
-      />
-      {accountLabels[person.account_status]}
-    </span>
-  )
+      >
+        <span
+          className={cn(
+            'size-1.5 rounded-full',
+            isActive ? 'bg-emerald-500' : 'bg-muted-foreground/50'
+          )}
+        />
+        {getAccountLabel(person.account_status, locale)}
+      </span>
+    )
+  }
 
   const actions = (person: StaffRecord) => (
     <div className='flex items-center justify-center gap-1'>
@@ -489,14 +502,14 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
         className='whitespace-nowrap'
         nativeButton={false}
         render={<Link href={profileUrl(person)} />}
-        aria-label={`Xem hồ sơ ${person.full_name}`}
+        aria-label={en ? `View profile for ${person.full_name}` : `Xem hồ sơ ${person.full_name}`}
       >
         <Eye />
       </Button>
       {canWrite && <Button
         variant='ghost'
         size='icon'
-        aria-label={`Xóa ${person.full_name}`}
+        aria-label={en ? `Delete ${person.full_name}` : `Xóa ${person.full_name}`}
         disabled={busy}
         onClick={() => void remove(person)}
       >
@@ -504,7 +517,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
       </Button>}
       {(canWrite || canManageEmail) && <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant='ghost' size='icon' aria-label={`Thao tác ${person.email}`} disabled={busy} />}
+          render={<Button variant='ghost' size='icon' aria-label={en ? `Actions for ${person.email}` : `Thao tác ${person.email}`} disabled={busy} />}
         >
           <MoreVertical />
         </DropdownMenuTrigger>
@@ -512,17 +525,17 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
           <DropdownMenuGroup>
             {canWrite && <DropdownMenuItem render={<Link href={profileUrl(person)} />}>
               <Pencil />
-              Chỉnh sửa
+              {en ? 'Edit' : 'Chỉnh sửa'}
             </DropdownMenuItem>}
             {canWrite && <DropdownMenuItem disabled={busy} onClick={() => void toggle(person)}>
               {person.is_active ? <LockKeyhole /> : <LockKeyholeOpen />}
-              {person.is_active ? 'Tạm khóa' : 'Kích hoạt'}
+              {person.is_active ? (en ? 'Lock Account' : 'Tạm khóa') : (en ? 'Activate' : 'Kích hoạt')}
             </DropdownMenuItem>}
-            {canWrite && <DropdownMenuItem disabled={busy} onClick={() => setResetTarget(person)}><KeyRound /> Cấp lại mật khẩu</DropdownMenuItem>}
-            {canManageEmail && <DropdownMenuItem disabled={busy} onClick={() => void openEmailHistory(person)}><Mail /> Gửi lại email</DropdownMenuItem>}
+            {canWrite && <DropdownMenuItem disabled={busy} onClick={() => setResetTarget(person)}><KeyRound /> {en ? 'Reset Password' : 'Cấp lại mật khẩu'}</DropdownMenuItem>}
+            {canManageEmail && <DropdownMenuItem disabled={busy} onClick={() => void openEmailHistory(person)}><Mail /> {en ? 'Resend Email' : 'Gửi lại email'}</DropdownMenuItem>}
             {canWrite && <DropdownMenuItem variant='destructive' disabled={busy} onClick={() => void remove(person)}>
               <Trash2 />
-              Xóa
+              {en ? 'Delete' : 'Xóa'}
             </DropdownMenuItem>}
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -533,78 +546,82 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
   return (
     <div className='flex min-h-0 flex-1 flex-col gap-6'>
       {!group && (
-        <div className='grid gap-4 xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]'>
+        <div className='grid items-stretch gap-4 xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]'>
           <StaffDistributionChart counts={directory?.counts ?? {}} />
           <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
-            {staffStatsCards.map(({ role, slug, label, icon: Icon, badgeBg, subtitle }) => (
-              <div
-                key={role}
-                className='flex flex-col justify-between rounded-xl bg-muted/40 p-2.5 transition-colors hover:bg-muted/60'
-              >
-                <Link
-                  href={`${basePath}/${slug}`}
-                  className='group flex h-full flex-col justify-between outline-none'
+            {staffStatsCards.map(({ role, slug, icon: Icon, badgeBg, subtitle }) => {
+              const roleLabel = getRoleLabel(role, locale)
+
+              return (
+                <div
+                  key={role}
+                  className='flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-3 transition-colors hover:border-primary/40 hover:bg-card/90'
                 >
-                  <div className='flex items-center justify-between gap-1'>
-                    <span className='truncate text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground sm:text-sm'>
-                      {label}
-                    </span>
-                    <div
-                      className={cn(
-                        'flex size-8 shrink-0 items-center justify-center rounded-lg',
-                        badgeBg
-                      )}
-                    >
-                      <Icon className='size-4' strokeWidth={1.8} />
+                  <Link
+                    href={`${basePath}/${slug}`}
+                    className='group flex h-full flex-col justify-between outline-none'
+                  >
+                    <div className='flex items-center justify-between gap-1'>
+                      <span className='truncate text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground sm:text-sm'>
+                        {roleLabel}
+                      </span>
+                      <div
+                        className={cn(
+                          'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                          badgeBg
+                        )}
+                      >
+                        <Icon className='size-4' strokeWidth={1.8} />
+                      </div>
                     </div>
-                  </div>
-                  <div className='mt-1.5 flex flex-wrap items-baseline gap-1.5'>
-                    <span className='text-xl font-bold tracking-tight text-foreground sm:text-2xl'>
-                      {directory?.counts[role] ?? 0}
+                    <div className='mt-1.5 flex flex-wrap items-baseline gap-1.5'>
+                      <span className='text-xl font-bold tracking-tight text-foreground sm:text-2xl'>
+                        {directory?.counts[role] ?? 0}
+                      </span>
+                    </div>
+                    <span className='mt-0.5 truncate text-[11px] text-muted-foreground'>
+                      {subtitle[locale]}
                     </span>
-                  </div>
-                  <span className='mt-0.5 truncate text-[11px] text-muted-foreground'>
-                    {subtitle}
-                  </span>
-                  <span className='sr-only'>Xem danh sách {label}</span>
-                </Link>
-              </div>
-            ))}
+                    <span className='sr-only'>{en ? `View ${roleLabel} list` : `Xem danh sách ${roleLabel}`}</span>
+                  </Link>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}
       <div className='grid items-center gap-3 xl:grid-cols-[auto_minmax(0,1fr)_auto]'>
         <div className='flex flex-wrap items-center gap-3'>
           <FilterMenu
-            label='Bộ lọc'
+            label={en ? 'Filter' : 'Bộ lọc'}
             value={status}
             choices={[
-              { code: 'all', label: 'Tất cả' },
-              ...Object.entries(accountLabels).map(([code, label]) => ({ code, label }))
+              { code: 'all', label: en ? 'All' : 'Tất cả' },
+              ...Object.keys(accountLabels).map(code => ({ code, label: getAccountLabel(code, locale) }))
             ]}
             onChange={value => filter(setStatus, value)}
             width='w-32'
           />
           <FilterMenu
-            label='Sắp xếp theo'
+            label={en ? 'Sort by' : 'Sắp xếp theo'}
             value={sort}
             choices={[
-              { code: 'asc', label: 'Tên A–Z' },
-              { code: 'desc', label: 'Tên Z–A' }
+              { code: 'asc', label: en ? 'Name A–Z' : 'Tên A–Z' },
+              { code: 'desc', label: en ? 'Name Z–A' : 'Tên Z–A' }
             ]}
             onChange={value => filter(setSort, value)}
             width='w-44'
           />
           <div
             role='group'
-            aria-label='Kiểu hiển thị nhân sự'
+            aria-label={en ? 'Staff view layout' : 'Kiểu hiển thị nhân sự'}
             className='order-first flex h-11 shrink-0 gap-1 rounded-lg border p-1'
           >
             <Button
               variant={display === 'grid' ? 'secondary' : 'ghost'}
               size='icon'
               className='size-9'
-              aria-label='Hiển thị dạng lưới'
+              aria-label={en ? 'Grid view' : 'Hiển thị dạng lưới'}
               aria-pressed={display === 'grid'}
               onClick={() => setStaffDisplay('grid')}
             >
@@ -614,7 +631,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
               variant={display === 'list' ? 'secondary' : 'ghost'}
               size='icon'
               className='size-9'
-              aria-label='Hiển thị dạng danh sách'
+              aria-label={en ? 'List view' : 'Hiển thị dạng danh sách'}
               aria-pressed={display === 'list'}
               onClick={() => setStaffDisplay('list')}
             >
@@ -622,10 +639,10 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
             </Button>
           </div>
           <FilterMenu
-            label='Khoa/phòng'
+            label={en ? 'Department' : 'Khoa/phòng'}
             value={department}
             choices={[
-              { code: 'all', label: 'Tất cả khoa/phòng' },
+              { code: 'all', label: en ? 'All departments' : 'Tất cả khoa/phòng' },
               ...(catalog?.departments ?? []).map(value => ({ code: value, label: value }))
             ]}
             onChange={value => filter(setDepartment, value)}
@@ -633,9 +650,15 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
           />
           {!['doctor', 'nurse'].includes(staffRole ?? '') && (
             <FilterMenu
-              label='Nghề nghiệp'
+              label={en ? 'Profession' : 'Nghề nghiệp'}
               value={profession}
-              choices={[{ code: 'all', label: 'Tất cả nghề nghiệp' }, ...(catalog?.professions ?? [])]}
+              choices={[
+                { code: 'all', label: en ? 'All professions' : 'Tất cả nghề nghiệp' },
+                ...(catalog?.professions ?? []).map(item => ({
+                  code: item.code,
+                  label: en ? getRoleLabel(item.code, locale) : item.label
+                }))
+              ]}
               onChange={value => filter(setProfession, value)}
               width='w-40'
             />
@@ -644,22 +667,26 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
         {canWrite && (
           <Button className='h-11' nativeButton={false} render={<Link href={newUrl} />}>
             <Plus />
-            {staffRole === 'doctor' ? 'Thêm bác sĩ' : staffRole === 'nurse' ? 'Thêm điều dưỡng' : 'Thêm nhân sự'}
+            {staffRole === 'doctor'
+              ? (en ? 'Add Doctor' : 'Thêm bác sĩ')
+              : staffRole === 'nurse'
+                ? (en ? 'Add Nurse' : 'Thêm điều dưỡng')
+                : (en ? 'Add Staff' : 'Thêm nhân sự')}
           </Button>
         )}
       </div>
       <p role='status' className='text-muted-foreground -mt-1 text-sm'>
-        {loading ? 'Đang tải nhân sự…' : `${directory?.total ?? 0} nhân sự`}
+        {loading ? (en ? 'Loading staff…' : 'Đang tải nhân sự…') : `${directory?.total ?? 0} ${en ? 'staff members' : 'nhân sự'}`}
       </p>
       <div className='relative min-w-0'>
         <Label htmlFor='staff-search' className='sr-only'>
-          Tìm nhân sự
+          {en ? 'Search staff' : 'Tìm nhân sự'}
         </Label>
         <Search className='text-muted-foreground absolute top-3.5 left-3 size-4' />
         <Input
           id='staff-search'
           className='h-11 pl-9 focus-visible:border-primary focus-visible:ring-0'
-          placeholder='Tìm tên, email, mã nhân viên, số điện thoại…'
+          placeholder={en ? 'Search by name, email, staff code, phone…' : 'Tìm tên, email, mã nhân viên, số điện thoại…'}
           value={query}
           onChange={e => {
             if (e.target.value.trim() !== search) setLoading(true)
@@ -679,154 +706,156 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
           ))}
         </div>
       ) : display === 'grid' ? (
-        <section aria-label='Danh sách nhân sự' className='grid gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'>
+        <section aria-label={en ? 'Staff directory' : 'Danh sách nhân sự'} className='grid gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'>
           {people.map(person => (
             <div
               key={person.id}
               className='group flex flex-col rounded-[25px] border border-zinc-200/70 bg-white p-4.5 shadow-xs transition-all duration-200 hover:border-zinc-300 hover:shadow-md sm:p-5 dark:border-zinc-800 dark:bg-zinc-950'
             >
-                {/* Header: Avatar, tên, email & nút 3 chấm */}
-                <div className='flex items-center justify-between gap-2'>
-                  <div className='flex items-center gap-3 min-w-0'>
-                    {portrait(person, false)}
-                    <div className='min-w-0'>
-                      <h2 className='text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate' title={person.full_name}>
-                        {person.full_name}
-                      </h2>
-                      <p className='mt-0.5 truncate text-xs text-zinc-400 dark:text-zinc-500' title={person.email || undefined}>
-                        {person.email?.trim() || 'Chưa cập nhật'}
-                      </p>
-                    </div>
+              {/* Header: Avatar, tên, email & nút 3 chấm */}
+              <div className='flex items-center justify-between gap-2'>
+                <div className='flex items-center gap-3 min-w-0'>
+                  {portrait(person, false)}
+                  <div className='min-w-0'>
+                    <h2 className='text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate' title={person.full_name}>
+                      {person.full_name}
+                    </h2>
+                    <p className='mt-0.5 truncate text-xs text-zinc-400 dark:text-zinc-500' title={person.email || undefined}>
+                      {person.email?.trim() || (en ? 'Not updated' : 'Chưa cập nhật')}
+                    </p>
                   </div>
-                  {canWrite ? <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          variant='ghost'
-                          size='icon'
-                          className='size-8 shrink-0 rounded-full text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                          aria-label={`Thao tác ${person.full_name}`}
-                          disabled={busy}
-                        />
-                      }
-                    >
-                      <MoreVertical className='size-4' />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align='end' className='w-48 rounded-xl'>
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem render={<Link href={profileUrl(person)} />}>
-                          <Eye className='size-4' />
-                          Xem hồ sơ
-                        </DropdownMenuItem>
-                        <DropdownMenuItem render={<Link href={profileUrl(person)} />}>
-                          <Pencil className='size-4' />
-                          Chỉnh sửa
-                        </DropdownMenuItem>
-                        <DropdownMenuItem disabled={busy} onClick={() => void toggle(person)}>
-                          {person.is_active ? <LockKeyhole className='size-4' /> : <LockKeyholeOpen className='size-4' />}
-                          {person.is_active ? 'Tạm khóa' : 'Kích hoạt'}
-                        </DropdownMenuItem>
-                        {canWrite && <DropdownMenuItem disabled={busy} onClick={() => setResetTarget(person)}><KeyRound className='size-4' /> Cấp lại mật khẩu</DropdownMenuItem>}
-                        <DropdownMenuItem
-                          variant='destructive'
-                          disabled={busy}
-                          onClick={() => void remove(person)}
-                        >
-                          <Trash2 className='size-4' />
-                          Xóa nhân sự
-                        </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu> : <Button variant='ghost' size='icon' nativeButton={false} render={<Link href={profileUrl(person)} />} aria-label={`Xem hồ sơ ${person.full_name}`}><Eye className='size-4' /></Button>}
                 </div>
-
-                {/* Pill Badges (Tags phong cách Design, Brand, Product) */}
-                <div className='mt-4 flex flex-wrap items-center gap-1.5'>
-                  {(person.account_status === 'locked' || !person.is_active) && (
-                    <span className='inline-flex items-center gap-1 rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700 dark:bg-red-950/50 dark:text-red-300'>
-                      <LockKeyhole className='size-3.5' />
-                      Đã khóa
-                    </span>
-                  )}
-                  <span className='inline-flex items-center rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'>
-                    {professionName(person)}
-                  </span>
-                  {person.specialty && (
-                    <span className='inline-flex items-center rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'>
-                      {person.specialty}
-                    </span>
-                  )}
-                  <span className='inline-flex items-center rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'>
-                    {person.department ?? 'Khoa Cấp cứu'}
-                  </span>
-                </div>
-
-                <div className='mt-auto flex flex-wrap items-center justify-between gap-2 pt-4'>
-                  <span className='text-xs text-zinc-500 dark:text-zinc-400'>
-                    Vào làm {formatStartDate(person.start_date) === '—' ? 'Chưa cập nhật' : formatStartDate(person.start_date)}
-                  </span>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    nativeButton={false}
-                    render={<Link href={profileUrl(person)} aria-label={`Visit hồ sơ ${person.full_name}`} />}
-                    className='rounded-full px-4'
+                {canWrite ? <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        className='size-8 shrink-0 rounded-full text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                        aria-label={en ? `Actions for ${person.full_name}` : `Thao tác ${person.full_name}`}
+                        disabled={busy}
+                      />
+                    }
                   >
-                    Visit <ArrowUpRight className='size-4' />
-                  </Button>
-                </div>
+                    <MoreVertical className='size-4' />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align='end' className='w-48 rounded-xl'>
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem render={<Link href={profileUrl(person)} />}>
+                        <Eye className='size-4' />
+                        {en ? 'View Profile' : 'Xem hồ sơ'}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem render={<Link href={profileUrl(person)} />}>
+                        <Pencil className='size-4' />
+                        {en ? 'Edit' : 'Chỉnh sửa'}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem disabled={busy} onClick={() => void toggle(person)}>
+                        {person.is_active ? <LockKeyhole className='size-4' /> : <LockKeyholeOpen className='size-4' />}
+                        {person.is_active ? (en ? 'Lock Account' : 'Tạm khóa') : (en ? 'Activate' : 'Kích hoạt')}
+                      </DropdownMenuItem>
+                      {canWrite && <DropdownMenuItem disabled={busy} onClick={() => setResetTarget(person)}><KeyRound className='size-4' /> {en ? 'Reset Password' : 'Cấp lại mật khẩu'}</DropdownMenuItem>}
+                      <DropdownMenuItem
+                        variant='destructive'
+                        disabled={busy}
+                        onClick={() => void remove(person)}
+                      >
+                        <Trash2 className='size-4' />
+                        {en ? 'Delete Staff' : 'Xóa nhân sự'}
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu> : <Button variant='ghost' size='icon' nativeButton={false} render={<Link href={profileUrl(person)} />} aria-label={en ? `View profile for ${person.full_name}` : `Xem hồ sơ ${person.full_name}`}><Eye className='size-4' /></Button>}
+              </div>
+
+              {/* Pill Badges (Tags phong cách Design, Brand, Product) */}
+              <div className='mt-4 flex flex-wrap items-center gap-1.5'>
+                {(person.account_status === 'locked' || !person.is_active) && (
+                  <span className='inline-flex items-center gap-1 rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700 dark:bg-red-950/50 dark:text-red-300'>
+                    <LockKeyhole className='size-3.5' />
+                    {en ? 'Locked' : 'Đã khóa'}
+                  </span>
+                )}
+                <span className='inline-flex items-center rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'>
+                  {professionName(person)}
+                </span>
+                {person.specialty && (
+                  <span className='inline-flex items-center rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'>
+                    {person.specialty}
+                  </span>
+                )}
+                <span className='inline-flex items-center rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'>
+                  {person.department ?? (en ? 'Emergency Department' : 'Khoa Cấp cứu')}
+                </span>
+              </div>
+
+              <div className='mt-auto flex flex-wrap items-center justify-between gap-2 pt-4'>
+                <span className='text-xs text-zinc-500 dark:text-zinc-400'>
+                  {en ? 'Joined ' : 'Vào làm '}{formatStartDate(person.start_date, locale) === '—' ? (en ? 'Not updated' : 'Chưa cập nhật') : formatStartDate(person.start_date, locale)}
+                </span>
+                <Button
+                  variant='outline'
+                  size='sm'
+                  nativeButton={false}
+                  render={<Link href={profileUrl(person)} aria-label={en ? `View profile for ${person.full_name}` : `Xem hồ sơ ${person.full_name}`} />}
+                  className='rounded-full px-4'
+                >
+                  {en ? 'View' : 'Xem'} <ArrowUpRight className='size-4' />
+                </Button>
+              </div>
             </div>
           ))}
         </section>
       ) : (
-        <section aria-label='Danh sách nhân sự'>
-          <Table className='min-w-180 [&_td]:px-4 [&_th]:px-4'>
-            <TableHeader className='bg-muted/50'>
-              <TableRow>
-                <TableHead className='h-14 font-semibold'>Nhân sự</TableHead>
-                <TableHead className='font-semibold'>Nghề nghiệp</TableHead>
-                <TableHead className='font-semibold'>Ngày vào làm</TableHead>
-                <TableHead className='font-semibold'>Quyền truy cập</TableHead>
-                <TableHead className='font-semibold'>Trạng thái</TableHead>
-                <TableHead className='text-center font-semibold'>Thao tác</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {people.map(person => {
-                return (
-                  <TableRow key={person.id} className='[&>td]:py-5'>
-                    <TableCell>
-                      <div className='flex items-center gap-3'>
-                        {portrait(person)}
-                        <div>
-                          <span className='font-medium'>{person.full_name}</span>
-                          <p className='text-muted-foreground mt-0.5 text-xs'>{person.email}</p>
+        <section aria-label={en ? 'Staff directory' : 'Danh sách nhân sự'}>
+          <Card className='gap-0 overflow-hidden rounded-[14px] border border-border/80 bg-card py-0 shadow-none ring-0'>
+            <Table className='min-w-180 [&_td]:px-4 [&_th]:px-4'>
+              <TableHeader className='bg-muted/25'>
+                <TableRow>
+                  <TableHead className='h-14 font-semibold'>{en ? 'Staff' : 'Nhân sự'}</TableHead>
+                  <TableHead className='font-semibold'>{en ? 'Profession' : 'Nghề nghiệp'}</TableHead>
+                  <TableHead className='font-semibold'>{en ? 'Start Date' : 'Ngày vào làm'}</TableHead>
+                  <TableHead className='font-semibold'>{en ? 'Access Role' : 'Quyền truy cập'}</TableHead>
+                  <TableHead className='font-semibold'>{en ? 'Status' : 'Trạng thái'}</TableHead>
+                  <TableHead className='text-center font-semibold'>{en ? 'Actions' : 'Thao tác'}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {people.map(person => {
+                  return (
+                    <TableRow key={person.id} className='transition-colors hover:bg-muted/20 [&>td]:py-5'>
+                      <TableCell>
+                        <div className='flex items-center gap-3'>
+                          {portrait(person)}
+                          <div>
+                            <span className='font-medium'>{person.full_name}</span>
+                            <p className='text-muted-foreground mt-0.5 text-xs'>{person.email}</p>
+                          </div>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <p>{professionName(person)}</p>
-                      <p className='text-muted-foreground mt-1 text-xs'>{person.specialty ?? 'Chưa bổ sung'}</p>
-                    </TableCell>
-                    <TableCell>
-                      {formatStartDate(person.start_date)}
-                    </TableCell>
-                    <TableCell>{roleName(person)}</TableCell>
-                    <TableCell>{accountBadge(person)}</TableCell>
-                    <TableCell>{actions(person)}</TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
+                      </TableCell>
+                      <TableCell>
+                        <p>{professionName(person)}</p>
+                        <p className='text-muted-foreground mt-1 text-xs'>{person.specialty ?? (en ? 'Not specified' : 'Chưa bổ sung')}</p>
+                      </TableCell>
+                      <TableCell>
+                        {formatStartDate(person.start_date, locale)}
+                      </TableCell>
+                      <TableCell>{roleName(person)}</TableCell>
+                      <TableCell>{accountBadge(person)}</TableCell>
+                      <TableCell>{actions(person)}</TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </Card>
         </section>
       )}
       {!loading && !error && people.length === 0 && (
-        <div className='text-muted-foreground bg-muted/30 rounded-xl p-10 text-center'>Không có nhân sự phù hợp.</div>
+        <div className='text-muted-foreground bg-muted/30 rounded-xl p-10 text-center'>{en ? 'No matching staff found.' : 'Không có nhân sự phù hợp.'}</div>
       )}
       <div className='mt-auto flex flex-wrap items-center justify-between gap-3 border-t pt-4'>
         <span className='text-muted-foreground text-sm'>
-          Trang {page + 1} / {Math.max(1, Math.ceil((directory?.total ?? 0) / limit))}
+          {en ? `Page ${page + 1} of ${Math.max(1, Math.ceil((directory?.total ?? 0) / limit))}` : `Trang ${page + 1} / ${Math.max(1, Math.ceil((directory?.total ?? 0) / limit))}`}
         </span>
         <div className='flex gap-2'>
           <Button
@@ -837,7 +866,7 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
               setPage(page - 1)
             }}
           >
-            Trước
+            {en ? 'Previous' : 'Trước'}
           </Button>
           <Button
             variant='outline'
@@ -847,29 +876,31 @@ export function StaffPanel({ canWrite, canManageEmail = false, staffRole }: { ca
               setPage(page + 1)
             }}
           >
-            Tiếp
+            {en ? 'Next' : 'Tiếp'}
           </Button>
         </div>
       </div>
       <Dialog open={Boolean(resetTarget)} onOpenChange={open => { if (!open && !busy) setResetTarget(null) }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cấp lại mật khẩu</DialogTitle>
+            <DialogTitle>{en ? 'Reset Password' : 'Cấp lại mật khẩu'}</DialogTitle>
             <DialogDescription>
-              Tạo mật khẩu tạm thời mới cho {resetTarget?.full_name}. Mọi phiên đăng nhập cũ sẽ hết hiệu lực và nhân sự phải đổi mật khẩu khi đăng nhập lại. Mật khẩu sẽ gửi đến {resetTarget?.email}.
+              {en
+                ? `Generate a new temporary password for ${resetTarget?.full_name}. All existing sessions will be signed out and the staff member must change their password on next login. The password will be sent to ${resetTarget?.email}.`
+                : `Tạo mật khẩu tạm thời mới cho ${resetTarget?.full_name}. Mọi phiên đăng nhập cũ sẽ hết hiệu lực và nhân sự phải đổi mật khẩu khi đăng nhập lại. Mật khẩu sẽ gửi đến ${resetTarget?.email}.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type='button' variant='outline' disabled={busy} onClick={() => setResetTarget(null)}>Hủy</Button>
-            <Button type='button' disabled={busy} onClick={() => void resetPassword()}>{busy ? 'Đang gửi…' : 'Xác nhận cấp lại'}</Button>
+            <Button type='button' variant='outline' disabled={busy} onClick={() => setResetTarget(null)}>{en ? 'Cancel' : 'Hủy'}</Button>
+            <Button type='button' disabled={busy} onClick={() => void resetPassword()}>{busy ? (en ? 'Sending…' : 'Đang gửi…') : (en ? 'Confirm Reset' : 'Xác nhận cấp lại')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(emailTarget)} onOpenChange={open => { if (!open && !busy) { setEmailTarget(null); setEmailPreview(null) } }}>
         <DialogContent className='max-w-2xl'>
-          <DialogHeader><DialogTitle>Gửi lại email</DialogTitle><DialogDescription>Email sẽ được gửi riêng đến {emailTarget?.email}. Chọn email đã gửi để xem trước nội dung trước khi xác nhận.</DialogDescription></DialogHeader>
-          {!emailPreview ? <div className='max-h-72 space-y-2 overflow-auto'>{emailHistory.map(item => <button key={item.campaign_id} onClick={() => void previewEmail(item.campaign_id)} className='flex w-full items-center justify-between rounded-lg border p-3 text-left hover:bg-muted'><span><span className='block text-sm font-medium'>{item.subject}</span><span className='text-xs text-muted-foreground'>{new Date(item.created_at).toLocaleString('vi-VN')} · {item.status}</span></span><Mail className='size-4 text-primary'/></button>)}{!emailHistory.length && <p className='rounded-lg border p-4 text-sm text-muted-foreground'>Chưa có email chiến dịch nào được gửi đến người dùng này.</p>}</div> : <div><div className='mb-2 flex items-center justify-between rounded-lg border p-3'><span className='font-medium'>{emailPreview.subject}</span><Button variant='ghost' size='sm' onClick={() => setEmailPreview(null)}>Đổi email</Button></div><iframe title='Xem trước email sẽ gửi lại' sandbox='' srcDoc={emailPreview.html_body} className='h-64 w-full rounded-lg border bg-white'/></div>}
-          <DialogFooter><Button type='button' variant='outline' disabled={busy} onClick={() => { setEmailTarget(null); setEmailPreview(null) }}>Đóng</Button>{emailPreview && <Button type='button' disabled={busy} onClick={() => void resendEmail()}><Send className='mr-2 size-4'/>{busy ? 'Đang xếp hàng…' : 'Xác nhận gửi lại'}</Button>}</DialogFooter>
+          <DialogHeader><DialogTitle>{en ? 'Resend Email' : 'Gửi lại email'}</DialogTitle><DialogDescription>{en ? `The email will be sent individually to ${emailTarget?.email}. Select a sent email to preview before confirming.` : `Email sẽ được gửi riêng đến ${emailTarget?.email}. Chọn email đã gửi để xem trước nội dung trước khi xác nhận.`}</DialogDescription></DialogHeader>
+          {!emailPreview ? <div className='max-h-72 space-y-2 overflow-auto'>{emailHistory.map(item => <button key={item.campaign_id} onClick={() => void previewEmail(item.campaign_id)} className='flex w-full items-center justify-between rounded-lg border p-3 text-left hover:bg-muted'><span><span className='block text-sm font-medium'>{item.subject}</span><span className='text-xs text-muted-foreground'>{new Date(item.created_at).toLocaleString(en ? 'en-GB' : 'vi-VN')} · {item.status}</span></span><Mail className='size-4 text-primary' /></button>)}{!emailHistory.length && <p className='rounded-lg border p-4 text-sm text-muted-foreground'>{en ? 'No campaign emails have been sent to this user.' : 'Chưa có email chiến dịch nào được gửi đến người dùng này.'}</p>}</div> : <div><div className='mb-2 flex items-center justify-between rounded-lg border p-3'><span className='font-medium'>{emailPreview.subject}</span><Button variant='ghost' size='sm' onClick={() => setEmailPreview(null)}>{en ? 'Change email' : 'Đổi email'}</Button></div><iframe title={en ? 'Preview email to resend' : 'Xem trước email sẽ gửi lại'} sandbox='' srcDoc={emailPreview.html_body} className='h-64 w-full rounded-lg border bg-white' /></div>}
+          <DialogFooter><Button type='button' variant='outline' disabled={busy} onClick={() => { setEmailTarget(null); setEmailPreview(null) }}>{en ? 'Close' : 'Đóng'}</Button>{emailPreview && <Button type='button' disabled={busy} onClick={() => void resendEmail()}><Send className='mr-2 size-4' />{busy ? (en ? 'Queuing…' : 'Đang xếp hàng…') : (en ? 'Confirm Resend' : 'Xác nhận gửi lại')}</Button>}</DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

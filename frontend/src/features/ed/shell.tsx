@@ -14,7 +14,9 @@ import {
   Activity,
   UserPlus,
   ChevronRight,
+  FileText,
   PanelLeft,
+  Radio,
   Mail
 } from 'lucide-react'
 
@@ -45,18 +47,25 @@ import type { SessionUser } from '@/lib/session'
 import { staffGroups } from './staff-groups'
 import { intakeStages } from './intake-stages'
 import { useEdRealtime } from '@/hooks/use-ed-realtime'
+import { getIntakeStageContent, useLocale } from '@/lib/i18n'
 
-const common = [
-  ['bang-dieu-khien', 'Tổng quan khoa', OverviewNavIcon],
-  ['benh-nhan', 'Bệnh nhân & lượt khám', Users],
-  ['hang-doi', 'Hàng đợi ưu tiên', ClipboardList],
-  ['giuong', 'Điều phối giường', BedNavIcon]
-] as const
+const staffRoleLabelsEn: Record<string, string> = {
+  doctor: 'Doctors',
+  nurse: 'Nurses',
+  manager: 'Managers',
+  admin: 'Administrators'
+}
 
 export function Shell({ user, children }: { user: SessionUser; children: ReactNode }) {
+  const locale = useLocale()
+  const en = locale === 'en'
   const sidebarAppearance = useSyncExternalStore(subscribeSidebarAppearance, getSidebarAppearance, getServerSidebarAppearance)
   const { state, isMobile, toggleSidebar } = useSidebar()
-  const collapseLabel = isMobile ? 'Đóng menu' : state === 'expanded' ? 'Thu gọn menu' : 'Mở rộng menu'
+  const collapseLabel = isMobile
+    ? (en ? 'Close menu' : 'Đóng menu')
+    : state === 'expanded'
+      ? (en ? 'Collapse menu' : 'Thu gọn menu')
+      : (en ? 'Expand menu' : 'Mở rộng menu')
   const pathname = usePathname()
   const router = useRouter()
   const routeRole = pathname.split('/')[1]
@@ -67,15 +76,30 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
   })
 
   const navigation = [
-    ...common.filter(([url]) => url !== 'giuong' || user.role === 'admin' || user.permissions.includes('bed.assign')),
-    ...(user.permissions.includes('intake') || user.role === 'admin' ? [['tiep-nhan', 'Tiếp nhận bệnh nhân', UserPlus] as const] : []),
-    ...(role === 'admin' ? [['mo-hinh-ai', 'Model AI', Brain] as const] : []),
-    ...(role === 'admin' && user.permissions.includes('email.manage') ? [['quan-ly-email', 'Quản lý Email', Mail] as const] : []),
+    ...(role === 'manager' && user.role === 'manager'
+      ? [['giam-sat-nhan-su', en ? 'Live Staff Monitoring' : 'Giám sát nhân sự', Radio] as const]
+      : []),
+    ['bang-dieu-khien', en ? 'Department Overview' : 'Tổng quan khoa', OverviewNavIcon] as const,
+    ['benh-nhan', en ? 'Patients & Visits' : 'Bệnh nhân & lượt khám', Users] as const,
+    ['hang-doi', en ? 'Priority Queue' : 'Hàng đợi ưu tiên', ClipboardList] as const,
+    ...(user.role === 'admin' || user.role === 'doctor' || user.permissions.includes('bed.assign')
+      ? [['giuong', en ? 'Bed Coordination' : 'Điều phối giường', BedNavIcon] as const]
+      : []),
+    ...(user.permissions.includes('intake') || user.role === 'admin'
+      ? [['tiep-nhan', en ? 'Patient Intake' : 'Tiếp nhận bệnh nhân', UserPlus] as const]
+      : []),
+    ...(role === 'admin' ? [['mo-hinh-ai', en ? 'AI Models' : 'Model AI', Brain] as const] : []),
+    ...(role === 'admin' && user.permissions.includes('email.manage')
+      ? [['quan-ly-email', en ? 'Email Management' : 'Quản lý Email', Mail] as const]
+      : []),
+    ...(role === 'manager' && user.role === 'manager'
+      ? [['ho-so-benh-nhan', en ? 'Patient Medical Records' : 'Hồ sơ bệnh nhân', FileText] as const]
+      : []),
     ...(['admin', 'manager'].includes(role)
       ? [
-          ['nguoi-dung', 'Nhân sự ED', Users] as const,
-          ['nhat-ky', 'Nhật ký thao tác', Shield] as const,
-          ['canh-bao', 'Cảnh báo ED', Activity] as const
+          ['nguoi-dung', en ? 'ED Staff' : 'Nhân sự ED', Users] as const,
+          ['nhat-ky', en ? 'Audit Log' : 'Nhật ký thao tác', Shield] as const,
+          ['canh-bao', en ? 'ED Alerts' : 'Cảnh báo ED', Activity] as const
         ]
       : [])
   ]
@@ -121,7 +145,11 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
                     <SidebarMenuItem key={url}>
                       <SidebarMenuButton
                         tooltip={title}
-                        isActive={pathname.includes(url)}
+                        isActive={
+                          pathname === `/${role}/${url}` ||
+                          pathname.startsWith(`/${role}/${url}/`) ||
+                          (url === 'bang-dieu-khien' && pathname === `/${role}`)
+                        }
                         render={<Link href={`/${role}/${url}`} />}
                       >
                         <Icon />
@@ -133,21 +161,6 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
               </SlidingSidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-          {user.role === 'admin' && (
-            <SidebarGroup>
-              <SidebarGroupLabel>Chuyển workspace</SidebarGroupLabel>
-              <SidebarMenu>
-                {['nurse', 'doctor', 'manager', 'admin'].map(r => (
-                  <SidebarMenuItem key={r}>
-                    <SidebarMenuButton render={<Link href={`/${r}`} />}>
-                      <Shield />
-                      <span>{r}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroup>
-          )}
         </SidebarContent>
         <SidebarFooter className='px-5 pb-5 pt-3 group-data-[collapsible=icon]:px-4'>
           <SidebarMenu>
@@ -163,34 +176,56 @@ export function Shell({ user, children }: { user: SessionUser; children: ReactNo
       <SidebarInset className='workspace-surface flex min-h-screen min-w-0 flex-1 flex-col'>
         <Header user={user} onLogout={logout} realtimeStatus={realtimeStatus} />
         {user.role === 'admin' && role !== 'admin' && (
-          <div role='status' className='border-b border-primary/20 bg-primary/5 px-5 py-2 text-sm text-foreground'>
-            Chế độ chỉ xem trong workspace này. Các thao tác quản trị chỉ có tại workspace Admin.
+          <div className={workspaceContainer}>
+            <div role='status' className='mt-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-2 text-sm text-foreground'>
+              {en
+                ? 'View-only mode in this workspace. Administrative actions are only available in the Admin workspace.'
+                : 'Chế độ chỉ xem trong workspace này. Các thao tác quản trị chỉ có tại workspace Admin.'}
+            </div>
           </div>
         )}
         <main
           data-slot='workspace-content'
-          className={`${workspaceContainer} workspace-surface flex min-h-0 min-w-0 flex-1 flex-col pt-6 pb-4`}
+          className={`${workspaceContainer} workspace-surface flex min-h-0 min-w-0 flex-1 flex-col pt-6 pb-[14px]`}
         >
           {children}
         </main>
-        <footer className='text-muted-foreground border-t p-4 text-center text-xs'>
-          TriageFlow ED · Khoa Cấp cứu
-        </footer>
       </SidebarInset>
     </div>
   )
 }
 
+function useCollapsibleNavState(pathname: string, active: boolean) {
+  const [toggleState, setToggleState] = useState<{ path: string; open: boolean } | null>(null)
+  const [lastPath, setLastPath] = useState(pathname)
+
+  if (pathname !== lastPath) {
+    setLastPath(pathname)
+    if (toggleState !== null) setToggleState(null)
+  }
+
+  const open = toggleState?.path === pathname ? toggleState.open : active
+
+  return {
+    open,
+    setOpenState: (value: boolean) => setToggleState({ path: pathname, open: value })
+  }
+}
+
 function StaffNavigation({ role, pathname }: { role: string; pathname: string }) {
+  const locale = useLocale()
+  const en = locale === 'en'
   const basePath = `/${role}/nguoi-dung`
   const active = pathname === basePath || pathname.startsWith(`${basePath}/`)
-  const [expanded, setExpanded] = useState<{ path: string; open: boolean } | null>(null)
-  const open = expanded?.path === pathname ? expanded.open : active
+  const { open, setOpenState } = useCollapsibleNavState(pathname, active)
   const { state, isMobile, setOpen, setOpenMobile } = useSidebar()
 
   const links = [
-    { href: basePath, label: 'Tổng quan nhân sự' },
-    ...staffGroups.map(group => ({ href: `${basePath}/${group.slug}`, label: group.label }))
+    { href: basePath, label: en ? 'Staff Overview' : 'Tổng quan nhân sự' },
+    ...staffGroups.map(group => ({
+      href: `${basePath}/${group.slug}`,
+      label: en ? (staffRoleLabelsEn[group.role] ?? group.label) : group.label
+    }))
   ]
 
   return (
@@ -200,15 +235,15 @@ function StaffNavigation({ role, pathname }: { role: string; pathname: string })
         onOpenChange={value => {
           if (!isMobile && state === 'collapsed') {
             setOpen(true)
-            setExpanded({ path: pathname, open: true })
+            setOpenState(true)
           } else {
-            setExpanded({ path: pathname, open: value })
+            setOpenState(value)
           }
         }}
       >
-        <CollapsibleTrigger render={<SidebarMenuButton tooltip='Nhân sự ED' isActive={active} />}>
+        <CollapsibleTrigger render={<SidebarMenuButton tooltip={en ? 'ED Staff' : 'Nhân sự ED'} isActive={active} />}>
           <Users />
-          <span>Nhân sự ED</span>
+          <span>{en ? 'ED Staff' : 'Nhân sự ED'}</span>
           <ChevronRight className={`ml-auto transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
         </CollapsibleTrigger>
         <CollapsibleContent>
@@ -236,16 +271,20 @@ function StaffNavigation({ role, pathname }: { role: string; pathname: string })
 }
 
 function IntakeNavigation({ role, pathname, canCreate }: { role: string; pathname: string; canCreate: boolean }) {
+  const locale = useLocale()
+  const en = locale === 'en'
   const basePath = `/${role}/tiep-nhan`
   const active = pathname === basePath || pathname.startsWith(`${basePath}/`)
-  const [expanded, setExpanded] = useState<{ path: string; open: boolean } | null>(null)
-  const open = expanded?.path === pathname ? expanded.open : active
+  const { open, setOpenState } = useCollapsibleNavState(pathname, active)
   const { state, isMobile, setOpen, setOpenMobile } = useSidebar()
 
   const links = [
-    { href: basePath, label: 'Tất cả lượt' },
-    ...(canCreate ? [{ href: `${basePath}/moi`, label: 'Tiếp nhận mới' }] : []),
-    ...intakeStages.map(stage => ({ href: `${basePath}/${stage.slug}`, label: stage.label }))
+    { href: basePath, label: en ? 'All Visits' : 'Tất cả lượt' },
+    ...(canCreate ? [{ href: `${basePath}/moi`, label: en ? 'New Intake' : 'Tiếp nhận mới' }] : []),
+    ...intakeStages.map(stage => ({
+      href: `${basePath}/${stage.slug}`,
+      label: getIntakeStageContent(stage.slug, locale)?.label ?? stage.label
+    }))
   ]
 
   return (
@@ -255,15 +294,15 @@ function IntakeNavigation({ role, pathname, canCreate }: { role: string; pathnam
         onOpenChange={value => {
           if (!isMobile && state === 'collapsed') {
             setOpen(true)
-            setExpanded({ path: pathname, open: true })
+            setOpenState(true)
           } else {
-            setExpanded({ path: pathname, open: value })
+            setOpenState(value)
           }
         }}
       >
-        <CollapsibleTrigger render={<SidebarMenuButton tooltip='Tiếp nhận bệnh nhân' isActive={active} />}>
+        <CollapsibleTrigger render={<SidebarMenuButton tooltip={en ? 'Patient Intake' : 'Tiếp nhận bệnh nhân'} isActive={active} />}>
           <UserPlus />
-          <span>Tiếp nhận bệnh nhân</span>
+          <span>{en ? 'Patient Intake' : 'Tiếp nhận bệnh nhân'}</span>
           <ChevronRight className={`ml-auto transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
         </CollapsibleTrigger>
         <CollapsibleContent>

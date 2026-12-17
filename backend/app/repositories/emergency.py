@@ -23,7 +23,7 @@ from app.schemas.contracts import VitalInput
 from app.services.patient import next_patient_code
 from app.core.request_context import current_request_id
 from app.services.realtime import queue_event
-from app.services.patient_documents import encrypt_identity_data, identity_hash
+from app.services.patient_documents import encrypt_contact_identity_data, encrypt_identity_data, identity_hash
 
 
 def code(prefix):
@@ -75,7 +75,13 @@ def new_patient(db, actor, payload):
     db.add(patient)
     db.flush()
     for contact in payload.contacts:
-        db.add(EmergencyContact(patient_id=patient.id, **contact.model_dump()))
+        contact_values = contact.model_dump(exclude={"national_id"})
+        national_id = contact.national_id
+        db.add(EmergencyContact(
+            patient_id=patient.id,
+            identity_data_enc=encrypt_contact_identity_data({"national_id": national_id}) if national_id else None,
+            **contact_values,
+        ))
     audit(db, actor, "CREATE_PATIENT", patient.id)
     return patient
 
@@ -334,6 +340,7 @@ def review(db, actor, visit_id, payload, prediction=None):
     )
     audit(db, actor, "QUEUE_REORDER", visit.id, {"final_esi": decision.final_esi, "status": visit.status})
     sync_critical_alert(db, actor, visit, decision.final_esi, decision.reason)
+    sync_nurse_review_alert(db, actor, visit, decision)
     queue_event(db, "queue.updated", "queue", visit.id)
     queue_event(db, "visit.updated", "visits", visit.id)
     return {
@@ -436,39 +443,76 @@ def transfer_bed(db, actor, target_bed_id, visit_id, reason):
     return {"id": assignment.id, "visit_id": visit_id, "bed_id": target_bed_id, "previous_bed_id": source.id}
 
 
+def upsert_notification(db, visit_id, event_key, title, esi, reason):
+    """Create or reactivate a deduplicated notification by event_key."""
+    notification = db.scalar(select(Notification).where(Notification.event_key == event_key))
+    now = utcnow()
+    if notification is None:
+        notification = Notification(
+            visit_id=visit_id,
+            event_key=event_key,
+            title=title,
+            esi=esi,
+            reason=reason,
+            status="active",
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(notification)
+        db.flush()
+        return notification, True
+    notification.title = title
+    notification.esi = esi
+    notification.reason = reason
+    notification.status = "active"
+    notification.is_read = False
+    notification.created_at = now
+    notification.updated_at = now
+    notification.read_at = None
+    notification.resolved_at = None
+    return notification, False
+
+
+def sync_ai_review_alert(db, visit, predicted_esi):
+    """Notify doctors when AI suggests an ESI level awaiting clinical review."""
+    event_key = f"ai-review:{visit.id}"
+    title = f"{visit.visit_code}: AI gợi ý ESI {predicted_esi} — chờ bác sĩ đánh giá"
+    reason = f"AI gợi ý ESI {predicted_esi}; cần bác sĩ đánh giá lâm sàng."
+    upsert_notification(db, visit.id, event_key, title, predicted_esi, reason)
+    queue_event(db, "alerts.updated", "alerts", visit.id)
+
+
+def sync_nurse_review_alert(db, actor, visit, decision):
+    """Resolve pending AI review alert and notify nurses when a doctor evaluates ESI."""
+    now = utcnow()
+    ai_note = db.scalar(select(Notification).where(Notification.event_key == f"ai-review:{visit.id}"))
+    if ai_note is not None and ai_note.status != "resolved":
+        ai_note.status = "resolved"
+        ai_note.is_read = True
+        ai_note.read_at = ai_note.read_at or now
+        ai_note.resolved_at = now
+        ai_note.updated_at = now
+    event_key = f"nurse-review:{visit.id}"
+    title = f"{visit.visit_code}: Bác sĩ {actor.full_name} đã đánh giá ESI {decision.final_esi}"
+    upsert_notification(db, visit.id, event_key, title, decision.final_esi, decision.reason)
+    queue_event(db, "alerts.updated", "alerts", visit.id)
+
+
 def sync_critical_alert(db, actor, visit, esi, reason):
     event_key = f"critical:{visit.id}"
-    notification = db.scalar(select(Notification).where(Notification.event_key == event_key))
     now = utcnow()
     if esi <= 2:
         title = f"{visit.visit_code}: ESI {esi} cần ưu tiên xử lý"
-        if notification is None:
-            notification = Notification(
-                visit_id=visit.id,
-                event_key=event_key,
-                title=title,
-                esi=esi,
-                reason=reason,
-                status="active",
-                updated_at=now,
-            )
-            db.add(notification)
-            db.flush()
+        notification, created = upsert_notification(db, visit.id, event_key, title, esi, reason)
+        if created:
             audit(db, actor, "CREATE_CRITICAL_ALERT", notification.id, {"visit_id": visit.id, "esi": esi})
-        else:
-            notification.title = title
-            notification.esi = esi
-            notification.reason = reason
-            notification.status = "active"
-            notification.is_read = False
+    else:
+        notification = db.scalar(select(Notification).where(Notification.event_key == event_key))
+        if notification is not None and notification.status != "resolved":
+            notification.status = "resolved"
+            notification.resolved_at = now
             notification.updated_at = now
-            notification.read_at = None
-            notification.resolved_at = None
-    elif notification is not None and notification.status != "resolved":
-        notification.status = "resolved"
-        notification.resolved_at = now
-        notification.updated_at = now
-        audit(db, actor, "RESOLVE_CRITICAL_ALERT", notification.id, {"visit_id": visit.id, "esi": esi})
+            audit(db, actor, "RESOLVE_CRITICAL_ALERT", notification.id, {"visit_id": visit.id, "esi": esi})
     queue_event(db, "alerts.updated", "alerts", visit.id)
 
 
