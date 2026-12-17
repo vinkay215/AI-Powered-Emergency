@@ -1,4 +1,7 @@
-"""Mark unidentified intake records and encrypt guardian identity numbers."""
+"""Mark unidentified intake records and encrypt guardian identity numbers.
+
+Keep the revision identifier within Alembic's default version column limit.
+"""
 
 from alembic import op
 import sqlalchemy as sa
