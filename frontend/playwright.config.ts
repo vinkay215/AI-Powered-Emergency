@@ -25,6 +25,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         DATABASE_URL: `sqlite:///${db}`,
+        ENVIRONMENT: 'test',
         SEED_DEMO: 'true',
         CORS_ORIGINS: 'http://localhost:3011'
       }
