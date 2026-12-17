@@ -1,0 +1,50 @@
+name: One-time frontend ESLint autofix
+
+on:
+  push:
+    branches:
+      - automation/frontend-eslint-fix
+
+permissions:
+  contents: write
+
+jobs:
+  lint-fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.15.1 --activate
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply safe ESLint autofixes
+        working-directory: frontend
+        run: pnpm lint:fix || true
+
+      - name: Commit autofixed frontend files to main
+        run: |
+          if git diff --quiet; then
+            echo "No ESLint autofixes were needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend
+          git commit -m "style: apply frontend ESLint autofixes"
+          git push origin HEAD:main
