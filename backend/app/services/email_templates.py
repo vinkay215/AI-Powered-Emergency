@@ -75,14 +75,16 @@ def password_reset_email(otp: str) -> EmailBody:
         <tr><td align="center" style="padding:14px 18px 4px;color:#737373;font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;">Mã xác thực · Có hiệu lực 5 phút</td></tr>
         <tr><td align="center" style="padding:5px 18px 17px;font-family:Consolas,'Courier New',monospace;font-size:30px;font-weight:700;letter-spacing:.22em;color:#0a0a0a;">{safe_otp}</td></tr>
       </table>
-      <div style="padding-top:24px;">{_button(page_url, 'Nhập mã đặt lại mật khẩu')}</div>
+      <div style="padding-top:24px;">{_button(page_url, "Nhập mã đặt lại mật khẩu")}</div>
       <p style="margin:14px 0 0;font-size:13px;line-height:1.65;color:#737373;">Mã chỉ dùng được một lần. Nếu hết hạn, hãy gửi yêu cầu mới tại <a href="{page_url}">trang quên mật khẩu</a>.</p>
       <div style="margin-top:24px;border-top:1px solid #f0f0f0;padding-top:22px;">
         <p style="margin:0 0 7px;font-size:14px;font-weight:600;color:#0a0a0a;">Bạn không yêu cầu mã này?</p>
         <p style="margin:0;font-size:14px;line-height:1.65;color:#525252;">Bỏ qua email này. Mật khẩu hiện tại sẽ không thay đổi. Không chia sẻ mã với bất kỳ ai.</p>
       </div>"""
     plain = f"Mã xác thực đặt lại mật khẩu TriageFlow: {otp}\nMã có hiệu lực 5 phút và chỉ sử dụng được một lần."
-    return EmailBody(plain, _layout("Đặt lại mật khẩu", "Mã xác thực đặt lại mật khẩu có hiệu lực trong 5 phút.", content))
+    return EmailBody(
+        plain, _layout("Đặt lại mật khẩu", "Mã xác thực đặt lại mật khẩu có hiệu lực trong 5 phút.", content)
+    )
 
 
 def account_credentials_email(email: str, password: str) -> EmailBody:
@@ -97,7 +99,7 @@ def account_credentials_email(email: str, password: str) -> EmailBody:
         <tr><td style="padding:12px 18px 5px;border-top:1px solid #eeeeee;color:#737373;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;">Mật khẩu tạm thời</td></tr>
         <tr><td style="padding:0 18px 16px;font-family:Consolas,'Courier New',monospace;font-size:17px;font-weight:700;color:#0a0a0a;word-break:break-all;">{safe_password}</td></tr>
       </table>
-      <div style="padding-top:24px;">{_button(login_url, 'Truy cập hệ thống')}</div>
+      <div style="padding-top:24px;">{_button(login_url, "Truy cập hệ thống")}</div>
       <div style="margin-top:24px;border-top:1px solid #f0f0f0;padding-top:22px;">
         <p style="margin:0 0 7px;font-size:14px;font-weight:600;color:#0a0a0a;">Bước tiếp theo</p>
         <p style="margin:0;font-size:14px;line-height:1.65;color:#525252;">Đăng nhập và đổi mật khẩu ngay trong lần truy cập đầu tiên. Vui lòng giữ kín thông tin đăng nhập.</p>
@@ -115,7 +117,7 @@ def admin_password_reset_email(email: str, password: str) -> EmailBody:
         <tr><td align="center" style="padding:11px 16px 4px;color:#737373;font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;">Mật khẩu tạm thời mới</td></tr>
         <tr><td align="center" style="padding:4px 16px 16px;font-family:Consolas,'Courier New',monospace;font-size:19px;font-weight:700;letter-spacing:.06em;color:#0a0a0a;word-break:break-all;">{safe_password}</td></tr>
       </table>
-      <div style="padding-top:24px;">{_button(login_url, 'Đăng nhập ngay')}</div>
+      <div style="padding-top:24px;">{_button(login_url, "Đăng nhập ngay")}</div>
       <div style="margin-top:24px;border-top:1px solid #f0f0f0;padding-top:22px;">
         <p style="margin:0 0 7px;font-size:14px;font-weight:600;color:#0a0a0a;">Lưu ý bảo mật</p>
         <p style="margin:0;font-size:14px;line-height:1.65;color:#525252;">Hệ thống sẽ yêu cầu bạn đổi mật khẩu ngay trong lần đăng nhập tiếp theo. Không chia sẻ hoặc chuyển tiếp email này. Nếu bạn không yêu cầu cấp lại mật khẩu, hãy liên hệ quản trị viên.</p>

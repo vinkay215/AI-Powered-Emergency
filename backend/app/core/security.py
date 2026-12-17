@@ -13,7 +13,17 @@ hasher = PasswordHasher()
 bearer = HTTPBearer(auto_error=False)
 PERMISSIONS = {
     "staff": set(),
-    "nurse": {"read", "intake", "triage", "predict", "bed.assign", "bed.manage", "visit.complete", "notifications.acknowledge", "patient.documents.read"},
+    "nurse": {
+        "read",
+        "intake",
+        "triage",
+        "predict",
+        "bed.assign",
+        "bed.manage",
+        "visit.complete",
+        "notifications.acknowledge",
+        "patient.documents.read",
+    },
     "doctor": {"read", "triage", "predict", "review", "notifications.acknowledge", "patient.documents.read"},
     "manager": {"read", "audit", "users.read", "notifications.acknowledge", "medical_record.export", "staff.monitor"},
     "admin": {

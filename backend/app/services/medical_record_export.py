@@ -163,16 +163,8 @@ def _parse_date_bounds(date_from: date | None, date_to: date | None) -> tuple[da
     from datetime import timedelta
 
     vn_offset = timezone(timedelta(hours=7))
-    start_dt = (
-        datetime.combine(date_from, time.min, tzinfo=vn_offset).astimezone(timezone.utc)
-        if date_from
-        else None
-    )
-    end_dt = (
-        datetime.combine(date_to, time.max, tzinfo=vn_offset).astimezone(timezone.utc)
-        if date_to
-        else None
-    )
+    start_dt = datetime.combine(date_from, time.min, tzinfo=vn_offset).astimezone(timezone.utc) if date_from else None
+    end_dt = datetime.combine(date_to, time.max, tzinfo=vn_offset).astimezone(timezone.utc) if date_to else None
     return start_dt, end_dt
 
 
@@ -257,9 +249,7 @@ def list_manager_patient_records(
     safe_page = min(max(1, page), total_pages)
     offset = (safe_page - 1) * page_size
 
-    rows = db.execute(
-        base.order_by(EmergencyVisit.arrival_at.desc()).offset(offset).limit(page_size)
-    ).all()
+    rows = db.execute(base.order_by(EmergencyVisit.arrival_at.desc()).offset(offset).limit(page_size)).all()
 
     zones = [z for z in db.scalars(select(Bed.zone).distinct()).all() if z]
     staff_depts = [d for d in db.scalars(select(User.department).distinct()).all() if d]
@@ -679,13 +669,20 @@ def render_medical_record_pdf(
         Paragraph("Hệ thống Quản lý & Phân loại Cấp cứu", s_sub),
     ]
     right_meta = [
-        Paragraph(f"<b>Mã BN:</b> {escape(patient['patient_code'])}", ParagraphStyle("RM1", parent=s_sub, alignment=TA_RIGHT, textColor=TEXT_DARK)),
-        Paragraph(f"<b>Ngày xuất:</b> {escape(_fmt_dt(export_time))}", ParagraphStyle("RM2", parent=s_sub, alignment=TA_RIGHT)),
+        Paragraph(
+            f"<b>Mã BN:</b> {escape(patient['patient_code'])}",
+            ParagraphStyle("RM1", parent=s_sub, alignment=TA_RIGHT, textColor=TEXT_DARK),
+        ),
+        Paragraph(
+            f"<b>Ngày xuất:</b> {escape(_fmt_dt(export_time))}", ParagraphStyle("RM2", parent=s_sub, alignment=TA_RIGHT)
+        ),
     ]
     if logo_path:
         try:
             logo_img = Image(str(logo_path), width=11 * mm, height=11 * mm)
-            hdr_table = Table([[logo_img, hospital_block, right_meta]], colWidths=[14 * mm, usable_w - 58 * mm, 44 * mm])
+            hdr_table = Table(
+                [[logo_img, hospital_block, right_meta]], colWidths=[14 * mm, usable_w - 58 * mm, 44 * mm]
+            )
         except Exception:
             hdr_table = Table([[hospital_block, right_meta]], colWidths=[usable_w - 44 * mm, 44 * mm])
     else:
@@ -738,12 +735,19 @@ def render_medical_record_pdf(
     # --- Section A: Administrative Information ---
     story.append(Paragraph("A. THÔNG TIN HÀNH CHÍNH", s_section))
     deid_status = "Chưa xác định danh tính (Khử định danh)" if patient["identity_unknown"] else "Đã xác định danh tính"
-    display_name = "Chưa xác định danh tính" if patient["identity_unknown"] else (patient["full_name"] or "Chưa ghi nhận")
+    display_name = (
+        "Chưa xác định danh tính" if patient["identity_unknown"] else (patient["full_name"] or "Chưa ghi nhận")
+    )
     story.append(
         kv_table(
             [
                 ("Mã bệnh nhân", patient["patient_code"], "Họ và tên", display_name),
-                ("Ngày sinh", _fmt_date(patient["date_of_birth"]), "Tuổi / Giới tính", f"{patient['age']} tuổi — {GENDER_LABELS.get(patient['gender'], patient['gender'])}"),
+                (
+                    "Ngày sinh",
+                    _fmt_date(patient["date_of_birth"]),
+                    "Tuổi / Giới tính",
+                    f"{patient['age']} tuổi — {GENDER_LABELS.get(patient['gender'], patient['gender'])}",
+                ),
                 ("Số điện thoại", patient["phone"] or "Chưa ghi nhận", "Trạng thái định danh", deid_status),
                 ("Địa chỉ", patient["address"] or "Chưa ghi nhận", "Ngày tạo hồ sơ", _fmt_dt(patient["created_at"])),
             ]
@@ -785,9 +789,24 @@ def render_medical_record_pdf(
                 kv_table(
                     [
                         ("Mã lượt cấp cứu", visit["visit_code"], "Thời gian tiếp nhận", _fmt_dt(visit["arrival_at"])),
-                        ("Phương thức đến", TRANSPORT_LABELS.get(visit["transport_mode"], visit["transport_mode"]), "Trạng thái lượt khám", STATUS_LABELS.get(visit["status"], visit["status"])),
-                        ("Khoa / Khu vực", visit["department"] or "Chưa ghi nhận", "Người tiếp nhận", visit["registered_by_name"] or "Chưa ghi nhận"),
-                        ("Lý do đến khám", visit["chief_complaint"], "Tiền sử bệnh", visit["medical_history"] or "Chưa ghi nhận"),
+                        (
+                            "Phương thức đến",
+                            TRANSPORT_LABELS.get(visit["transport_mode"], visit["transport_mode"]),
+                            "Trạng thái lượt khám",
+                            STATUS_LABELS.get(visit["status"], visit["status"]),
+                        ),
+                        (
+                            "Khoa / Khu vực",
+                            visit["department"] or "Chưa ghi nhận",
+                            "Người tiếp nhận",
+                            visit["registered_by_name"] or "Chưa ghi nhận",
+                        ),
+                        (
+                            "Lý do đến khám",
+                            visit["chief_complaint"],
+                            "Tiền sử bệnh",
+                            visit["medical_history"] or "Chưa ghi nhận",
+                        ),
                     ]
                 )
             )
@@ -798,30 +817,34 @@ def render_medical_record_pdf(
             if not vitals:
                 story.append(Paragraph("Chưa ghi nhận sinh hiệu cho lượt cấp cứu này.", s_cell_muted))
             else:
-                v_rows = [[
-                    th("Thời điểm"),
-                    th("Huyết áp (mmHg)"),
-                    th("Nhịp tim (l/p)"),
-                    th("Nhịp thở (l/p)"),
-                    th("Nhiệt độ (°C)"),
-                    th("SpO2 (%)"),
-                    th("Điểm đau"),
-                ]]
+                v_rows = [
+                    [
+                        th("Thời điểm"),
+                        th("Huyết áp (mmHg)"),
+                        th("Nhịp tim (l/p)"),
+                        th("Nhịp thở (l/p)"),
+                        th("Nhiệt độ (°C)"),
+                        th("SpO2 (%)"),
+                        th("Điểm đau"),
+                    ]
+                ]
                 for vs in vitals:
                     bp = (
                         f"{vs['systolic_bp']}/{vs['diastolic_bp']}"
                         if vs["systolic_bp"] is not None and vs["diastolic_bp"] is not None
                         else "Chưa ghi nhận"
                     )
-                    v_rows.append([
-                        p(_fmt_dt(vs["recorded_at"])),
-                        p(bp),
-                        p(vs["heart_rate"] if vs["heart_rate"] is not None else "Chưa ghi nhận"),
-                        p(vs["respiratory_rate"] if vs["respiratory_rate"] is not None else "Chưa ghi nhận"),
-                        p(f"{vs['temperature']:.1f}" if vs["temperature"] is not None else "Chưa ghi nhận"),
-                        p(f"{vs['spo2']:.0f}" if vs["spo2"] is not None else "Chưa ghi nhận"),
-                        p(vs["pain_score"] if vs["pain_score"] is not None else "Chưa ghi nhận"),
-                    ])
+                    v_rows.append(
+                        [
+                            p(_fmt_dt(vs["recorded_at"])),
+                            p(bp),
+                            p(vs["heart_rate"] if vs["heart_rate"] is not None else "Chưa ghi nhận"),
+                            p(vs["respiratory_rate"] if vs["respiratory_rate"] is not None else "Chưa ghi nhận"),
+                            p(f"{vs['temperature']:.1f}" if vs["temperature"] is not None else "Chưa ghi nhận"),
+                            p(f"{vs['spo2']:.0f}" if vs["spo2"] is not None else "Chưa ghi nhận"),
+                            p(vs["pain_score"] if vs["pain_score"] is not None else "Chưa ghi nhận"),
+                        ]
+                    )
                 vtbl = Table(
                     v_rows,
                     colWidths=[32 * mm, 27 * mm, 23 * mm, 23 * mm, 24 * mm, 20 * mm, usable_w - 149 * mm],
@@ -852,7 +875,9 @@ def render_medical_record_pdf(
                 story.append(Paragraph("Chưa ghi nhận đánh giá cấp cứu hoặc phân loại ESI.", s_cell_muted))
             else:
                 avpu = (
-                    CONSCIOUSNESS_LABELS.get(latest_assessment["consciousness_level"], latest_assessment["consciousness_level"])
+                    CONSCIOUSNESS_LABELS.get(
+                        latest_assessment["consciousness_level"], latest_assessment["consciousness_level"]
+                    )
                     if latest_assessment
                     else "Chưa ghi nhận"
                 )
@@ -886,7 +911,14 @@ def render_medical_record_pdf(
                     kv_table(
                         [
                             ("Mức độ ý thức (AVPU)", avpu, "Triệu chứng ghi nhận", symptoms_text),
-                            ("Bệnh sử (Đánh giá)", (latest_assessment["medical_history"] if latest_assessment else None) or visit["medical_history"] or "Chưa ghi nhận", "Số lần đánh giá", f"{len(assessments)} lần"),
+                            (
+                                "Bệnh sử (Đánh giá)",
+                                (latest_assessment["medical_history"] if latest_assessment else None)
+                                or visit["medical_history"]
+                                or "Chưa ghi nhận",
+                                "Số lần đánh giá",
+                                f"{len(assessments)} lần",
+                            ),
                             ("Kết quả AI dự đoán", ai_esi_text, "Phiên bản model / Thời điểm", ai_meta_text),
                             ("ESI Bác sĩ xác nhận", doc_esi_text, "Lý do / Override & Bác sĩ", doc_reason_text),
                         ]
@@ -913,7 +945,12 @@ def render_medical_record_pdf(
             story.append(
                 kv_table(
                     [
-                        ("Trạng thái hiện tại", STATUS_LABELS.get(visit["status"], visit["status"]), "Kết cục (Disposition)", disposition_label),
+                        (
+                            "Trạng thái hiện tại",
+                            STATUS_LABELS.get(visit["status"], visit["status"]),
+                            "Kết cục (Disposition)",
+                            disposition_label,
+                        ),
                         ("Thông tin giường ED", bed_summary, "Thời điểm hoàn tất", _fmt_dt(visit["departed_at"])),
                     ]
                 )
@@ -923,19 +960,27 @@ def render_medical_record_pdf(
                 story.append(Spacer(1, 2 * mm))
                 hist_rows = [[th("Thời điểm"), th("Sự kiện"), th("Chi tiết"), th("Người thực hiện")]]
                 for a in assessments:
-                    hist_rows.append([
-                        p(_fmt_dt(a["assessed_at"])),
-                        p("Đánh giá phân loại"),
-                        p(f"AVPU: {CONSCIOUSNESS_LABELS.get(a['consciousness_level'], a['consciousness_level'])}; Lý do: {a['chief_complaint']}"),
-                        p(a["assessed_by_name"] or "Chưa ghi nhận"),
-                    ])
+                    hist_rows.append(
+                        [
+                            p(_fmt_dt(a["assessed_at"])),
+                            p("Đánh giá phân loại"),
+                            p(
+                                f"AVPU: {CONSCIOUSNESS_LABELS.get(a['consciousness_level'], a['consciousness_level'])}; Lý do: {a['chief_complaint']}"
+                            ),
+                            p(a["assessed_by_name"] or "Chưa ghi nhận"),
+                        ]
+                    )
                 for d in visit["decisions"]:
-                    hist_rows.append([
-                        p(_fmt_dt(d["decided_at"])),
-                        p("Quyết định ESI"),
-                        p(f"ESI {d['final_esi']} ({DECISION_TYPE_LABELS.get(d['decision_type'], d['decision_type'])}) — {d['reason']}"),
-                        p(d["decided_by_name"] or "Chưa ghi nhận"),
-                    ])
+                    hist_rows.append(
+                        [
+                            p(_fmt_dt(d["decided_at"])),
+                            p("Quyết định ESI"),
+                            p(
+                                f"ESI {d['final_esi']} ({DECISION_TYPE_LABELS.get(d['decision_type'], d['decision_type'])}) — {d['reason']}"
+                            ),
+                            p(d["decided_by_name"] or "Chưa ghi nhận"),
+                        ]
+                    )
                 htbl = Table(hist_rows, colWidths=[30 * mm, 32 * mm, usable_w - 96 * mm, 34 * mm])
                 htbl.setStyle(
                     TableStyle(
@@ -959,7 +1004,13 @@ def render_medical_record_pdf(
         [
             [Paragraph("", s_sign), Paragraph(escape(sig_date), s_sign)],
             [Paragraph("", s_sign), Paragraph("NGƯỜI LẬP HỒ SƠ (QUẢN LÝ KHOA)", s_sign_bold)],
-            [Paragraph("", s_sign), Paragraph("(Ký và ghi rõ họ tên)", ParagraphStyle("SigHint", parent=s_sign, fontName=font_italic, textColor=TEXT_MUTED))],
+            [
+                Paragraph("", s_sign),
+                Paragraph(
+                    "(Ký và ghi rõ họ tên)",
+                    ParagraphStyle("SigHint", parent=s_sign, fontName=font_italic, textColor=TEXT_MUTED),
+                ),
+            ],
             [Paragraph("", s_sign), Spacer(1, 14 * mm)],
             [Paragraph("", s_sign), Paragraph(escape(exported_by_name), s_sign_bold)],
         ],

@@ -12,7 +12,11 @@ def test_admin_can_queue_campaign_with_individual_recipients(client, headers):
     response = client.post(
         "/api/v1/email-campaigns",
         headers=admin,
-        json={"subject": "Bảo trì hệ thống", "html_body": "<p>Thông báo lịch bảo trì.</p>", "recipient_ids": [row["id"] for row in people]},
+        json={
+            "subject": "Bảo trì hệ thống",
+            "html_body": "<p>Thông báo lịch bảo trì.</p>",
+            "recipient_ids": [row["id"] for row in people],
+        },
     )
     assert response.status_code == 202, response.text
     detail = client.get(f"/api/v1/email-campaigns/{response.json()['id']}", headers=admin)
@@ -28,14 +32,24 @@ def test_email_management_is_admin_only(client, headers):
 
 def test_campaign_rejects_passwords_and_empty_recipients(client, headers):
     admin = headers("admin")
-    secret = client.post("/api/v1/email-campaigns", headers=admin, json={"subject": "Thông tin", "html_body": "<p>Mật khẩu tạm thời: A!abc123</p>", "recipient_ids": []})
-    empty = client.post("/api/v1/email-campaigns", headers=admin, json={"subject": "Thông báo", "html_body": "<p>Nội dung</p>", "recipient_ids": []})
+    secret = client.post(
+        "/api/v1/email-campaigns",
+        headers=admin,
+        json={"subject": "Thông tin", "html_body": "<p>Mật khẩu tạm thời: A!abc123</p>", "recipient_ids": []},
+    )
+    empty = client.post(
+        "/api/v1/email-campaigns",
+        headers=admin,
+        json={"subject": "Thông báo", "html_body": "<p>Nội dung</p>", "recipient_ids": []},
+    )
     assert secret.status_code == 422
     assert empty.status_code == 422
 
 
 def test_email_html_sanitizer_removes_active_content():
-    value = sanitize_email_html('<p onclick="alert(1)">Safe <script>alert(2)</script><a href="javascript:alert(3)">link</a></p>')
+    value = sanitize_email_html(
+        '<p onclick="alert(1)">Safe <script>alert(2)</script><a href="javascript:alert(3)">link</a></p>'
+    )
     assert "Safe" in value
     assert "script" not in value
     assert "onclick" not in value
@@ -56,13 +70,16 @@ def test_queue_worker_sends_each_recipient_and_persists_each_outcome(tmp_path):
         campaign = EmailCampaign(subject="Notice", html_body="<p>Hello</p>", created_by=actor.id)
         db.add(campaign)
         db.flush()
-        db.add_all([
-            EmailDelivery(campaign_id=campaign.id, recipient_id=first.id, recipient_email=first.email),
-            EmailDelivery(campaign_id=campaign.id, recipient_id=second.id, recipient_email=second.email),
-        ])
+        db.add_all(
+            [
+                EmailDelivery(campaign_id=campaign.id, recipient_id=first.id, recipient_email=first.email),
+                EmailDelivery(campaign_id=campaign.id, recipient_id=second.id, recipient_email=second.email),
+            ]
+        )
         campaign_id = campaign.id
 
     sent = []
+
     def sender(recipient, subject, body):
         sent.append((recipient, subject, body.html))
         if recipient == "two@example.test":
@@ -73,6 +90,9 @@ def test_queue_worker_sends_each_recipient_and_persists_each_outcome(tmp_path):
     assert not send_one_queued_email(factory, sender)
     assert len(sent) == 2 and all(row[1:] == ("Notice", "<p>Hello</p>") for row in sent)
     with factory() as db:
-        states = {row.recipient_email: row.status for row in db.scalars(select(EmailDelivery).where(EmailDelivery.campaign_id == campaign_id))}
+        states = {
+            row.recipient_email: row.status
+            for row in db.scalars(select(EmailDelivery).where(EmailDelivery.campaign_id == campaign_id))
+        }
         assert states == {"one@example.test": "sent", "two@example.test": "failed"}
     engine.dispose()

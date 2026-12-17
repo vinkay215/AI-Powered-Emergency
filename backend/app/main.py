@@ -51,6 +51,7 @@ async def lifespan(application):
             require_production_inventory(session)
     with SessionLocal() as session:
         esi_service.ensure_selected(session)
+
     async def email_worker():
         while True:
             try:
@@ -109,7 +110,9 @@ def create_app():
             await websocket.close(code=1008, reason="AUTHENTICATION_REQUIRED")
             return
         await realtime_hub.connect(websocket)
-        await realtime_hub.broadcast({"type": "staff.online", "resource": "staff_monitoring", "resource_id": ws_user_id})
+        await realtime_hub.broadcast(
+            {"type": "staff.online", "resource": "staff_monitoring", "resource_id": ws_user_id}
+        )
         try:
             while True:
                 message = await websocket.receive_text()
@@ -126,9 +129,7 @@ def create_app():
                     active_flag = bool(parsed.get("active", False))
                     event_type = None
                     with Session(engine) as session:
-                        _, event_type = record_session_heartbeat(
-                            session, session_id=ws_session_id, active=active_flag
-                        )
+                        _, event_type = record_session_heartbeat(session, session_id=ws_session_id, active=active_flag)
                         session.commit()
                     await websocket.send_json({"type": "pong"})
                     if event_type:
@@ -206,8 +207,7 @@ def create_app():
         # Default validation errors echo inputs, potentially passwords or patient data.
         safe_errors = [{"loc": e["loc"], "type": e["type"], "msg": e["msg"]} for e in exception.errors()]
         summary = ", ".join(
-            f"{'.'.join(str(part) for part in item['loc'])} ({item['type']})"
-            for item in safe_errors[:5]
+            f"{'.'.join(str(part) for part in item['loc'])} ({item['type']})" for item in safe_errors[:5]
         )
         request.state.audit_error = {
             "error_code": "VALIDATION_ERROR",

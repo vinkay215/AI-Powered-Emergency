@@ -55,7 +55,10 @@ def _ocr_one(image: Image.Image) -> tuple[str, float, list[str]]:
     import zxingcpp
 
     if not shutil.which(pytesseract.pytesseract.tesseract_cmd):
-        for candidate in (Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"), Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe")):
+        for candidate in (
+            Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe"),
+            Path(r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"),
+        ):
             if candidate.is_file():
                 pytesseract.pytesseract.tesseract_cmd = str(candidate)
                 break
@@ -80,42 +83,47 @@ def _ocr_one(image: Image.Image) -> tuple[str, float, list[str]]:
         candidate = prepared.rotate(angle, expand=True) if angle else prepared
         sharpened = candidate.filter(ImageFilter.UnsharpMask(radius=2, percent=140, threshold=3))
         for variant in (sharpened, candidate):
-          # Sparse-text mode preserves separate label/value rows; block mode helps IDs.
-          for psm in (11, 6):
-            try:
-                config = f"--oem 1 --psm {psm}"
-                if settings.tesseract_tessdata_dir:
-                    data_dir = Path(settings.tesseract_tessdata_dir)
-                    if not data_dir.is_absolute():
-                        data_dir = ROOT / data_dir
-                    config += f" --tessdata-dir {data_dir}"
-                result = pytesseract.image_to_data(variant, lang="vie+eng", config=config, output_type=Output.DICT, timeout=8)
-            except pytesseract.TesseractNotFoundError:
-                raise RuntimeError("OCR_ENGINE_UNAVAILABLE") from None
-            except pytesseract.TesseractError as error:
-                if "Failed loading language" in str(error):
-                    raise RuntimeError("OCR_VIETNAMESE_MODEL_UNAVAILABLE") from None
-                raise RuntimeError("OCR_PROCESSING_FAILED") from None
-            except RuntimeError:
-                raise RuntimeError("OCR_TIMEOUT") from None
-            grouped = {}
-            current_confidences = []
-            for index, (word, confidence) in enumerate(zip(result.get("text", []), result.get("conf", []))):
-                word = word.strip()
+            # Sparse-text mode preserves separate label/value rows; block mode helps IDs.
+            for psm in (11, 6):
                 try:
-                    confidence = float(confidence)
-                except (TypeError, ValueError):
-                    confidence = -1
-                if word:
-                    key = tuple(result.get(name, [0] * len(result.get("text", [])))[index] for name in ("page_num", "block_num", "par_num", "line_num"))
-                    grouped.setdefault(key, []).append(word)
-                    if confidence >= 0:
-                        current_confidences.append(confidence)
-            text = "\n".join(" ".join(words) for words in grouped.values())
-            mean = sum(current_confidences) / len(current_confidences) if current_confidences else 0.0
-            if text:
-                candidate_texts.append(text)
-            best_confidence = max(best_confidence, mean)
+                    config = f"--oem 1 --psm {psm}"
+                    if settings.tesseract_tessdata_dir:
+                        data_dir = Path(settings.tesseract_tessdata_dir)
+                        if not data_dir.is_absolute():
+                            data_dir = ROOT / data_dir
+                        config += f" --tessdata-dir {data_dir}"
+                    result = pytesseract.image_to_data(
+                        variant, lang="vie+eng", config=config, output_type=Output.DICT, timeout=8
+                    )
+                except pytesseract.TesseractNotFoundError:
+                    raise RuntimeError("OCR_ENGINE_UNAVAILABLE") from None
+                except pytesseract.TesseractError as error:
+                    if "Failed loading language" in str(error):
+                        raise RuntimeError("OCR_VIETNAMESE_MODEL_UNAVAILABLE") from None
+                    raise RuntimeError("OCR_PROCESSING_FAILED") from None
+                except RuntimeError:
+                    raise RuntimeError("OCR_TIMEOUT") from None
+                grouped = {}
+                current_confidences = []
+                for index, (word, confidence) in enumerate(zip(result.get("text", []), result.get("conf", []))):
+                    word = word.strip()
+                    try:
+                        confidence = float(confidence)
+                    except (TypeError, ValueError):
+                        confidence = -1
+                    if word:
+                        key = tuple(
+                            result.get(name, [0] * len(result.get("text", [])))[index]
+                            for name in ("page_num", "block_num", "par_num", "line_num")
+                        )
+                        grouped.setdefault(key, []).append(word)
+                        if confidence >= 0:
+                            current_confidences.append(confidence)
+                text = "\n".join(" ".join(words) for words in grouped.values())
+                mean = sum(current_confidences) / len(current_confidences) if current_confidences else 0.0
+                if text:
+                    candidate_texts.append(text)
+                best_confidence = max(best_confidence, mean)
         try:
             barcodes = zxingcpp.read_barcodes(candidate)
             for barcode in barcodes:
@@ -134,11 +142,11 @@ def _label_values(lines: list[str], labels: tuple[str, ...]) -> list[str]:
         normalized = _fold(line)
         for label in folded_labels:
             if label in normalized:
-                original_after = line.split(":", 1)[1] if ":" in line else line[normalized.find(label) + len(label):]
+                original_after = line.split(":", 1)[1] if ":" in line else line[normalized.find(label) + len(label) :]
                 original_after = re.sub(r"^[\s:;.-]+", "", original_after).strip()
                 if original_after:
                     values.append(original_after[:500])
-                for next_line in lines[index + 1:index + 3]:
+                for next_line in lines[index + 1 : index + 3]:
                     if next_line.strip() and not re.match(r"^[\s:;.-]*$", next_line):
                         values.append(next_line.strip()[:500])
                         break
@@ -152,9 +160,12 @@ def _label_value(lines: list[str], labels: tuple[str, ...]) -> str | None:
 def _valid_name(value: str) -> bool:
     value = re.sub(r"\s+", " ", value).strip(" :.-")
     words = value.split()
-    return len(words) >= 2 and len(value) <= 120 and all(
-        all(char.isalpha() or char in "-." for char in word) for word in words
-    ) and any(char.isalpha() for char in value)
+    return (
+        len(words) >= 2
+        and len(value) <= 120
+        and all(all(char.isalpha() or char in "-." for char in word) for word in words)
+        and any(char.isalpha() for char in value)
+    )
 
 
 def _parse(qr_texts: list[str], document_type: str, text: str, confidence: float) -> dict:
@@ -178,9 +189,13 @@ def _parse(qr_texts: list[str], document_type: str, text: str, confidence: float
             result["fields"]["national_id"] = national_id.group(1)
 
     name_labels = ("Họ và tên", "Full name", "Họ tên")
-    next_field = re.compile(r"\b(?:ngày\s*(?:,\s*)?tháng|ngày sinh|date of birth|dob|giới tính|gender|sex|quốc tịch|nationality)\b", re.I)
-    name = next((candidate for candidate in _label_values(lines, name_labels)
-                 if _valid_name(next_field.split(candidate)[0])), None)
+    next_field = re.compile(
+        r"\b(?:ngày\s*(?:,\s*)?tháng|ngày sinh|date of birth|dob|giới tính|gender|sex|quốc tịch|nationality)\b", re.I
+    )
+    name = next(
+        (candidate for candidate in _label_values(lines, name_labels) if _valid_name(next_field.split(candidate)[0])),
+        None,
+    )
     if not name:
         for token in qr_tokens:
             if _valid_name(token):
@@ -190,8 +205,14 @@ def _parse(qr_texts: list[str], document_type: str, text: str, confidence: float
         result["fields"]["full_name"] = re.sub(r"\s+", " ", next_field.split(name)[0]).strip(" :.-")[:120]
 
     birth_labels = ("Ngày sinh", "Ngày tháng năm sinh", "Ngày, tháng, năm sinh", "Date of birth", "DOB")
-    birth_match = next((match for candidate in _label_values(lines, birth_labels)
-                        if (match := DATE_PATTERN.search(candidate)) and _date(match.group(1))), None)
+    birth_match = next(
+        (
+            match
+            for candidate in _label_values(lines, birth_labels)
+            if (match := DATE_PATTERN.search(candidate)) and _date(match.group(1))
+        ),
+        None,
+    )
     if not birth_match:
         for qr_text in qr_texts:
             parts = [part.strip() for part in qr_text.split("|")]
@@ -231,7 +252,9 @@ def _parse(qr_texts: list[str], document_type: str, text: str, confidence: float
         insurance_match = re.search(r"(?<![A-Z0-9])([A-Z]{2}\d{10,13}|\d{10})(?!\d)", insurance or full_text, re.I)
         if insurance_match:
             result["fields"]["insurance_id"] = insurance_match.group(1).upper()
-        facility = _label_value(lines, ("Nơi đăng ký khám chữa bệnh ban đầu", "Nơi ĐK KCB BĐ", "Initial healthcare facility"))
+        facility = _label_value(
+            lines, ("Nơi đăng ký khám chữa bệnh ban đầu", "Nơi ĐK KCB BĐ", "Initial healthcare facility")
+        )
         if facility:
             result["fields"]["initial_facility_name"] = facility[:200]
         facility_code = re.search(r"(?:Mã cơ sở|Facility code)\s*[:.-]?\s*([A-Z0-9]{3,10})", full_text, re.I)
@@ -255,7 +278,13 @@ def recognize_document(data: bytes, expected_type: str) -> dict:
     image = _read_image(data)
     text, confidence, qr_texts = _ocr_one(image)
     folded = _fold(text + " " + " ".join(qr_texts))
-    detected = "insurance" if any(term in folded for term in ("bao hiem y te", "health insurance", "bhyt", "ma so bhxh")) else "identity" if any(term in folded for term in ("can cuoc", "cong dan", "personal identification", "so dinh danh")) else "unknown"
+    detected = (
+        "insurance"
+        if any(term in folded for term in ("bao hiem y te", "health insurance", "bhyt", "ma so bhxh"))
+        else "identity"
+        if any(term in folded for term in ("can cuoc", "cong dan", "personal identification", "so dinh danh"))
+        else "unknown"
+    )
     parsed = _parse(qr_texts, expected_type, text, confidence)
     parsed["detected_type"] = detected
     parsed["type_mismatch"] = detected != "unknown" and detected != expected_type

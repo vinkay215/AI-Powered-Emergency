@@ -90,10 +90,16 @@ class ESIModelService:
             self.last_error = None
         except Exception as exc:
             self.model, self.explainer, self.metadata, self.report, self.sha256 = None, None, {}, {}, None
-            self.error = str(exc) if str(exc).startswith(("MODEL_ARTIFACT_MISSING:", "MODEL_REPORT_MISSING:")) or str(exc) in {
-                "ARTIFACT_HASH_MISMATCH",
-                "MODEL_CONTRACT_MISMATCH",
-            } else type(exc).__name__
+            self.error = (
+                str(exc)
+                if str(exc).startswith(("MODEL_ARTIFACT_MISSING:", "MODEL_REPORT_MISSING:"))
+                or str(exc)
+                in {
+                    "ARTIFACT_HASH_MISMATCH",
+                    "MODEL_CONTRACT_MISMATCH",
+                }
+                else type(exc).__name__
+            )
             self.last_error = self.error
             logger.warning("Local model unavailable (%s)", self.error)
 

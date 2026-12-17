@@ -380,7 +380,9 @@ def patient(patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends
 
 
 @router.put("/patients/{patient_id}", response_model=PatientRead)
-def update_patient(patient_id: UUID, payload: PatientUpdate, db=Depends(get_db, scope="function"), user=Depends(require("intake"))):
+def update_patient(
+    patient_id: UUID, payload: PatientUpdate, db=Depends(get_db, scope="function"), user=Depends(require("intake"))
+):
     patient = db.get(Patient, str(patient_id))
     if patient is None:
         raise HTTPException(404, "PATIENT_NOT_FOUND")
@@ -390,7 +392,15 @@ def update_patient(patient_id: UUID, payload: PatientUpdate, db=Depends(get_db, 
         if not proposed_name or proposed_name == "Chưa xác định danh tính":
             raise HTTPException(422, "PATIENT_NAME_REQUIRED_TO_IDENTIFY")
     if payload.identity_unknown is True:
-        values.update({"full_name": "Chưa xác định danh tính", "gender": "unknown", "date_of_birth": None, "phone": None, "address": None})
+        values.update(
+            {
+                "full_name": "Chưa xác định danh tính",
+                "gender": "unknown",
+                "date_of_birth": None,
+                "phone": None,
+                "address": None,
+            }
+        )
 
     changes = {}
     for field, value in values.items():
@@ -419,34 +429,48 @@ def update_patient(patient_id: UUID, payload: PatientUpdate, db=Depends(get_db, 
 
 
 @router.get("/patients/{patient_id}/edit-history")
-def patient_edit_history(patient_id: UUID, limit: int = Query(50, ge=1, le=100), db=Depends(get_db, scope="function"), user=Depends(require("read"))):
+def patient_edit_history(
+    patient_id: UUID,
+    limit: int = Query(50, ge=1, le=100),
+    db=Depends(get_db, scope="function"),
+    user=Depends(require("read")),
+):
     patient = db.get(Patient, str(patient_id))
     if patient is None:
         raise HTTPException(404, "PATIENT_NOT_FOUND")
-    events = list(db.scalars(
-        select(AuditLog)
-        .where(AuditLog.entity_id == patient.id, AuditLog.action == "UPDATE_PATIENT")
-        .order_by(AuditLog.created_at.desc(), AuditLog.id)
-        .limit(limit)
-    ))
-    actors = {actor.id: actor for actor in db.scalars(select(User).where(User.id.in_({event.user_id for event in events})))}
+    events = list(
+        db.scalars(
+            select(AuditLog)
+            .where(AuditLog.entity_id == patient.id, AuditLog.action == "UPDATE_PATIENT")
+            .order_by(AuditLog.created_at.desc(), AuditLog.id)
+            .limit(limit)
+        )
+    )
+    actors = {
+        actor.id: actor for actor in db.scalars(select(User).where(User.id.in_({event.user_id for event in events})))
+    }
     ed.audit(db, user, "READ_PATIENT_EDIT_HISTORY", patient.id, {"result_count": len(events)})
-    return [{
-        "id": event.id,
-        "user_id": event.user_id,
-        "user_name": actors[event.user_id].full_name if event.user_id in actors else "Không xác định",
-        "user_role": actors[event.user_id].role if event.user_id in actors else None,
-        "changes": event.payload.get("changes", {}),
-        "created_at": aware(event.created_at).isoformat(),
-    } for event in events]
+    return [
+        {
+            "id": event.id,
+            "user_id": event.user_id,
+            "user_name": actors[event.user_id].full_name if event.user_id in actors else "Không xác định",
+            "user_role": actors[event.user_id].role if event.user_id in actors else None,
+            "changes": event.payload.get("changes", {}),
+            "created_at": aware(event.created_at).isoformat(),
+        }
+        for event in events
+    ]
 
 
 def consume_patient_document_request(db, user):
     cutoff = utcnow() - timedelta(hours=1)
     db.execute(delete(OcrRequestEvent).where(OcrRequestEvent.created_at < cutoff))
-    count = db.scalar(select(func.count()).select_from(OcrRequestEvent).where(
-        OcrRequestEvent.user_id == user.id, OcrRequestEvent.created_at >= cutoff
-    ))
+    count = db.scalar(
+        select(func.count())
+        .select_from(OcrRequestEvent)
+        .where(OcrRequestEvent.user_id == user.id, OcrRequestEvent.created_at >= cutoff)
+    )
     if count >= 20:
         raise HTTPException(429, "PATIENT_DOCUMENT_RATE_LIMITED")
     db.add(OcrRequestEvent(user_id=user.id))
@@ -458,9 +482,12 @@ async def patient_identity_ocr(
     id_front: UploadFile | None = File(None),
     id_back: UploadFile | None = File(None),
     health_insurance: UploadFile | None = File(None),
-    db=Depends(get_db, scope="function"), user=Depends(require("intake")),
+    db=Depends(get_db, scope="function"),
+    user=Depends(require("intake")),
 ):
-    uploads = [("identity", item) for item in (id_front, id_back) if item] + ([ ("insurance", health_insurance) ] if health_insurance else [])
+    uploads = [("identity", item) for item in (id_front, id_back) if item] + (
+        [("insurance", health_insurance)] if health_insurance else []
+    )
     if not uploads:
         raise HTTPException(422, "DOCUMENT_IMAGE_REQUIRED")
     consume_patient_document_request(db, user)
@@ -491,14 +518,28 @@ async def patient_identity_ocr(
     return {
         "identity": merged_identity,
         "insurance": insurance["fields"] if insurance else {},
-        "documents": [{"document_type": d["document_type"], "detected_type": d["detected_type"], "confidence": d["confidence"], "low_confidence_fields": d["low_confidence_fields"], "qr_read": d["qr_read"]} for group in results.values() for d in group],
-        "low_confidence_fields": list(dict.fromkeys([field for group in results.values() for d in group for field in d["low_confidence_fields"]])),
+        "documents": [
+            {
+                "document_type": d["document_type"],
+                "detected_type": d["detected_type"],
+                "confidence": d["confidence"],
+                "low_confidence_fields": d["low_confidence_fields"],
+                "qr_read": d["qr_read"],
+            }
+            for group in results.values()
+            for d in group
+        ],
+        "low_confidence_fields": list(
+            dict.fromkeys([field for group in results.values() for d in group for field in d["low_confidence_fields"]])
+        ),
         "warnings": list(dict.fromkeys(warnings)),
     }
 
 
 @router.post("/patients/identity-duplicate-check")
-def patient_identity_duplicate_check(payload: IdentityDuplicateCheck, db=Depends(get_db, scope="function"), user=Depends(require("intake"))):
+def patient_identity_duplicate_check(
+    payload: IdentityDuplicateCheck, db=Depends(get_db, scope="function"), user=Depends(require("intake"))
+):
     consume_patient_document_request(db, user)
     national_hash = identity_hash(payload.national_id, "national_id")
     insurance_hash = identity_hash(payload.insurance_id, "insurance_id")
@@ -514,7 +555,9 @@ def patient_identity_duplicate_check(payload: IdentityDuplicateCheck, db=Depends
 
 
 @router.get("/patients/{patient_id}/identity-documents")
-def patient_identity_documents(patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("patient.documents.read"))):
+def patient_identity_documents(
+    patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("patient.documents.read"))
+):
     patient = db.get(Patient, str(patient_id))
     if patient is None:
         raise HTTPException(404, "PATIENT_NOT_FOUND")
@@ -523,19 +566,24 @@ def patient_identity_documents(patient_id: UUID, db=Depends(get_db, scope="funct
 
 
 @router.get("/patients/{patient_id}/contact-identities")
-def patient_contact_identities(patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("patient.documents.read"))):
+def patient_contact_identities(
+    patient_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("patient.documents.read"))
+):
     patient = db.get(Patient, str(patient_id))
     if patient is None:
         raise HTTPException(404, "PATIENT_NOT_FOUND")
     ed.audit(db, user, "READ_PATIENT_CONTACT_IDENTITIES", patient.id)
-    return {"contacts": [
-        {
-            "name": contact.name,
-            "relationship_type": contact.relationship_type,
-            "national_id": decrypt_contact_identity_data(contact.identity_data_enc).get("national_id"),
-        }
-        for contact in patient.contacts if contact.identity_data_enc
-    ]}
+    return {
+        "contacts": [
+            {
+                "name": contact.name,
+                "relationship_type": contact.relationship_type,
+                "national_id": decrypt_contact_identity_data(contact.identity_data_enc).get("national_id"),
+            }
+            for contact in patient.contacts
+            if contact.identity_data_enc
+        ]
+    }
 
 
 @router.post("/emergency-receptions", status_code=201, response_model=ReceptionRead)
@@ -917,18 +965,36 @@ def admin_reset_password(user_id: UUID, db=Depends(get_db, scope="function"), ac
 
 
 def email_campaign_read(db, campaign):
-    counts = dict(db.execute(
-        select(EmailDelivery.status, func.count()).where(EmailDelivery.campaign_id == campaign.id).group_by(EmailDelivery.status)
-    ).all())
+    counts = dict(
+        db.execute(
+            select(EmailDelivery.status, func.count())
+            .where(EmailDelivery.campaign_id == campaign.id)
+            .group_by(EmailDelivery.status)
+        ).all()
+    )
     return {
-        "id": campaign.id, "subject": campaign.subject, "html_body": campaign.html_body,
+        "id": campaign.id,
+        "subject": campaign.subject,
+        "html_body": campaign.html_body,
         "created_by": db.scalar(select(User.full_name).where(User.id == campaign.created_by)) or "Admin",
-        "created_at": campaign.created_at, "queued": counts.get("queued", 0), "sending": counts.get("sending", 0),
-        "sent": counts.get("sent", 0), "failed": counts.get("failed", 0),
+        "created_at": campaign.created_at,
+        "queued": counts.get("queued", 0),
+        "sending": counts.get("sending", 0),
+        "sent": counts.get("sent", 0),
+        "failed": counts.get("failed", 0),
         "recipients": [
-            {"id": row.recipient_id, "delivery_id": row.id, "email": row.recipient_email, "status": row.status, "error": row.error,
-             "queued_at": row.queued_at, "sent_at": row.sent_at}
-            for row in db.scalars(select(EmailDelivery).where(EmailDelivery.campaign_id == campaign.id).order_by(EmailDelivery.queued_at))
+            {
+                "id": row.recipient_id,
+                "delivery_id": row.id,
+                "email": row.recipient_email,
+                "status": row.status,
+                "error": row.error,
+                "queued_at": row.queued_at,
+                "sent_at": row.sent_at,
+            }
+            for row in db.scalars(
+                select(EmailDelivery).where(EmailDelivery.campaign_id == campaign.id).order_by(EmailDelivery.queued_at)
+            )
         ],
     }
 
@@ -936,8 +1002,10 @@ def email_campaign_read(db, campaign):
 @router.get("/email-campaigns/recipient-count")
 def email_recipient_count(
     account_status: Literal["active", "locked", "pending"] | None = None,
-    created_after: datetime | None = None, created_before: datetime | None = None,
-    db=Depends(get_db, scope="function"), _=Depends(require("email.manage")),
+    created_after: datetime | None = None,
+    created_before: datetime | None = None,
+    db=Depends(get_db, scope="function"),
+    _=Depends(require("email.manage")),
 ):
     filters = []
     if account_status:
@@ -950,8 +1018,11 @@ def email_recipient_count(
 
 
 @router.post("/email-campaigns", status_code=202)
-def create_email_campaign(payload: EmailCampaignCreate, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))):
+def create_email_campaign(
+    payload: EmailCampaignCreate, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))
+):
     import re
+
     if any(character in payload.subject for character in "\r\n\x00"):
         raise HTTPException(422, "INVALID_EMAIL_SUBJECT")
     body = sanitize_email_html(payload.html_body)
@@ -982,17 +1053,23 @@ def create_email_campaign(payload: EmailCampaignCreate, db=Depends(get_db, scope
     campaign = EmailCampaign(subject=payload.subject.strip(), html_body=body, created_by=actor.id)
     db.add(campaign)
     db.flush()
-    db.add_all([EmailDelivery(campaign_id=campaign.id, recipient_id=row.id, recipient_email=row.email) for row in recipients])
+    db.add_all(
+        [EmailDelivery(campaign_id=campaign.id, recipient_id=row.id, recipient_email=row.email) for row in recipients]
+    )
     ed.audit(db, actor, "EMAIL_CAMPAIGN_QUEUED", campaign.id, {"recipient_count": len(recipients)})
     return {"id": campaign.id, "recipient_count": len(recipients), "status": "queued"}
 
 
 @router.get("/email-campaigns")
 def list_email_campaigns(
-    q: str = Query("", max_length=120), status: Literal["queued", "sending", "sent", "failed"] | None = None,
-    from_at: datetime | None = None, to_at: datetime | None = None,
-    limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0),
-    db=Depends(get_db, scope="function"), _=Depends(require("email.manage")),
+    q: str = Query("", max_length=120),
+    status: Literal["queued", "sending", "sent", "failed"] | None = None,
+    from_at: datetime | None = None,
+    to_at: datetime | None = None,
+    limit: int = Query(30, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db=Depends(get_db, scope="function"),
+    _=Depends(require("email.manage")),
 ):
     stmt = select(EmailCampaign)
     if q.strip():
@@ -1016,11 +1093,17 @@ def get_email_campaign(campaign_id: UUID, db=Depends(get_db, scope="function"), 
 
 
 @router.post("/email-campaigns/{campaign_id}/retry-failed", status_code=202)
-def retry_failed_email_deliveries(campaign_id: UUID, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))):
+def retry_failed_email_deliveries(
+    campaign_id: UUID, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))
+):
     campaign = db.get(EmailCampaign, str(campaign_id))
     if campaign is None:
         raise HTTPException(404, "EMAIL_CAMPAIGN_NOT_FOUND")
-    result = db.execute(update(EmailDelivery).where(EmailDelivery.campaign_id == campaign.id, EmailDelivery.status == "failed").values(status="queued", error=None, queued_at=utcnow()))
+    result = db.execute(
+        update(EmailDelivery)
+        .where(EmailDelivery.campaign_id == campaign.id, EmailDelivery.status == "failed")
+        .values(status="queued", error=None, queued_at=utcnow())
+    )
     ed.audit(db, actor, "EMAIL_CAMPAIGN_RETRY", campaign.id, {"recipient_count": result.rowcount})
     return {"queued": result.rowcount}
 
@@ -1030,15 +1113,27 @@ def user_email_deliveries(user_id: UUID, db=Depends(get_db, scope="function"), _
     user = db.get(User, str(user_id))
     if user is None:
         raise HTTPException(404, "USER_NOT_FOUND")
-    rows = db.execute(select(EmailCampaign, EmailDelivery).join(EmailDelivery, EmailDelivery.campaign_id == EmailCampaign.id).where(EmailDelivery.recipient_id == user.id).order_by(EmailDelivery.queued_at.desc()).limit(30))
+    rows = db.execute(
+        select(EmailCampaign, EmailDelivery)
+        .join(EmailDelivery, EmailDelivery.campaign_id == EmailCampaign.id)
+        .where(EmailDelivery.recipient_id == user.id)
+        .order_by(EmailDelivery.queued_at.desc())
+        .limit(30)
+    )
     return [{"campaign_id": c.id, "subject": c.subject, "created_at": d.queued_at, "status": d.status} for c, d in rows]
 
 
 @router.post("/users/{user_id}/email-deliveries/{campaign_id}/resend", status_code=202)
-def resend_email_to_user(user_id: UUID, campaign_id: UUID, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))):
+def resend_email_to_user(
+    user_id: UUID, campaign_id: UUID, db=Depends(get_db, scope="function"), actor=Depends(require("email.manage"))
+):
     user = db.get(User, str(user_id))
     campaign = db.get(EmailCampaign, str(campaign_id))
-    exists = db.scalar(select(EmailDelivery.id).where(EmailDelivery.campaign_id == str(campaign_id), EmailDelivery.recipient_id == str(user_id)))
+    exists = db.scalar(
+        select(EmailDelivery.id).where(
+            EmailDelivery.campaign_id == str(campaign_id), EmailDelivery.recipient_id == str(user_id)
+        )
+    )
     if user is None or campaign is None or not exists:
         raise HTTPException(404, "EMAIL_HISTORY_NOT_FOUND")
     clone = EmailCampaign(subject=campaign.subject, html_body=campaign.html_body, created_by=actor.id)
@@ -1157,9 +1252,7 @@ def notifications(db=Depends(get_db, scope="function"), user=Depends(require("re
     rows = list(db.scalars(select(Notification).order_by(Notification.created_at.desc()).limit(100)))
     if user.role == "doctor":
         ai_active_visits = {
-            row.visit_id
-            for row in rows
-            if row.event_key.startswith("ai-review:") and row.status != "resolved"
+            row.visit_id for row in rows if row.event_key.startswith("ai-review:") and row.status != "resolved"
         }
         rows = [
             row
@@ -1168,11 +1261,7 @@ def notifications(db=Depends(get_db, scope="function"), user=Depends(require("re
             and not (row.event_key.startswith("critical:") and row.visit_id in ai_active_visits)
         ]
     elif user.role == "nurse":
-        nurse_review_visits = {
-            row.visit_id
-            for row in rows
-            if row.event_key.startswith("nurse-review:")
-        }
+        nurse_review_visits = {row.visit_id for row in rows if row.event_key.startswith("nurse-review:")}
         rows = [
             row
             for row in rows
@@ -1211,7 +1300,9 @@ def notifications(db=Depends(get_db, scope="function"), user=Depends(require("re
 
 
 @router.patch("/notifications/{notification_id}/read")
-def notification_read(notification_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("notifications.acknowledge"))):
+def notification_read(
+    notification_id: UUID, db=Depends(get_db, scope="function"), user=Depends(require("notifications.acknowledge"))
+):
     note = db.get(Notification, str(notification_id))
     if note is None:
         raise HTTPException(404, "NOTIFICATION_NOT_FOUND")
@@ -1266,7 +1357,9 @@ def upload_ai_model(
     model_path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = None
     try:
-        with tempfile.NamedTemporaryFile(dir=model_path.parent, prefix=f".{filename}.", suffix=".upload", delete=False) as temp:
+        with tempfile.NamedTemporaryFile(
+            dir=model_path.parent, prefix=f".{filename}.", suffix=".upload", delete=False
+        ) as temp:
             temp_path = Path(temp.name)
             shutil.copyfileobj(file.file, temp, length=1024 * 1024)
 

@@ -6,9 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.entities import AuditLog
 
 _SENSITIVE_PATTERN = re.compile(r"(?i)(password|passcode|secret|token|authorization|bearer\s+\S+)")
-_UUID_SEGMENT_RE = re.compile(
-    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-)
+_UUID_SEGMENT_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 ERROR_DESCRIPTIONS: dict[str, str] = {
     "BACKEND_UNAVAILABLE": "Không thể kết nối máy chủ backend. Dữ liệu chưa được thay đổi.",

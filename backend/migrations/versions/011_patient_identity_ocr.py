@@ -13,8 +13,22 @@ def upgrade():
     op.add_column("patients", sa.Column("identity_data_enc", sa.Text(), nullable=True))
     op.add_column("patients", sa.Column("national_id_hash", sa.String(64), nullable=True))
     op.add_column("patients", sa.Column("insurance_id_hash", sa.String(64), nullable=True))
-    op.create_index("uq_patient_national_id_hash", "patients", ["national_id_hash"], unique=True, sqlite_where=sa.text("national_id_hash IS NOT NULL"), postgresql_where=sa.text("national_id_hash IS NOT NULL"))
-    op.create_index("uq_patient_insurance_id_hash", "patients", ["insurance_id_hash"], unique=True, sqlite_where=sa.text("insurance_id_hash IS NOT NULL"), postgresql_where=sa.text("insurance_id_hash IS NOT NULL"))
+    op.create_index(
+        "uq_patient_national_id_hash",
+        "patients",
+        ["national_id_hash"],
+        unique=True,
+        sqlite_where=sa.text("national_id_hash IS NOT NULL"),
+        postgresql_where=sa.text("national_id_hash IS NOT NULL"),
+    )
+    op.create_index(
+        "uq_patient_insurance_id_hash",
+        "patients",
+        ["insurance_id_hash"],
+        unique=True,
+        sqlite_where=sa.text("insurance_id_hash IS NOT NULL"),
+        postgresql_where=sa.text("insurance_id_hash IS NOT NULL"),
+    )
     op.create_table(
         "ocr_request_events",
         sa.Column("id", sa.String(36), primary_key=True),

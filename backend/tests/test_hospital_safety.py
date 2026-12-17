@@ -53,7 +53,16 @@ def test_production_rejects_unsafe_settings(override):
 
 
 def test_workspace_permissions_only_nurse_manages_beds(monkeypatch):
-    clinical_writes = {"intake", "triage", "predict", "review", "bed.assign", "bed.manage", "visit.complete", "notifications.acknowledge"}
+    clinical_writes = {
+        "intake",
+        "triage",
+        "predict",
+        "review",
+        "bed.assign",
+        "bed.manage",
+        "visit.complete",
+        "notifications.acknowledge",
+    }
     for environment in ("development", "production"):
         monkeypatch.setattr(settings, "environment", environment)
         admin = permissions_for(SimpleNamespace(role="admin"))
@@ -79,25 +88,55 @@ def test_workspace_mutations_denied_at_api(client, headers):
     for role in ("admin", "doctor", "manager"):
         auth = headers(role)
         assert client.patch(f"/api/v1/beds/{bed['id']}", headers=auth, json={"status": "cleaning"}).status_code == 403
-        assert client.post(f"/api/v1/beds/{bed['id']}/assignments", headers=auth, json={"visit_id": visit["id"]}).status_code == 403
-        assert client.post(f"/api/v1/visits/{visit['id']}/complete", headers=auth, json={"disposition": "discharged"}).status_code == 403
-    assert client.post("/api/v1/emergency-receptions", headers=admin, json={"patient": {"full_name": "Không tạo", "age": 30, "gender": "F"}, "chief_complaint": "Test"}).status_code == 403
-    assert client.post(f"/api/v1/visits/{visit['id']}/clinical-review", headers=admin, json={"final_esi": 2, "reason": "Test"}).status_code == 403
+        assert (
+            client.post(
+                f"/api/v1/beds/{bed['id']}/assignments", headers=auth, json={"visit_id": visit["id"]}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/visits/{visit['id']}/complete", headers=auth, json={"disposition": "discharged"}
+            ).status_code
+            == 403
+        )
+    assert (
+        client.post(
+            "/api/v1/emergency-receptions",
+            headers=admin,
+            json={"patient": {"full_name": "Không tạo", "age": 30, "gender": "F"}, "chief_complaint": "Test"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/visits/{visit['id']}/clinical-review", headers=admin, json={"final_esi": 2, "reason": "Test"}
+        ).status_code
+        == 403
+    )
     assert client.patch(f"/api/v1/beds/{bed['id']}", headers=nurse, json={"status": "cleaning"}).status_code == 200
     assert client.patch(f"/api/v1/beds/{bed['id']}", headers=nurse, json={"status": "available"}).status_code == 200
-    assert client.post(f"/api/v1/beds/{bed['id']}/assignments", headers=nurse, json={"visit_id": visit["id"]}).status_code == 201
+    assert (
+        client.post(f"/api/v1/beds/{bed['id']}/assignments", headers=nurse, json={"visit_id": visit["id"]}).status_code
+        == 201
+    )
 
 
 def test_admin_cannot_acknowledge_clinical_alert(client, headers):
     visit = reception(client, headers("nurse"))
     doctor = headers("doctor")
-    assert client.post(
-        f"/api/v1/visits/{visit['id']}/clinical-review",
-        headers=doctor,
-        json={"final_esi": 1, "reason": "Cần cảnh báo"},
-    ).status_code == 201
+    assert (
+        client.post(
+            f"/api/v1/visits/{visit['id']}/clinical-review",
+            headers=doctor,
+            json={"final_esi": 1, "reason": "Cần cảnh báo"},
+        ).status_code
+        == 201
+    )
     admin = headers("admin")
-    note = next(item for item in client.get("/api/v1/notifications", headers=admin).json() if item["visit_id"] == visit["id"])
+    note = next(
+        item for item in client.get("/api/v1/notifications", headers=admin).json() if item["visit_id"] == visit["id"]
+    )
     path = f"/api/v1/notifications/{note['id']}/read"
     assert client.patch(path, headers=admin).status_code == 403
     assert client.patch(path, headers=headers("nurse")).status_code == 200

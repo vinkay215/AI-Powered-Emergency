@@ -73,8 +73,20 @@ class Patient(Entity, Base):
     __tablename__ = "patients"
     __table_args__ = (
         CheckConstraint("age >= 0 AND age <= 130"),
-        Index("uq_patient_national_id_hash", "national_id_hash", unique=True, sqlite_where=text("national_id_hash IS NOT NULL"), postgresql_where=text("national_id_hash IS NOT NULL")),
-        Index("uq_patient_insurance_id_hash", "insurance_id_hash", unique=True, sqlite_where=text("insurance_id_hash IS NOT NULL"), postgresql_where=text("insurance_id_hash IS NOT NULL")),
+        Index(
+            "uq_patient_national_id_hash",
+            "national_id_hash",
+            unique=True,
+            sqlite_where=text("national_id_hash IS NOT NULL"),
+            postgresql_where=text("national_id_hash IS NOT NULL"),
+        ),
+        Index(
+            "uq_patient_insurance_id_hash",
+            "insurance_id_hash",
+            unique=True,
+            sqlite_where=text("insurance_id_hash IS NOT NULL"),
+            postgresql_where=text("insurance_id_hash IS NOT NULL"),
+        ),
     )
     patient_code: Mapped[str] = mapped_column(String(30), unique=True)
     full_name: Mapped[str] = mapped_column(String(120), index=True)

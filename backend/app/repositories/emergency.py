@@ -53,15 +53,24 @@ def get_visit(db, visit_id, active=False):
 
 def new_patient(db, actor, payload):
     values = payload.model_dump(exclude={"contacts", "identity_documents"})
-    identity_data = payload.identity_documents.model_dump(mode="json", exclude_none=True) if payload.identity_documents else {}
+    identity_data = (
+        payload.identity_documents.model_dump(mode="json", exclude_none=True) if payload.identity_documents else {}
+    )
     national_hash = identity_hash(identity_data.get("national_id"), "national_id")
     insurance_hash = identity_hash(identity_data.get("insurance_id"), "insurance_id")
     if national_hash or insurance_hash:
         from sqlalchemy import or_
-        duplicate = db.scalar(select(Patient.id).where(or_(
-            Patient.national_id_hash == national_hash if national_hash else False,
-            Patient.insurance_id_hash == insurance_hash if insurance_hash else False,
-        )).limit(1))
+
+        duplicate = db.scalar(
+            select(Patient.id)
+            .where(
+                or_(
+                    Patient.national_id_hash == national_hash if national_hash else False,
+                    Patient.insurance_id_hash == insurance_hash if insurance_hash else False,
+                )
+            )
+            .limit(1)
+        )
         if duplicate:
             raise HTTPException(409, "PATIENT_IDENTITY_DUPLICATE")
     encrypted = encrypt_identity_data(identity_data) if identity_data else None
@@ -77,11 +86,13 @@ def new_patient(db, actor, payload):
     for contact in payload.contacts:
         contact_values = contact.model_dump(exclude={"national_id"})
         national_id = contact.national_id
-        db.add(EmergencyContact(
-            patient_id=patient.id,
-            identity_data_enc=encrypt_contact_identity_data({"national_id": national_id}) if national_id else None,
-            **contact_values,
-        ))
+        db.add(
+            EmergencyContact(
+                patient_id=patient.id,
+                identity_data_enc=encrypt_contact_identity_data({"national_id": national_id}) if national_id else None,
+                **contact_values,
+            )
+        )
     audit(db, actor, "CREATE_PATIENT", patient.id)
     return patient
 
@@ -229,8 +240,7 @@ def detail(db, visit_id):
         )
     )
     reviewers = {
-        user.id: user
-        for user in db.scalars(select(User).where(User.id.in_({review.decided_by for review in reviews})))
+        user.id: user for user in db.scalars(select(User).where(User.id.in_({review.decided_by for review in reviews})))
     }
     bed = db.scalar(select(Bed).where(Bed.current_visit_id == visit_id))
     return {
@@ -255,7 +265,9 @@ def detail(db, visit_id):
                 "decision_type": r.decision_type,
                 "decided_by": r.decided_by,
                 "decided_by_name": reviewers[r.decided_by].full_name if r.decided_by in reviewers else "Không xác định",
-                "decided_by_employee_code": reviewers[r.decided_by].employee_code if r.decided_by in reviewers else None,
+                "decided_by_employee_code": reviewers[r.decided_by].employee_code
+                if r.decided_by in reviewers
+                else None,
                 "decided_at": aware(r.decided_at).isoformat(),
             }
             for r in reviews

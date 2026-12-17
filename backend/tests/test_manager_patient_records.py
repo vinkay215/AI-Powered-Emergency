@@ -157,7 +157,10 @@ def test_not_found_and_idor_visit_mismatch(client, headers):
     # 7. Non-existent patient_id -> 404
     missing_id = "00000000-0000-0000-0000-000000000000"
     assert client.get(f"/api/v1/manager/patient-records/{missing_id}", headers=manager_headers).status_code == 404
-    assert client.get(f"/api/v1/manager/patient-records/{missing_id}/export/pdf", headers=manager_headers).status_code == 404
+    assert (
+        client.get(f"/api/v1/manager/patient-records/{missing_id}/export/pdf", headers=manager_headers).status_code
+        == 404
+    )
 
     # 8. Visit ID does not belong to Patient ID (anti-IDOR) -> 404
     mismatch_detail = client.get(
@@ -183,7 +186,9 @@ def test_not_found_and_idor_visit_mismatch(client, headers):
 
 def test_export_without_assessment_succeeds_and_has_no_mock_data(client, headers):
     # 9 & 12. Patient with no assessment/vitals/prediction still exports cleanly without fake data
-    patient, visit = _create_patient_and_visit(client, headers, full_name="Trần Thị Không Đánh Giá", complaint="Đau đầu nhẹ")
+    patient, visit = _create_patient_and_visit(
+        client, headers, full_name="Trần Thị Không Đánh Giá", complaint="Đau đầu nhẹ"
+    )
     manager_headers = headers("manager")
 
     pdf_res = client.get(
@@ -219,7 +224,11 @@ def test_pdf_generation_failure_returns_500_and_audits_failure(client, headers, 
 
     audit_res = client.get("/api/v1/audit-events?action=EXPORT_PATIENT_MEDICAL_RECORD", headers=manager_headers)
     assert audit_res.status_code == 200
-    failed_entries = [item for item in audit_res.json() if item["entity_id"] == patient["id"] and item["payload"].get("status") == "failed"]
+    failed_entries = [
+        item
+        for item in audit_res.json()
+        if item["entity_id"] == patient["id"] and item["payload"].get("status") == "failed"
+    ]
     assert len(failed_entries) == 1
     assert failed_entries[0]["payload"]["role"] == "manager"
     assert failed_entries[0]["payload"]["visit_id"] == visit["id"]

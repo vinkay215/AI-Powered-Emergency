@@ -210,10 +210,7 @@ def test_bed_lifecycle_and_constraints(client, headers):
         ).status_code
         == 409
     )
-    assert (
-        client.patch(f"/api/v1/beds/{bed['id']}", headers=auth, json={"status": "available"}).status_code
-        == 409
-    )
+    assert client.patch(f"/api/v1/beds/{bed['id']}", headers=auth, json={"status": "available"}).status_code == 409
     result = client.post(f"/api/v1/visits/{visit['id']}/complete", headers=auth, json={"disposition": "admitted"})
     assert result.status_code == 200
     updated = client.get("/api/v1/beds", headers=auth).json()

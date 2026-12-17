@@ -9,10 +9,49 @@ from app.services.account_security import deliver_email
 from app.services.email_templates import EmailBody
 
 ALLOWED_TAGS = {
-    "a", "b", "blockquote", "br", "caption", "div", "em", "h1", "h2", "h3", "hr",
-    "i", "li", "ol", "p", "span", "strong", "table", "tbody", "td", "th", "thead", "tr", "u", "ul",
+    "a",
+    "b",
+    "blockquote",
+    "br",
+    "caption",
+    "div",
+    "em",
+    "h1",
+    "h2",
+    "h3",
+    "hr",
+    "i",
+    "li",
+    "ol",
+    "p",
+    "span",
+    "strong",
+    "table",
+    "tbody",
+    "td",
+    "th",
+    "thead",
+    "tr",
+    "u",
+    "ul",
 }
-ALLOWED_ATTRS = {"align", "bgcolor", "border", "cellpadding", "cellspacing", "class", "colspan", "height", "href", "role", "rowspan", "style", "target", "valign", "width"}
+ALLOWED_ATTRS = {
+    "align",
+    "bgcolor",
+    "border",
+    "cellpadding",
+    "cellspacing",
+    "class",
+    "colspan",
+    "height",
+    "href",
+    "role",
+    "rowspan",
+    "style",
+    "target",
+    "valign",
+    "width",
+}
 
 
 class _Sanitizer(HTMLParser):
@@ -38,7 +77,27 @@ class _Sanitizer(HTMLParser):
                 for item in value.split(";"):
                     name, sep, val = item.partition(":")
                     name, val = name.strip().lower(), val.strip()
-                    if sep and name in {"background-color", "border", "border-radius", "color", "font-family", "font-size", "font-weight", "line-height", "margin", "padding", "text-align", "text-decoration", "width", "max-width"} and not any(x in val.lower() for x in ("url(", "expression", "javascript:")):
+                    if (
+                        sep
+                        and name
+                        in {
+                            "background-color",
+                            "border",
+                            "border-radius",
+                            "color",
+                            "font-family",
+                            "font-size",
+                            "font-weight",
+                            "line-height",
+                            "margin",
+                            "padding",
+                            "text-align",
+                            "text-decoration",
+                            "width",
+                            "max-width",
+                        }
+                        and not any(x in val.lower() for x in ("url(", "expression", "javascript:"))
+                    ):
                         declarations.append(f"{name}:{val}")
                 value = ";".join(declarations)
                 if not value:
@@ -77,20 +136,38 @@ def send_one_queued_email(session_factory=None, sender=None) -> bool:
     session_factory = session_factory or SessionLocal
     sender = sender or deliver_email
     with session_factory.begin() as db:
-        delivery = db.scalar(select(EmailDelivery).where(EmailDelivery.status == "queued").order_by(EmailDelivery.queued_at).with_for_update(skip_locked=True).limit(1))
+        delivery = db.scalar(
+            select(EmailDelivery)
+            .where(EmailDelivery.status == "queued")
+            .order_by(EmailDelivery.queued_at)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
         if delivery is None:
             return False
-        claimed = db.execute(update(EmailDelivery).where(EmailDelivery.id == delivery.id, EmailDelivery.status == "queued").values(status="sending"))
+        claimed = db.execute(
+            update(EmailDelivery)
+            .where(EmailDelivery.id == delivery.id, EmailDelivery.status == "queued")
+            .values(status="sending")
+        )
         if claimed.rowcount != 1:
             return False
         delivery_id, campaign_id = delivery.id, delivery.campaign_id
         recipient, subject = delivery.recipient_email, db.get(EmailCampaign, campaign_id).subject
         body = db.get(EmailCampaign, campaign_id).html_body
     try:
-        sender(recipient, subject, EmailBody("Thông báo từ TriageFlow Khoa Cấp cứu. Xem phiên bản HTML để đọc nội dung đầy đủ.", body))
+        sender(
+            recipient,
+            subject,
+            EmailBody("Thông báo từ TriageFlow Khoa Cấp cứu. Xem phiên bản HTML để đọc nội dung đầy đủ.", body),
+        )
         status, error, sent_at = "sent", None, utcnow()
     except Exception as exc:
         status, error, sent_at = "failed", (str(exc) or type(exc).__name__)[:500], None
     with session_factory.begin() as db:
-        db.execute(update(EmailDelivery).where(EmailDelivery.id == delivery_id, EmailDelivery.status == "sending").values(status=status, error=error, sent_at=sent_at))
+        db.execute(
+            update(EmailDelivery)
+            .where(EmailDelivery.id == delivery_id, EmailDelivery.status == "sending")
+            .values(status=status, error=error, sent_at=sent_at)
+        )
     return True

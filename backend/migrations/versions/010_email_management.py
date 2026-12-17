@@ -23,7 +23,9 @@ def upgrade():
     op.create_table(
         "email_deliveries",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("campaign_id", sa.String(36), sa.ForeignKey("email_campaigns.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "campaign_id", sa.String(36), sa.ForeignKey("email_campaigns.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("recipient_id", sa.String(36), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("recipient_email", sa.String(255), nullable=False),
         sa.Column("status", sa.String(20), nullable=False, server_default="queued"),

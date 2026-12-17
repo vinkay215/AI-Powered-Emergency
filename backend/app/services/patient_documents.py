@@ -22,7 +22,9 @@ def _key() -> bytes:
 
 def _encrypt_data(value: dict, aad: bytes) -> str:
     nonce = secrets.token_bytes(12)
-    ciphertext = AESGCM(_key()).encrypt(nonce, json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode(), aad)
+    ciphertext = AESGCM(_key()).encrypt(
+        nonce, json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode(), aad
+    )
     return base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
 
 

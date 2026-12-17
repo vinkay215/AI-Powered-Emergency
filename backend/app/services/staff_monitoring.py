@@ -172,9 +172,7 @@ def _aggregate_staff_state(user: User, sessions: list[AuthSession], now: datetim
 
     latest_session = classified[0] if classified else None
     primary_live = (
-        sorted(live_sessions, key=lambda s: s["login_at"], reverse=True)[0]
-        if live_sessions
-        else latest_session
+        sorted(live_sessions, key=lambda s: s["login_at"], reverse=True)[0] if live_sessions else latest_session
     )
 
     last_activity_candidates = [s["last_activity_at"] for s in classified if s["last_activity_at"]]
@@ -197,7 +195,9 @@ def _aggregate_staff_state(user: User, sessions: list[AuthSession], now: datetim
         "active_session_count": len(live_sessions),
         "login_at": primary_live["login_at"] if primary_live else None,
         "last_activity_at": latest_activity,
-        "session_duration_seconds": primary_live["duration_seconds"] if primary_live and online_status != "offline" else 0,
+        "session_duration_seconds": primary_live["duration_seconds"]
+        if primary_live and online_status != "offline"
+        else 0,
         "sessions": classified,
     }
 
@@ -209,9 +209,7 @@ def _load_all_staff_states(db: Session, now: datetime | None = None) -> list[dic
         return []
     user_ids = [u.id for u in users]
     all_sessions = db.scalars(
-        select(AuthSession)
-        .where(AuthSession.user_id.in_(user_ids))
-        .order_by(AuthSession.created_at.desc())
+        select(AuthSession).where(AuthSession.user_id.in_(user_ids)).order_by(AuthSession.created_at.desc())
     ).all()
     by_user: dict[str, list[AuthSession]] = {uid: [] for uid in user_ids}
     for sess in all_sessions:
@@ -227,8 +225,12 @@ def get_staff_monitoring_summary(db: Session, now: datetime | None = None) -> di
         "online_count": sum(1 for s in states if s["online_status"] == "online"),
         "reconnecting_count": sum(1 for s in states if s["online_status"] == "reconnecting"),
         "offline_count": sum(1 for s in states if s["online_status"] == "offline"),
-        "active_count": sum(1 for s in states if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "active"),
-        "idle_count": sum(1 for s in states if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "idle"),
+        "active_count": sum(
+            1 for s in states if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "active"
+        ),
+        "idle_count": sum(
+            1 for s in states if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "idle"
+        ),
         "on_duty_count": sum(1 for s in states if s["duty_status"] == "on_duty"),
         "off_duty_count": sum(1 for s in states if s["duty_status"] == "off_duty"),
         "duty_unknown_count": sum(1 for s in states if s["duty_status"] == "unknown"),
@@ -258,8 +260,7 @@ def list_staff_monitoring(
         filtered = [
             s
             for s in filtered
-            if needle in (s["full_name"] or "").lower()
-            or needle in (s["employee_code"] or "").lower()
+            if needle in (s["full_name"] or "").lower() or needle in (s["employee_code"] or "").lower()
         ]
     if role and role != "all":
         filtered = [s for s in filtered if s["role"] == role]
@@ -271,9 +272,13 @@ def list_staff_monitoring(
     elif status_filter == "offline":
         filtered = [s for s in filtered if s["online_status"] == "offline"]
     elif status_filter == "active":
-        filtered = [s for s in filtered if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "active"]
+        filtered = [
+            s for s in filtered if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "active"
+        ]
     elif status_filter == "idle":
-        filtered = [s for s in filtered if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "idle"]
+        filtered = [
+            s for s in filtered if s["online_status"] in ("online", "reconnecting") and s["activity_status"] == "idle"
+        ]
     elif status_filter == "on_duty":
         filtered = [s for s in filtered if s["duty_status"] == "on_duty"]
     elif status_filter == "off_duty":
@@ -282,16 +287,19 @@ def list_staff_monitoring(
     # Sort: online/reconnecting first, then active before idle, then name
     order_rank = {"online": 0, "reconnecting": 1, "offline": 2}
     act_rank = {"active": 0, "idle": 1, "unknown": 2}
-    filtered.sort(key=lambda s: (order_rank.get(s["online_status"], 9), act_rank.get(s["activity_status"], 9), (s["full_name"] or "").lower()))
+    filtered.sort(
+        key=lambda s: (
+            order_rank.get(s["online_status"], 9),
+            act_rank.get(s["activity_status"], 9),
+            (s["full_name"] or "").lower(),
+        )
+    )
 
     total = len(filtered)
     total_pages = max(1, (total + page_size - 1) // page_size)
     safe_page = min(max(1, page), total_pages)
     start = (safe_page - 1) * page_size
-    page_items = [
-        {k: v for k, v in item.items() if k != "sessions"}
-        for item in filtered[start : start + page_size]
-    ]
+    page_items = [{k: v for k, v in item.items() if k != "sessions"} for item in filtered[start : start + page_size]]
 
     return {
         "items": page_items,
@@ -308,10 +316,7 @@ def get_staff_monitoring_detail(db: Session, staff_id: str, now: datetime | None
     if user is None:
         raise HTTPException(404, "STAFF_NOT_FOUND")
     sessions = db.scalars(
-        select(AuthSession)
-        .where(AuthSession.user_id == user.id)
-        .order_by(AuthSession.created_at.desc())
-        .limit(50)
+        select(AuthSession).where(AuthSession.user_id == user.id).order_by(AuthSession.created_at.desc()).limit(50)
     ).all()
     state = _aggregate_staff_state(user, sessions, now or utcnow())
     active_sessions = [s for s in state["sessions"] if s["online_status"] in ("online", "reconnecting")]
@@ -333,10 +338,7 @@ def get_staff_session_history(
     if user is None:
         raise HTTPException(404, "STAFF_NOT_FOUND")
     sessions = db.scalars(
-        select(AuthSession)
-        .where(AuthSession.user_id == user.id)
-        .order_by(AuthSession.created_at.desc())
-        .limit(limit)
+        select(AuthSession).where(AuthSession.user_id == user.id).order_by(AuthSession.created_at.desc()).limit(limit)
     ).all()
     ref_now = now or utcnow()
     return {
@@ -355,10 +357,7 @@ def list_staff_monitoring_events(db: Session, *, limit: int = 30) -> list[dict[s
         .limit(limit)
     ).all()
     user_ids = {r.user_id for r in rows}
-    users = {
-        u.id: u
-        for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()
-    } if user_ids else {}
+    users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()} if user_ids else {}
     return [
         {
             "id": r.id,

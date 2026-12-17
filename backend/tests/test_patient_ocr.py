@@ -13,8 +13,12 @@ def test_encrypted_identity_round_trip_and_keyed_indexes(monkeypatch):
     encrypted = patient_documents.encrypt_identity_data(value)
     assert value["national_id"] not in encrypted
     assert patient_documents.decrypt_identity_data(encrypted) == value
-    assert patient_documents.identity_hash(value["national_id"], "national_id") == patient_documents.identity_hash(" 012345678901 ", "national_id")
-    assert patient_documents.identity_hash(value["national_id"], "national_id") != patient_documents.identity_hash(value["national_id"], "insurance_id")
+    assert patient_documents.identity_hash(value["national_id"], "national_id") == patient_documents.identity_hash(
+        " 012345678901 ", "national_id"
+    )
+    assert patient_documents.identity_hash(value["national_id"], "national_id") != patient_documents.identity_hash(
+        value["national_id"], "insurance_id"
+    )
 
 
 def test_encrypt_fails_closed_without_configured_key(monkeypatch):
@@ -25,7 +29,12 @@ def test_encrypt_fails_closed_without_configured_key(monkeypatch):
 
 
 def test_vietnamese_document_parser_maps_fields_and_compares():
-    parsed = patient_ocr._parse([], "identity", "Số định danh cá nhân: 012345678901\nHọ và tên: Nguyễn Văn An\nNgày sinh: 12/03/1990\nGiới tính: Nam", 91.4)
+    parsed = patient_ocr._parse(
+        [],
+        "identity",
+        "Số định danh cá nhân: 012345678901\nHọ và tên: Nguyễn Văn An\nNgày sinh: 12/03/1990\nGiới tính: Nam",
+        91.4,
+    )
     assert parsed["fields"]["national_id"] == "012345678901"
     assert parsed["fields"]["full_name"] == "Nguyễn Văn An"
     assert parsed["fields"]["date_of_birth"] == "1990-03-12"
@@ -58,16 +67,32 @@ def test_image_input_rejects_unsupported_format_and_large_payload():
 
 def test_identity_ocr_api_is_permission_checked_and_returns_no_raw_ocr_text(client, headers, monkeypatch):
     def fake_ocr(_data, document_type):
-        return {"document_type": document_type, "detected_type": document_type, "type_mismatch": False,
-                "confidence": 95.0, "fields": {"full_name": "Nguyễn Văn An"}, "low_confidence_fields": [],
-                "qr_read": False, "text": "raw medical identity text"}
+        return {
+            "document_type": document_type,
+            "detected_type": document_type,
+            "type_mismatch": False,
+            "confidence": 95.0,
+            "fields": {"full_name": "Nguyễn Văn An"},
+            "low_confidence_fields": [],
+            "qr_read": False,
+            "text": "raw medical identity text",
+        }
+
     monkeypatch.setattr("app.api.routes.recognize_document", fake_ocr)
     image = BytesIO()
     Image.new("RGB", (32, 32), "white").save(image, format="PNG")
     content = image.getvalue()
-    denied = client.post("/api/v1/patients/identity-ocr", headers=headers("manager"), files={"id_front": ("card.png", content, "image/png")})
+    denied = client.post(
+        "/api/v1/patients/identity-ocr",
+        headers=headers("manager"),
+        files={"id_front": ("card.png", content, "image/png")},
+    )
     assert denied.status_code == 403
-    allowed = client.post("/api/v1/patients/identity-ocr", headers=headers("nurse"), files={"id_front": ("card.png", content, "image/png")})
+    allowed = client.post(
+        "/api/v1/patients/identity-ocr",
+        headers=headers("nurse"),
+        files={"id_front": ("card.png", content, "image/png")},
+    )
     assert allowed.status_code == 200, allowed.text
     assert "raw medical identity text" not in allowed.text
     assert allowed.json()["identity"]["full_name"] == "Nguyễn Văn An"
