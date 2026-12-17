@@ -365,7 +365,7 @@ def review(db, actor, visit_id, payload, prediction=None):
 
 
 def assign_bed(db, actor, bed_id, visit_id):
-    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update())
+    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update(of=EmergencyVisit))
     if not visit or visit.status == "completed":
         raise HTTPException(409, "ACTIVE_VISIT_REQUIRED")
     if db.scalar(select(Bed.id).where(Bed.current_visit_id == visit_id)):
@@ -417,7 +417,7 @@ def release_bed(db, actor, bed_id):
 
 
 def transfer_bed(db, actor, target_bed_id, visit_id, reason):
-    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update())
+    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update(of=EmergencyVisit))
     if visit is None or visit.status == "completed":
         raise HTTPException(409, "ACTIVE_VISIT_REQUIRED")
     source = db.scalar(select(Bed).where(Bed.current_visit_id == visit_id).with_for_update())
@@ -529,7 +529,7 @@ def sync_critical_alert(db, actor, visit, esi, reason):
 
 
 def complete(db, actor, visit_id, disposition):
-    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update())
+    visit = db.scalar(select(EmergencyVisit).where(EmergencyVisit.id == visit_id).with_for_update(of=EmergencyVisit))
     if visit is None:
         raise HTTPException(404, "VISIT_NOT_FOUND")
     if visit.status == "completed":
