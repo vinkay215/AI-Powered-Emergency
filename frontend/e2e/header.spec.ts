@@ -5,7 +5,7 @@ test('floating header keeps its gutters and geometry when document scrollbar cha
   await page.goto('/dang-nhap')
   await page.getByLabel('Email', { exact: true }).fill('admin@triageflow.local')
   await page.getByLabel('Mật khẩu', { exact: true }).fill('Admin123!demo')
-  await page.getByRole('button', { name: 'Vào workspace', exact: true }).click()
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   await expect(page).toHaveURL(/admin$/)
   await expect(page.getByRole('button', { name: 'Làm mới dữ liệu', exact: true })).toBeVisible()
   await page.goto('/admin/nguoi-dung/bac-si')
