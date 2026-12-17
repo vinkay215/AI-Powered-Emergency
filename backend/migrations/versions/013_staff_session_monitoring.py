@@ -4,7 +4,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "013_staff_session_monitoring"
-down_revision = "012_unidentified_patient_guardian"
+down_revision = "012_patient_guardian_identity"
 branch_labels = None
 depends_on = None
 
