@@ -93,6 +93,7 @@ export default function Login({ accountLocked = false }: { accountLocked?: boole
       router.refresh()
     } catch (err) {
       const message = err instanceof Error ? err.message : (en ? 'Unable to sign in' : 'Không thể đăng nhập')
+
       setSubmitError(message)
       toast.error(en ? 'Sign in failed' : 'Đăng nhập thất bại', { description: message })
     } finally {
