@@ -34,6 +34,7 @@ export default function Login({ accountLocked = false }: { accountLocked?: boole
 
   const router = useRouter()
   const [busy, setBusy] = useState(false)
+  const [submitError, setSubmitError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [resetMode, setResetMode] = useState(false)
 
@@ -48,6 +49,7 @@ export default function Login({ accountLocked = false }: { accountLocked?: boole
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setSubmitError('')
     setBusy(true)
 
     const fields = new FormData(event.currentTarget)
@@ -73,6 +75,7 @@ export default function Login({ accountLocked = false }: { accountLocked?: boole
                   ? (en ? 'This site address is not allowed for sign-in. Use the configured local URL.' : 'Địa chỉ trang web chưa được cho phép đăng nhập. Hãy dùng URL local đã cấu hình.')
                   : (en ? 'Backend service unavailable. Please try again.' : 'Backend chưa sẵn sàng. Vui lòng thử lại.')
 
+        setSubmitError(message)
         toast.error(en ? 'Sign in failed' : 'Đăng nhập thất bại', { description: message })
 
         return
@@ -89,9 +92,9 @@ export default function Login({ accountLocked = false }: { accountLocked?: boole
       router.push(firstLogin ? '/doi-mat-khau' : `/${result.user.role}`)
       router.refresh()
     } catch (err) {
-      toast.error(en ? 'Sign in failed' : 'Đăng nhập thất bại', {
-        description: err instanceof Error ? err.message : (en ? 'Unable to sign in' : 'Không thể đăng nhập')
-      })
+      const message = err instanceof Error ? err.message : (en ? 'Unable to sign in' : 'Không thể đăng nhập')
+      setSubmitError(message)
+      toast.error(en ? 'Sign in failed' : 'Đăng nhập thất bại', { description: message })
     } finally {
       setBusy(false)
     }
@@ -138,6 +141,11 @@ export default function Login({ accountLocked = false }: { accountLocked?: boole
           </div>
 
           <form onSubmit={submit} className='space-y-4'>
+            {(accountLocked || submitError) && (
+              <p role='alert' className='rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive'>
+                {accountLocked ? lockedMessage : submitError}
+              </p>
+            )}
             <div className='space-y-1.5'>
               <Label htmlFor='username'>Email</Label>
               <div className='relative'>
