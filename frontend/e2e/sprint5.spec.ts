@@ -11,7 +11,7 @@ async function login(page: Page, role: 'admin' | 'nurse' = 'nurse') {
   await page
     .getByLabel('Mật khẩu', { exact: true })
     .fill(role === 'admin' ? 'Admin123!demo' : 'Nurse123!demo')
-  await page.getByRole('button', { name: 'Vào workspace' }).click()
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page).toHaveURL(new RegExp(`/${role}$`))
 }
 
