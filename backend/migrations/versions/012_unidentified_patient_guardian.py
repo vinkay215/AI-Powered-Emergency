@@ -3,7 +3,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "012_unidentified_patient_guardian"
+revision = "012_patient_guardian_identity"
 down_revision = "011_patient_identity_ocr"
 branch_labels = None
 depends_on = None
