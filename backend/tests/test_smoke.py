@@ -230,7 +230,7 @@ def test_bed_lifecycle_and_constraints(client, headers):
 
 def test_queue_clinical_priority(client, headers):
     nurse, doctor = headers("nurse"), headers("doctor")
-    visits = [reception(client, nurse, f"Bệnh nhân {i}") for i in range(3)]
+    visits = [reception(client, nurse, name) for name in ("Bệnh nhân An", "Bệnh nhân Bình", "Bệnh nhân Chi")]
     for visit, esi in zip(visits, [4, 1, 2]):
         result = client.post(
             f"/api/v1/visits/{visit['id']}/clinical-review",
