@@ -18,7 +18,7 @@ import { useLocale } from '@/lib/i18n'
 import { Message } from './ui'
 import type { Patient, Role } from './types'
 
-type VnProvince = { code: number; name: string; wards: string[] }
+type VnProvince = { name: string; wards: string[] }
 
 const VN_PROVINCES = vnProvincesData as VnProvince[]
 
@@ -420,7 +420,7 @@ export function Intake({ patients, role }: { patients: Patient[]; role: Role }) 
                               ? (en ? 'Ward / Commune' : 'Phường / Xã')
                               : (en ? 'District / Area' : 'Khu vực / Quận')}
                           </Label>
-                          {addressCountry === 'Việt Nam' ? (
+                          {addressCountry === 'Việt Nam' && (selectedProvinceObj?.wards.length ?? 0) > 0 ? (
                             <AppSelect
                               id='address_ward'
                               value={addressWard}
