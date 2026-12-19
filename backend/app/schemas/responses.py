@@ -144,6 +144,7 @@ class QueueRead(ReadModel):
     queue_position: int
     waiting_minutes: int
     status: str
+    bed_code: str | None = None
 
 
 class BedRead(ReadModel):

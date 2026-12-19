@@ -115,8 +115,11 @@ def test_queue_beds_and_dashboard_remain_consistent_under_concurrent_reads(clien
 
     assert assigned_bed["visit_id"] == visit["id"]
     assert assigned_bed["status"] == "occupied"
-    assert visit["id"] not in {row["visit_id"] for row in queue}
-    assert metrics["waiting_queue"] == len(queue)
+    assigned_row = next((row for row in queue if row["visit_id"] == visit["id"]), None)
+    assert assigned_row is not None
+    assert assigned_row["status"] == "called"
+    assert assigned_row["bed_code"] == bed["bed_code"]
+    assert metrics["waiting_queue"] == len([row for row in queue if row["status"] == "waiting"])
     assert metrics["available_beds"] == len(
         [resource for resource in beds if resource["resource_type"] == "bed" and resource["status"] == "available"]
     )

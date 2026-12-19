@@ -200,6 +200,11 @@ def test_bed_lifecycle_and_constraints(client, headers):
     bed = next(resource for resource in beds if resource["resource_type"] == "bed")
     result = client.post(f"/api/v1/beds/{bed['id']}/assignments", headers=auth, json={"visit_id": visit["id"]})
     assert result.status_code == 201
+    assigned_queue = client.get("/api/v1/queue", headers=auth).json()
+    assigned_entry = next((q for q in assigned_queue if q["visit_id"] == visit["id"]), None)
+    assert assigned_entry is not None
+    assert assigned_entry["status"] == "called"
+    assert assigned_entry["bed_code"] == bed["bed_code"]
     assert (
         client.post(f"/api/v1/beds/{bed['id']}/assignments", headers=auth, json={"visit_id": other["id"]}).status_code
         == 409

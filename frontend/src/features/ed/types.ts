@@ -81,6 +81,7 @@ export type QueueItem = {
   queue_position: number
   waiting_minutes: number
   status: string
+  bed_code?: string | null
 }
 export type Patient = {
   id: string

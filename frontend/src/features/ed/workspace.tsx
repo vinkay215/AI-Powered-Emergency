@@ -1145,7 +1145,7 @@ function QueueTable({ queue, role }: { queue: QueueItem[]; role: Role }) {
           <CardTitle className='text-base tracking-tight'>{en ? 'ED Queue' : 'Hàng đợi ED'}</CardTitle>
         </div>
         <span className='rounded-full border border-border/60 bg-background px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs'>
-          {queue.length} {en ? 'waiting' : 'đang chờ'}
+          {queue.length} {en ? 'in queue' : 'trong hàng đợi'}
         </span>
       </div>
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
@@ -1158,13 +1158,14 @@ function QueueTable({ queue, role }: { queue: QueueItem[]; role: Role }) {
               <TableHead className='w-14 whitespace-nowrap text-sm font-semibold text-foreground'>{en ? '#' : 'STT'}</TableHead>
               <TableHead className='text-sm font-semibold text-foreground'>{en ? 'Patient' : 'Bệnh nhân'}</TableHead>
               <TableHead className='text-sm font-semibold text-foreground'>ESI</TableHead>
+              <TableHead className='text-sm font-semibold text-foreground'>{en ? 'Bed' : 'Giường'}</TableHead>
               <TableHead className='text-sm font-semibold text-foreground'>{en ? 'Wait' : 'Chờ'}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visibleQueue.length === 0 ? (
               <TableRow className='hover:bg-transparent'>
-                <TableCell colSpan={4} className='p-0'>
+                <TableCell colSpan={5} className='p-0'>
                   <div className='flex min-h-24 items-center justify-center px-4 py-6'>
                     <Empty>{en ? 'No patients waiting in queue.' : 'Không có bệnh nhân đang chờ.'}</Empty>
                   </div>
@@ -1192,6 +1193,15 @@ function QueueTable({ queue, role }: { queue: QueueItem[]; role: Role }) {
                         ? (en ? 'Doctor confirmed' : 'Bác sĩ xác nhận')
                         : (en ? 'Unassessed — needs review' : 'Chưa phân loại — cần đánh giá')}
                     </p>
+                  </TableCell>
+                  <TableCell className='whitespace-nowrap'>
+                    {q.bed_code ? (
+                      <span className='inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'>
+                        {q.bed_code}
+                      </span>
+                    ) : (
+                      <span className='text-muted-foreground text-xs'>—</span>
+                    )}
                   </TableCell>
                   <TableCell className='whitespace-nowrap font-medium tabular-nums'>{formatWaitingTime(q.waiting_minutes, locale)}</TableCell>
                 </TableRow>

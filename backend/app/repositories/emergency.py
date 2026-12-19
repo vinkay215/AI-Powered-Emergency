@@ -284,18 +284,24 @@ def queue_rows(db, limit=200):
         .limit(1)
         .scalar_subquery()
     )
+    bed_code = (
+        select(Bed.bed_code)
+        .where(Bed.current_visit_id == EmergencyVisit.id)
+        .limit(1)
+        .scalar_subquery()
+    )
     # Research predictions never determine operational care priority.
     # Null is explicitly untriaged, not ESI-5. This is a worklist, not a clinical protocol.
     effective = func.coalesce(final, 6)
     statement = (
-        select(EmergencyVisit, QueueEntry, final)
+        select(EmergencyVisit, QueueEntry, final, bed_code)
         .join(QueueEntry, QueueEntry.visit_id == EmergencyVisit.id)
-        .where(QueueEntry.status == "waiting", EmergencyVisit.status != "completed")
+        .where(QueueEntry.status.in_(("waiting", "called")), EmergencyVisit.status != "completed")
         .order_by(effective, QueueEntry.enqueued_at, EmergencyVisit.id)
         .limit(limit)
     )
     result = []
-    for position, (visit, q, confirmed) in enumerate(db.execute(statement), 1):
+    for position, (visit, q, confirmed, assigned_bed) in enumerate(db.execute(statement), 1):
         minutes = max(0, int((utcnow() - aware(q.enqueued_at)).total_seconds() / 60))
         esi = confirmed
         result.append(
@@ -311,6 +317,7 @@ def queue_rows(db, limit=200):
                 "queue_position": position,
                 "waiting_minutes": minutes,
                 "status": q.status,
+                "bed_code": assigned_bed,
             }
         )
     return result

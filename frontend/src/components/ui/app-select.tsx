@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 
@@ -61,8 +62,50 @@ export function AppSelect({
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [menuStyle, setMenuStyle] = useState<{ top: number; left: number; width: number; placeAbove: boolean } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const listboxRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current
+
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    const rawZoom = Number.parseFloat(window.getComputedStyle(document.documentElement).zoom || '1')
+    const zoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1
+    const viewportHeight = window.innerHeight / zoom
+    const gap = 6
+    const estimatedHeight = Math.min(260, (searchable ? 44 : 8) + Math.max(1, options.length) * 36 + 12)
+    const spaceBelow = viewportHeight - rect.bottom / zoom
+    const spaceAbove = rect.top / zoom
+    const placeAbove = spaceBelow < estimatedHeight && spaceAbove > spaceBelow
+
+    setMenuStyle({
+      left: rect.left / zoom,
+      width: Math.max(rect.width / zoom, 160),
+      top: placeAbove ? rect.top / zoom - gap : rect.bottom / zoom + gap,
+      placeAbove
+    })
+  }, [options.length, searchable])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuStyle(null)
+
+      return
+    }
+
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open, updatePosition])
 
   const selectedLabel = useMemo(
     () => options.find(opt => opt.value === currentValue)?.label ?? '',
@@ -83,7 +126,9 @@ export function AppSelect({
     const timer = searchable ? window.setTimeout(() => searchInputRef.current?.focus(), 0) : null
 
     const onPointerDown = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node
+
+      if (!containerRef.current?.contains(target) && !listboxRef.current?.contains(target)) {
         setOpen(false)
         setQuery('')
       }
@@ -128,6 +173,7 @@ export function AppSelect({
         />
       )}
       <button
+        ref={triggerRef}
         id={id}
         type='button'
         disabled={disabled}
@@ -154,70 +200,83 @@ export function AppSelect({
         <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
 
-      {open && !disabled && (
-        <div
-          role='listbox'
-          className='absolute left-0 top-full z-50 mt-1.5 w-full min-w-[160px] overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-lg'
-        >
-          {searchable && (
-            <div className='flex items-center gap-2 border-b border-border/60 px-2.5 py-2'>
-              <Search className='size-3.5 shrink-0 text-muted-foreground' />
-              <input
-                ref={searchInputRef}
-                type='text'
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                placeholder={searchPlaceholder ?? 'Tìm kiếm...'}
-                className='h-6 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground'
-              />
-              {query && (
-                <button
-                  type='button'
-                  onClick={() => setQuery('')}
-                  className='text-muted-foreground hover:text-foreground'
-                  aria-label='Clear search'
-                >
-                  <X className='size-3.5' />
-                </button>
+      {open &&
+        !disabled &&
+        menuStyle &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={listboxRef}
+            role='listbox'
+            style={{
+              position: 'fixed',
+              left: `${menuStyle.left}px`,
+              top: `${menuStyle.top}px`,
+              width: `${menuStyle.width}px`,
+              transform: menuStyle.placeAbove ? 'translateY(-100%)' : undefined
+            }}
+            className='z-60 overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-lg'
+          >
+            {searchable && (
+              <div className='flex items-center gap-2 border-b border-border/60 px-2.5 py-2'>
+                <Search className='size-3.5 shrink-0 text-muted-foreground' />
+                <input
+                  ref={searchInputRef}
+                  type='text'
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder={searchPlaceholder ?? 'Tìm kiếm...'}
+                  className='h-6 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground'
+                />
+                {query && (
+                  <button
+                    type='button'
+                    onClick={() => setQuery('')}
+                    className='text-muted-foreground hover:text-foreground'
+                    aria-label='Clear search'
+                  >
+                    <X className='size-3.5' />
+                  </button>
+                )}
+              </div>
+            )}
+            <div className='max-h-[216px] overflow-y-auto overscroll-contain p-1'>
+              {filtered.length === 0 ? (
+                <p className='px-3 py-4 text-center text-xs text-muted-foreground'>{emptyText ?? 'Không có kết quả'}</p>
+              ) : (
+                filtered.map(opt => {
+                  const isSelected = opt.value === currentValue
+
+                  return (
+                    <button
+                      key={opt.value}
+                      type='button'
+                      role='option'
+                      disabled={opt.disabled}
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        if (opt.disabled) return
+                        selectValue(opt.value)
+                      }}
+                      className={cn(
+                        'flex h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-sm transition-colors',
+                        opt.disabled
+                          ? 'cursor-not-allowed opacity-45'
+                          : isSelected
+                            ? 'bg-accent font-medium text-accent-foreground'
+                            : 'hover:bg-accent/60'
+                      )}
+                    >
+                      <span className='truncate'>{opt.label}</span>
+                      {isSelected && <Check className='size-4 shrink-0 text-primary' />}
+                    </button>
+                  )
+                })
               )}
             </div>
-          )}
-          <div className='max-h-[216px] overflow-y-auto overscroll-contain p-1'>
-            {filtered.length === 0 ? (
-              <p className='px-3 py-4 text-center text-xs text-muted-foreground'>{emptyText ?? 'Không có kết quả'}</p>
-            ) : (
-              filtered.map(opt => {
-                const isSelected = opt.value === currentValue
-
-                return (
-                  <button
-                    key={opt.value}
-                    type='button'
-                    role='option'
-                    disabled={opt.disabled}
-                    aria-selected={isSelected}
-                    onClick={() => {
-                      if (opt.disabled) return
-                      selectValue(opt.value)
-                    }}
-                    className={cn(
-                      'flex h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-sm transition-colors',
-                      opt.disabled
-                        ? 'cursor-not-allowed opacity-45'
-                        : isSelected
-                          ? 'bg-accent font-medium text-accent-foreground'
-                          : 'hover:bg-accent/60'
-                    )}
-                  >
-                    <span className='truncate'>{opt.label}</span>
-                    {isSelected && <Check className='size-4 shrink-0 text-primary' />}
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
