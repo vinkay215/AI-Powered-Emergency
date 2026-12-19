@@ -30,6 +30,8 @@ MODEL_OPTIONS = {
     "optimized": ("Bản tối ưu", "esi_model_optimized.joblib", "training_report_optimized.json"),
 }
 MODEL_DIRECTORY = ROOT / "ai" / "models"
+# Set to False to restore unfiltered SHAP features (including absent TF-IDF/missing-indicator terms).
+FILTER_ABSENT_TEXT_SHAP = True
 
 
 def model_paths(key):
@@ -253,7 +255,16 @@ class ESIModelService:
             base = np.asarray(explanation.base_values)
             baseline = float(base[0, index] if base.ndim == 2 else base[index])
             names = self.model.named_steps["features"].get_feature_names_out()
-            ranked = np.argsort(np.abs(values))[-10:][::-1]
+            if FILTER_ABSENT_TEXT_SHAP:
+                row = transformed.toarray()[0] if hasattr(transformed, "toarray") else np.asarray(transformed)[0]
+                eligible = [
+                    i
+                    for i, name in enumerate(names)
+                    if not str(name).startswith(("text__", "numeric__missingindicator_")) or float(row[i]) > 0.0
+                ]
+                ranked = sorted(eligible, key=lambda i: abs(float(values[i])), reverse=True)[:10]
+            else:
+                ranked = np.argsort(np.abs(values))[-10:][::-1]
             factors = [{"feature_name": str(names[i]), "shap_value": float(values[i])} for i in ranked]
             return {
                 "available": True,
